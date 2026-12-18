@@ -2,7 +2,7 @@
 
 Radeation reads and edits ATOMBIOS firmware through a Python CLI and Qt (GUI) editor. It can read and write all bioses from the Radeon 7200 (Released in 2000) to the RX 590 (Released 2018). BIOS files for cards made after this (including the 9070 XT) are read-only.
 
-THis is effectively a collection of the functionality of the following tools:
+This is effectively a collection of the functionality of the following tools:
 
 - [Radedit](https://sourceforge.net/projects/radedit/)
 - [RaBiT 2.2.1](https://www.techpowerup.com/download/rabit-bios-editor/)
@@ -75,7 +75,7 @@ Display support, connector, and encoder changes rebuild the object table. Apply 
 
 ## Modern firmware JSON documents
 
-The supplied Vega 64, RX 5700 XT, RX 6700 XT, RX 7700 XT, and RX 9070 XT ROMs export automatically with the same command:
+ROMS such as Vega 64, RX 5700 XT, RX 6700 XT, RX 7700 XT, and RX 9070 XT export automatically with the same command:
 
 ```sh
 ./radeation-cli export bios/RX6700XT.Biostar.12288.210125.rom rx6700xt.json
@@ -89,7 +89,7 @@ Modern exports include the BIOS part number and boot message when their pointers
 
 Importing an unchanged document reproduces the original bytes. Changes to values or metadata are rejected because modern firmware signatures and flash-container updates are not implemented. PowerPlay payloads retain their original bytes alongside decoded fields. A nonzero `pplib_pptable_id` can select a driver-supplied policy; stored firmware values do not establish the active runtime configuration. Boot clocks and voltages are exposed only on revisions that define them; FirmwareInfo 3.5 reserves those positions.
 
-PowerPlay decoding covers the supplied Vega10, Vega20, Navi10, Navi21, Navi22, Navi23, Navi24, Navi32, and Navi48 tables. Navi32 currently exposes the wrapper and overdrive fields; its unmatched SMU revision remains raw. Navi48 exposes the matching SMU policy, while its unmatched overdrive revision remains raw. The two newer flash containers locate policy packets through checksum-validated PSP slot directories and preserve both physical copies. Layouts come from version-matched AMD Linux headers; [the tracked generator](tools/gcn_oracle/generate_policy_layouts.py) records source hashes and generates offsets with Clang. [Layout and MPT coverage evidence](tools/gcn_oracle/modern_policy_layouts.md) describes exact version gates, float32 presentation, captured feature labels, and compact real policy fixtures. [UPP](https://github.com/sibradzic/upp) independently matched 3,196 decoded values, offsets, and types across the five first policy copies.
+PowerPlay decoding covers Vega10, Vega20, Navi10, Navi21, Navi22, Navi23, Navi24, Navi32, and Navi48 tables. Navi32 currently exposes the wrapper and overdrive fields; its unmatched SMU revision remains raw. Navi48 exposes the matching SMU policy, while its unmatched overdrive revision remains raw. The two newer flash containers locate policy packets through checksum-validated PSP slot directories and preserve both physical copies. Layouts come from version-matched AMD Linux headers; [the tracked generator](tools/gcn_oracle/generate_policy_layouts.py) records source hashes and generates offsets with Clang. [Layout and MPT coverage evidence](tools/gcn_oracle/modern_policy_layouts.md) describes exact version gates, float32 presentation, captured feature labels, and compact real policy fixtures. [UPP](https://github.com/sibradzic/upp) independently matched 3,196 decoded values, offsets, and types across the five first policy copies.
 
 Memory timing records appear under each option ROM's `memory_timings`, with scalar values in `fields`. The Vega sample exposes five HBM2 straps with named timings verified against [AMD Memory Tweak](https://github.com/Eliovp/amdmemorytweak). The RX 5700 XT exposes twelve straps with 96 named GDDR6 bitfields per strap, raw UMC register values, and module mode registers. Named fields are gated to the validated Navi 10 device and memory type. The RX 6700 XT exposes twelve GDDR6 AC timing records, including RL, WL, tRAS, tRCDRD, and tRFC. RX 7700 XT timing framing remains unsupported; the RX 9070 XT sample has no VRAM_Info table. These are stored timing profiles, not measurements of current memory settings.
 
@@ -99,9 +99,9 @@ Each modern `powerplay` instance also exposes `sections`, with a `records` list 
 
 ## Full GCN BIOS documents
 
-The CLI also supports the supplied X1800 XT, RV370, R300, Radeon 7200, 8500/8500LE, 9000 Pro, 9600 Pro, and 9800 Pro images. Early COMBIOS editing includes VGA fonts, display refresh encodings, CRT output, and RadEdit PLL timing selections where bounded controls are found. See [early ATI BIOS support](docs/rabit.md) for editable fields, RaBiT-compatible saves, and byte-for-byte verification.
+The CLI also supports ROMS such as those for the X1800 XT, RV370, R300, Radeon 7200, 8500/8500LE, 9000 Pro, 9600 Pro, and 9800 Pro images. Early COMBIOS editing includes VGA fonts, display refresh encodings, CRT output, and RadEdit PLL timing selections where bounded controls are found. See [early ATI BIOS support](docs/rabit.md) for editable fields, RaBiT-compatible saves, and byte-for-byte verification.
 
-The CLI supports full-image export and fixed-width import for the supplied HD 7000 and R7/R9 200-series samples. The same parser handles the supplied R9 285/380X and RX 480/580 samples:
+The CLI supports full-image export and fixed-width import for HD 7000 and R7/R9 200-series samples. The same parser handles some R9 285/380X and RX 480/580 bioses as well:
 
 ```sh
 ./radeation-cli export bios/HD7770.Asus.2048.130410.rom hd7770.json
@@ -115,11 +115,11 @@ Imports preserve the complete ROM, including EFI images and trailing data. Uncha
 
 Supported layouts include PowerPlay 6.1/7.1, VRAM_Info 2.1/2.2, and their observed subordinate layouts. Unknown data is preserved as raw bytes. Reserved fields, uncertain register interpretations, pointers, record counts and structural object identifiers are read-only. Imports cannot add or remove records, relocate tables, expand strings beyond capacity, edit arbitrary command bytecode, or decode boot straps. All ten samples use GDDR5. Other memory types and boards in these product series are untested.
 
-Command fields include descriptions for the observed HD 7000/R9 280X fan and oscillator initialization operands. The supplied R7 260X, R9 290X, R9 285/380X, and RX 480/580 also expose 14 clock-pin controls per ROM, including crystal input division, XCLK source selection, and reference-clock enables. These fields require a recognized PCI device, complete audited indirect-I/O methods, and a proven SMC selector in the command prefix. Raw operands remain read-only. Each editable field changes fixed bits in an initialization operand; later firmware writes can replace the resulting register value.
+Command fields include descriptions for the observed HD 7000/R9 280X fan and oscillator initialization operands. The ROMS for R7 260X, R9 290X, R9 285/380X, and RX 480/580 also expose 14 clock-pin controls per ROM, including crystal input division, XCLK source selection, and reference-clock enables. These fields require a recognized PCI device, complete audited indirect-I/O methods, and a proven SMC selector in the command prefix. Raw operands remain read-only. Each editable field changes fixed bits in an initialization operand; later firmware writes can replace the resulting register value.
 
 ## PowerPlay
 
-The CLI reads PowerPlay 3.1 through 7.1 directly with Python. Fixed-state formats 4.1 and 5.1 are verified on the supplied HD 3450, HD 5870 and HD 6970 ROMs; format 3.1 has synthetic coverage. Formats 6.1 and 7.1 cover the supported GCN cards:
+The CLI reads PowerPlay 3.1 through 7.1 directly with Python. Fixed-state formats 4.1 and 5.1 are verified on ROMS for the HD 3450, HD 5870 and HD 6970 ROMs; format 3.1 has synthetic coverage. Formats 6.1 and 7.1 cover the supported GCN cards:
 
 ```sh
 ./radeation-cli powerplay read bios/HD7970.XFX.3072.120715.rom hd7970-powerplay.json
@@ -136,7 +136,7 @@ Writes produce a PowerPlay table and preserve unknown bytes. Only fixed-width va
 
 Legacy fixed-state JSON retains clock-record indices and state classifications. R600 records expose SCLK, MCLK and VDDC; Evergreen records also expose VDDCI. Unsupported clock layouts remain undecoded. Full legacy BIOS exports include supported PowerPlay records, and the Qt editor plots their clocks and voltages together against clock-record index. Older complete JSON exports gain these records when opened in the editor.
 
-The supplied HD 2600 XT, HD 3850, HD 3870, and HD 3870 X2 BIOS layouts are supported. Both `.rom` and `.bin` samples open in the CLI and Qt editor. Their early PowerPlay tables store `TableSize=0`, which selects the 37-byte base header. Exports and no-op saves preserve that zero and the complete source image. The HD 2600 XT has seven identical clock records, so its graph is flat. The other four samples retain ten separate clock records and their state references.
+The HD 2600 XT, HD 3850, HD 3870, and HD 3870 X2 BIOS layouts are supported. Both `.rom` and `.bin` samples open in the CLI and Qt editor. Their early PowerPlay tables store `TableSize=0`, which selects the 37-byte base header. Exports and no-op saves preserve that zero and the complete source image. The HD 2600 XT has seven identical clock records, so its graph is flat. The other four samples retain ten separate clock records and their state references.
 
 The Qt regression is `python -m unittest discover -s tests -p test_qt_rv6xx_curves.py` with PySide6 installed.
 
@@ -182,7 +182,7 @@ PPGen also changes table layouts when saving. Use its explicit compatibility mod
 For older COMBIOS images, use `python -m radeation_cli combios disasm ROM` or
 `python -m radeation_cli combios decompile ROM --json`. The [COMBIOS guide](docs/combios.md)
 describes the initialization-script analysis and 31 additional editable parameters
-recovered in each supplied R9700 and X550 image.
+recovered in R9700 and X550 images.
 
 Analyze ATOM command bytecode without executing it on a GPU:
 
@@ -195,7 +195,7 @@ The analyzer tracks parameter and workspace words, calls, branch joins, framebuf
 
 Each effect describes a possible instruction read or write. `known_mask` identifies determined bits and `known_value` gives their values; `constant` is null unless every bit is known. Field values remain null when only some field bits are known. Hardware reads stay unknown except for explicitly modeled selector latches. Joins discard correlations, so reports can include infeasible paths. They do not establish execution order or the GPU's final state. Unknown shift counts model defined C executions only. Bounds and unsupported operations produce an incomplete report and exit status 1. These reports are separate from editable ROM dumps.
 
-The [symbolic tests](tests/test_atom_symbolic.py) cover transfer semantics, calls, branches, indirect access, and supplied R9 290X entries. For an independent concrete check, download Linux v6.12 `drivers/gpu/drm/amd/amdgpu/atom.c` and `atom.h`, then run:
+The [symbolic tests](tests/test_atom_symbolic.py) cover transfer semantics, calls, branches, and indirect access entries. For an independent concrete check, download Linux v6.12 `drivers/gpu/drm/amd/amdgpu/atom.c` and `atom.h`, then run:
 
 ```sh
 python3 tools/gcn_/build_atom_interpreter.py /path/to/atom.c /path/to/atom.h analysis/atom-
@@ -215,7 +215,7 @@ python3 -m radeation_cli.atom_decompile bios/R9290X.Asus.4096.140805.rom --forma
 
 The text is pseudocode with explicit intrinsic contracts, not a flashable firmware image. JSON contains the typed IR, source locations, call graph, coverage and optional symbolic annotations; it is separate from the editable ROM JSON format. Use `--table N` to select a command table. The Hawaii profile adds register/field explanations from bounded symbolic analysis of entry 71 by default; `--symbolic-entry N` selects another entry. These may-effects do not establish final hardware state.
 
-For the supplied R9 290X, [ATOM pseudocode with call explanations](analysis/atom-decompiler/r9290x-atom.c) covers all 58 present command tables and 3,460 decoded instructions. [Machine-readable IR](analysis/atom-decompiler/r9290x-atom.json) classifies the previously unknown 1,993 bytes as 17 length-framed `PROCESS_DS` containers. The [classification report](analysis/atom-rom-data/classification.json) retains offsets, raw bytes and structural confidence. These contain 51 framing bytes and 1,942 payload bytes whose structures remain undecoded. Framing does not prove that alternate execution entries are impossible. Malformed frames and unrecognized suffixes remain unknown.
+For certian R9 290X ROMS, [ATOM pseudocode with call explanations](analysis/atom-decompiler/r9290x-atom.c) covers all 58 present command tables and 3,460 decoded instructions. [Machine-readable IR](analysis/atom-decompiler/r9290x-atom.json) classifies the previously unknown 1,993 bytes as 17 length-framed `PROCESS_DS` containers. The [classification report](analysis/atom-rom-data/classification.json) retains offsets, raw bytes and structural confidence. These contain 51 framing bytes and 1,942 payload bytes whose structures remain undecoded. Framing does not prove that alternate execution entries are impossible. Malformed frames and unrecognized suffixes remain unknown.
 
 Add `--explain` to infer routine inputs, outputs, caller values and simplified expressions without changing executable operations. Calls share parameters and interpreter context while allocating fresh workspace. Facts carry source references, known-bit masks and bounds; loop joins discard unsupported precision. Unknown effects and recursion invalidate affected facts. An incomplete explanation remains separate from complete bytecode lifting. Parameter facts assume the reported minimum caller storage, and must-write claims apply only to modeled returning paths.
 
@@ -248,7 +248,7 @@ Descriptor decoding turns the implicated ROM ranges into [typed records and entr
 
 Consumer support is checked independently for each capability. Audited structural templates check command revisions, parameter/workspace metadata, typed operands, local instruction layout and control-flow edges. Moving a command within the ROM or adding unreachable trailing bytes does not invalidate its contract; changing a consumed register, data offset or branch does. Unsupported variants retain explicit reasons. A missing profiling routine does not disable valid memory-setting explanations.
 
-The decoder supports the supplied R9 290X and R9 280X VRAM_Info 2.1/module V7 layouts and R9 285 VRAM_Info 2.2/module V8 layout. V8 modules use their declared lengths; the tuning-set ID is distinct from the module ordinal and external memory ID. Tonga's memory-adjust caller also selects six per-tile records, reading the module again for each selection. Its clock modes 0/1 program the selected record and restore saved register bits; mode 2 uses the nine conversion operations. Register names remain restricted to the matching chip profile, so unsupported register fields on other chips stay numeric and explicit.
+The decoder supports special R9 290X and R9 280X VRAM_Info 2.1/module V7 layouts and R9 285 VRAM_Info 2.2/module V8 layout. V8 modules use their declared lengths; the tuning-set ID is distinct from the module ordinal and external memory ID. Tonga's memory-adjust caller also selects six per-tile records, reading the module again for each selection. Its clock modes 0/1 program the selected record and restore saved register bits; mode 2 uses the nine conversion operations. Register names remain restricted to the matching chip profile, so unsupported register fields on other chips stay numeric and explicit.
 
 The [case generator](tools/gcn_oracle/generate_atom_descriptor_cases.py) emits 60 deterministic cases. They cover every decoded module and profiling selector, signed-mask and efuse boundaries, and real caller paths into table 18. It checks that register-programming instructions execute in the requested invocation. Pointer queries still require descriptor context because table 18 reads descriptor lengths and keys before testing the query flag. Generated cases are bound to the ROM hash and explicitly label synthetic IO assumptions.
 
