@@ -1,28 +1,28 @@
 # Radeation - Splitting the ATOMBIOS!
 
-Radeation reads and edits ATOMBIOS firmware through a Python CLI and Qt (GUI) editor. It can read and write all bioses from the Radeon 7200 (Released in 2000) to the Vega series. Bioses after this are currently read-only.
+Radeation reads and edits ATOMBIOS firmware through a Python CLI and Qt (GUI) editor. It can read and write all bioses from the Radeon 7200 (Released in 2000) to the RX 590 (Released 2018). BIOS files for cards made after this (including the 9070 XT) are read-only.
 
-It's effectively a collection of the functionality of the following tools:
+THis is effectively a collection of the functionality of the following tools:
 
-- Radedit
-- RaBiT 2.2.1
-- Radeon Bios Editor (RBE)
-- VBE7
-- Tonga Bios Reader
-- Hawaii Bios Editor
-- Red Bios Editor
-- More Power Tool
-- More Clock Tool
-- YAABE
+- [Radedit](https://sourceforge.net/projects/radedit/)
+- [RaBiT 2.2.1](https://www.techpowerup.com/download/rabit-bios-editor/)
+- [Radeon Bios Editor (RBE)](https://www.techpowerup.com/download/techpowerup-radeon-bios-editor/)
+- [VBE7](https://www.techpowerup.com/forums/threads/vbe7-vbios-editor-for-radeon-hd-7000-series-cards.189089/)
+- [Tonga Bios Reader](https://github.com/Hedzin/TongaBiosReader)
+- [Hawaii Bios Reader](https://github.com/OneB1t/HawaiiBiosReader)
+- [Red Bios Editor](https://www.igorslab.de/en/download-area-new-version-of-morepowertool-mpt-and-final-release-of-redbioseditor-rbe/)
+- [More Power Tool](https://www.igorslab.de/en/download-area-new-version-of-morepowertool-mpt-and-final-release-of-redbioseditor-rbe/)
+- [More Clock Tool](https://www.igorslab.de/en/download-area-new-version-of-morepowertool-mpt-and-final-release-of-redbioseditor-rbe/)
+- [YAABE](https://github.com/netblock/yaabe)
 
-Plus some more functionality added on, including the ability to edit more constants, and partial ATOMBIOS / COMBIOS decompilers.
+Plus some more added on, including the ability to edit more constants, and partial ATOMBIOS / COMBIOS decompilers.
 
 ## Run
 
 Requires Bash and Python 3 with `venv` support. From the repository root:
 
 ```sh
-./radeation             # Open the Qt editor.
+./radeation             # Open the Qt GUI editor. Recommended.
 ./radeation-cli --help  # List CLI commands.
 ```
 
