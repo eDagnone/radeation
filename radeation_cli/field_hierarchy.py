@@ -1,0 +1,100 @@
+"""Semantic paths for BIOS fields."""
+from collections import Counter, defaultdict
+import copy
+import re
+
+from .binary import BiosError
+
+FORMAT = 'atombios-json'
+
+
+def _slug(value):
+    return re.sub(r'[^a-z0-9]+', '_', value.lower()).strip('_') or 'field'
+
+
+def _group(field):
+    tab = field['tab']
+    section = field['function'].strip()
+    if tab == 'ID':
+        return ('Identification', {'BIOS Identifications': 'BIOS', 'Device IDs': 'Device',
+                                   'Subsystem IDs': 'Subsystem'}.get(section, section))
+    if tab == 'Performance':
+        if 'fan' in section.lower():
+            return ('Cooling', {'Internal fan speed controller adjustment': 'Fan curve',
+                                'Internal fan speed controller control registers': 'Fan registers',
+                                'Early internal fan control': 'Fan parameters'}.get(section, section))
+        if section in ('Default clocks', 'ASIC clock limits'):
+            return ('Clocks', {'Default clocks': 'Boot', 'ASIC clock limits': 'Limits'}[section])
+        return ('Power', 'States' if section == 'Power states info' else section)
+    if tab in ('MemInfo', 'MemAdjustment'):
+        module = re.search(r'block\s*#\s*(\d+)', section, re.I)
+        if module:
+            branch = ('Modules' if tab == 'MemInfo' else
+                      'Clock timings' if section.lower().startswith('clock') else 'Vendor timings')
+            return ('Memory', branch, f'Module {module[1]}')
+        return ('Memory', 'Configuration' if tab == 'MemInfo' else 'Controller')
+    if tab == 'Voltage':
+        index = re.search(r'#\s*(\d+)', section)
+        return ('Voltage', f'Object {index[1]}' if index else section)
+    if tab == 'Displays':
+        return ('Displays', {'Connectors parameters': 'Connectors', 'Encoders parameters': 'Encoders',
+                             'Displays parameters': 'Devices', 'Displays support': 'Support'}.get(section, section))
+    if tab == 'LCDPanels':
+        return ('Displays', 'Panels')
+    if tab == 'Tables On/Off':
+        return ('Firmware', 'Tables', 'Commands' if 'command tables' in section else 'Data')
+    if tab == 'Decompiled':
+        return ('Firmware', 'Commands', section)
+    if tab == 'Compare':
+        return ('Diagnostics', {'Compare bios': 'Comparison', 'Verify Golden Settings': 'Register comparison'}.get(section, section))
+    if tab == 'Adjust':
+        return ('Output', 'Save settings')
+    return ('Other', section or tab)
+
+
+def _layout(fields):
+    """Keep every field, including repeated names and unavailable controls."""
+    groups = [_group(field) for field in fields]
+    bases = ['/'.join(_slug(part) for part in (*group, field['name']))
+             for group, field in zip(groups, fields)]
+    counts = Counter(bases)
+    occurrences = defaultdict(list)
+    for field, base in zip(fields, bases):
+        path = field['path']
+        if (not isinstance(path, list) or len(path) != 3
+                or any(type(part) is not int for part in path)):
+            raise BiosError('Invalid legacy field identity')
+        occurrences[base].append(tuple(path))
+    ranks = {base: {path: index for index, path in enumerate(sorted(paths), 1)}
+             for base, paths in occurrences.items()}
+    paths = [base if counts[base] == 1 else f'{base}~{ranks[base][tuple(field["path"])]}'
+             for base, field in zip(bases, fields)]
+    if len(set(paths)) != len(paths) or len({tuple(f['path']) for f in fields}) != len(fields):
+        raise BiosError('Duplicate field identities')
+    return list(zip(paths, groups))
+
+
+def export_fields(fields):
+    result = copy.deepcopy(fields)
+    for field, (path, group) in zip(result, _layout(fields)):
+        field['path'] = path
+        field['group'] = ' / '.join(group)
+        field['category'] = ('Memory timings' if group[0] == 'Memory' else
+                             'PowerPlay' if group[0] in ('Clocks', 'Cooling', 'Power') else 'Other fields')
+        del field['tab'], field['function']
+    return result
+
+
+def resolve_fields(fields, schema_fields):
+    """Resolve exported paths to internal identities from the source ROM."""
+    if not isinstance(fields, list):
+        raise BiosError('fields must be an array')
+    mapping = {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
+    result = copy.deepcopy(fields)
+    for field in result:
+        if not isinstance(field, dict) or not isinstance(field.get('path'), str):
+            raise BiosError('Field path must be a semantic string')
+        if field['path'] not in mapping:
+            raise BiosError(f'Unknown field path {field["path"]}')
+        field['path'] = list(mapping[field['path']])
+    return result

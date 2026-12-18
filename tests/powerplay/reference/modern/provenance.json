@@ -1,0 +1,56 @@
+[
+  {
+    "file": "vega20.bin",
+    "source": "https://raw.githubusercontent.com/srvr-farm/mi50-gaming/94ee9380a2e28a28499b52a135092f518595565b/vbios/pro-vii-lenovo-16gb-113-D1640700-100.rom",
+    "source_sha256": "a47043e0c6c67bc5cce877698e0499cd854e55a69d75406f529a36e0e50b6f71",
+    "offset": 53346,
+    "size": 1730,
+    "sha256": "3d341947c3b5613e296d768ad35b654a46b485f77576099c5a1c7d9920d9ffe6",
+    "classification": "Third-party modified PRO VII firmware, not stock Radeon VII"
+  },
+  {
+    "file": "navi23.bin",
+    "source": "https://github.com/sibradzic/upp/blob/3db7f14910211a82f8e2fd2f85cfd9ebbfa7192d/test/navi23.mpt",
+    "source_sha256": "5f5a89d1b299ae864bb2f4373a40531133c7ccb4c45ace8c295a0428ad26af80",
+    "offset": 256,
+    "size": 2470,
+    "sha256": "0e5b61dbfb077c4ba205946b2a82ac5046c6f369c8eb805379c451e7a73bb07e",
+    "classification": "UPP test MPT profile; only its extracted PowerPlay bytes are used"
+  },
+  {
+    "file": "navi24-v6.bin",
+    "source": "https://dlcdnets.asus.com/pub/ASUS/Graphic%20Card/AMD_VBIOS/RX6650XT/BIOS_Update_for_RX_6500_XT.exe",
+    "source_sha256": "c0cc3358c04b9917bb7c469c41496dce4738b922f8ee65346bf9d953b3010464",
+    "offset": 7440,
+    "size": 2690,
+    "sha256": "e701ab84bcc5b626ceb21513dd4f290052d2056d3d4bb047647c21261d4730e5",
+    "classification": "Stock ROM extracted from ASUS update package",
+    "archive_sha256": "57bd4364e747861c6f4903441906ba9ca3140237b20061afbe632aec804dcc06",
+    "archive_member": "743FHB.20.4.0.28.AS02.rom"
+  },
+  {
+    "file": "navi24-v5.bin",
+    "source": "https://dlcdnets.asus.com/pub/ASUS/Graphic%20Card/AMD_VBIOS/RX6650XT/BIOS_Update_for_RX_6500_XT.exe",
+    "source_sha256": "9b5b7311af560dc52493cd236323628e548e7d16b068468851f839753e8af9a4",
+    "offset": 7440,
+    "size": 2690,
+    "sha256": "61b9ee86acef13bc4c45e1b02beaf7697d1580e898eea5805c276a26d1452841",
+    "classification": "Stock ROM extracted from ASUS update package",
+    "archive_sha256": "57bd4364e747861c6f4903441906ba9ca3140237b20061afbe632aec804dcc06",
+    "archive_member": "743FHB.20.4.0.28.AS06P.rom"
+  },
+  {
+    "file": "navi21.bin",
+    "source": "https://forum.level1techs.com/uploads/short-url/wUSXJd0Hct5lHvQDMoKQkvaA9XY.zip",
+    "source_sha256": "bc5a1a09d978d32c2710c834992c3c035746b1b9f8cde44289f709f542a4b0a2",
+    "offset": 0,
+    "size": 2470,
+    "sha256": "bc5a1a09d978d32c2710c834992c3c035746b1b9f8cde44289f709f542a4b0a2",
+    "classification": "Community RX6800 hardware dump, independently identical to the table embedded in its posted ROM",
+    "archive_sha256": "2d23d0d5cea9f1535a83e3dc75fcd24a319a74551d54252eedf1eefaccbc5f26",
+    "archive_member": "pp_table",
+    "thread": "https://forum.level1techs.com/t/rx-6800-bios-powertable-dump-wanted/164116",
+    "independent_rom_sha256": "56e0ea4ebed7f4a1c5b1edcd48f6aa668e75f61c3ddd0dc8ceedaa4c5f6d05ad",
+    "independent_rom_pp_offset": 6832
+  }
+]

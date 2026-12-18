@@ -1,0 +1,2308 @@
+{
+  "format": "atombios-powerplay-v1",
+  "source_sha256": "8fb7841296133e7f2a3d3b901ed5933ecd534ba054b2f38c688f67024a5f3d75",
+  "asic": "Evergreen",
+  "parameters": {
+    "bbDelay": {
+      "name": "BBDELAY",
+      "label": "Backbias Response Time",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " us",
+      "decimals": 0
+    },
+    "fanTableConfig.FanTableparameters[0]": {
+      "name": "T1",
+      "label": "T1(C)",
+      "value": 5000,
+      "minimum": 0,
+      "maximum": 20000,
+      "bit_mask": 16777215,
+      "units": "C",
+      "decimals": 2
+    },
+    "fanTableConfig.FanTableparameters[1]": {
+      "name": "P1",
+      "label": "P1(%)",
+      "value": 3600,
+      "minimum": 0,
+      "maximum": 10000,
+      "bit_mask": 16777215,
+      "units": "%",
+      "decimals": 2
+    },
+    "fanTableConfig.FanTableparameters[2]": {
+      "name": "T2",
+      "label": "T2(C)",
+      "value": 8400,
+      "minimum": 0,
+      "maximum": 20000,
+      "bit_mask": 16777215,
+      "units": "C",
+      "decimals": 2
+    },
+    "fanTableConfig.FanTableparameters[3]": {
+      "name": "P2",
+      "label": "P2(%)",
+      "value": 5000,
+      "minimum": 0,
+      "maximum": 10000,
+      "bit_mask": 16777215,
+      "units": "%",
+      "decimals": 2
+    },
+    "fanTableConfig.FanTableparameters[4]": {
+      "name": "T3",
+      "label": "T3(C)",
+      "value": 9000,
+      "minimum": 0,
+      "maximum": 20000,
+      "bit_mask": 16777215,
+      "units": "C",
+      "decimals": 2
+    },
+    "fanTableConfig.FanTableparameters[5]": {
+      "name": "P3",
+      "label": "P3(%)",
+      "value": 7000,
+      "minimum": 0,
+      "maximum": 10000,
+      "bit_mask": 16777215,
+      "units": "%",
+      "decimals": 2
+    },
+    "fanTableConfig.FanTableparameters[6]": {
+      "name": "Slope1",
+      "label": "Slope1",
+      "value": 22,
+      "minimum": 0,
+      "maximum": 360,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "fanTableConfig.FanTableparameters[7]": {
+      "name": "Slope2",
+      "label": "Slope2",
+      "value": 73,
+      "minimum": 0,
+      "maximum": 360,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "fanTableConfig.FanTableparameters[8]": {
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "value": 4,
+      "minimum": 0,
+      "maximum": 100,
+      "bit_mask": 65535,
+      "units": "C",
+      "decimals": 0
+    },
+    "fanTableConfig.FanTableparameters[9]": {
+      "name": "TMax",
+      "label": "TMax(C)",
+      "value": 10900,
+      "minimum": 0,
+      "maximum": 20000,
+      "bit_mask": 16777215,
+      "units": "C",
+      "decimals": 2
+    },
+    "leakageValue": {
+      "name": "LeakageValue",
+      "label": "CAC Leakage",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "maxMCLK": {
+      "name": "ODMaxMClock",
+      "label": "OD Max Memory Clock",
+      "value": 143000,
+      "minimum": 0,
+      "maximum": 6553500,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "maxSCLK": {
+      "name": "ODMaxSClock",
+      "label": "OD Max Engine Clock",
+      "value": 87000,
+      "minimum": 0,
+      "maximum": 6553500,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "nearTDPLimit": {
+      "name": "NearTDPLimit",
+      "label": "PowerTune Limit 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[0]": {
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[1]": {
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[2]": {
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[3]": {
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[4]": {
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[5]": {
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[6]": {
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC-\u003EDC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[7]": {
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don\u0027t wait for VBLANK during AC-\u003EDC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[8]": {
+      "name": "PlatformCapVDDCIControl",
+      "label": "Dynamic VDDCI Support",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[9]": {
+      "name": "PlatformCapRegulatorHot",
+      "label": "Regulator Hot Signaling",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[10]": {
+      "name": "PlatformCapBACO",
+      "label": "BACO Support",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "sqRampingThreshold": {
+      "name": "SQRampingThreshold",
+      "label": "SQ Ramping Threshold",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 6553500,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[0].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Low",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[0].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Low",
+      "value": 70000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[0].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Low",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[0].clocks[0].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Low",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[0].clocks[0].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Low",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].clocks[1].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Medium",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[1].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Medium",
+      "value": 70000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[1].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Medium",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[0].clocks[1].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Medium",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[0].clocks[1].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Medium",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].clocks[2].mclk": {
+      "name": "MCLK",
+      "label": "MCLK High",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[2].sclk": {
+      "name": "SCLK",
+      "label": "SCLK High",
+      "value": 70000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].clocks[2].vddc": {
+      "name": "VDDC",
+      "label": "VDDC High",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[0].clocks[2].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI High",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[0].clocks[2].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  High",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.caps[0]": {
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.caps[1]": {
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.caps[2]": {
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.caps[3]": {
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.caps[4]": {
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.caps[5]": {
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[0]": {
+      "name": "UILabel",
+      "label": "UI Label",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 5,
+      "bit_mask": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[1]": {
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[2]": {
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[3]": {
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[4]": {
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[5]": {
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[6]": {
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[7]": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[8]": {
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 58368,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification[9]": {
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification2[0]": {
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification2[1]": {
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.classification2[2]": {
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.DCLK": {
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[0].nonClockParameters.m3arb": {
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "bit_mask": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.pcieLanes": {
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "value": 16,
+      "minimum": 1,
+      "maximum": 16,
+      "bit_mask": 31,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.powerBudget": {
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "bit_mask": 255,
+      "units": " H",
+      "decimals": 0
+    },
+    "stateTable[0].nonClockParameters.VCLK": {
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[0].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Low",
+      "value": 30000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[0].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Low",
+      "value": 15700,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[0].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Low",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[1].clocks[0].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Low",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[1].clocks[0].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Low",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].clocks[1].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Medium",
+      "value": 100000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[1].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Medium",
+      "value": 50000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[1].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Medium",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[1].clocks[1].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Medium",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[1].clocks[1].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Medium",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].clocks[2].mclk": {
+      "name": "MCLK",
+      "label": "MCLK High",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[2].sclk": {
+      "name": "SCLK",
+      "label": "SCLK High",
+      "value": 70000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].clocks[2].vddc": {
+      "name": "VDDC",
+      "label": "VDDC High",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[1].clocks[2].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI High",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[1].clocks[2].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  High",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.caps[0]": {
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.caps[1]": {
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.caps[2]": {
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.caps[3]": {
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.caps[4]": {
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.caps[5]": {
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[0]": {
+      "name": "UILabel",
+      "label": "UI Label",
+      "value": 5,
+      "minimum": 0,
+      "maximum": 5,
+      "bit_mask": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[1]": {
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[2]": {
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[3]": {
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[4]": {
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[5]": {
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[6]": {
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[7]": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[8]": {
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 58368,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification[9]": {
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification2[0]": {
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification2[1]": {
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.classification2[2]": {
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.DCLK": {
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[1].nonClockParameters.m3arb": {
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "bit_mask": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.pcieLanes": {
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "value": 16,
+      "minimum": 1,
+      "maximum": 16,
+      "bit_mask": 31,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.powerBudget": {
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "bit_mask": 255,
+      "units": " H",
+      "decimals": 0
+    },
+    "stateTable[1].nonClockParameters.VCLK": {
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[0].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Low",
+      "value": 90000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[0].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Low",
+      "value": 40000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[0].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Low",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[2].clocks[0].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Low",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[2].clocks[0].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Low",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].clocks[1].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Medium",
+      "value": 90000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[1].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Medium",
+      "value": 40000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[1].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Medium",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[2].clocks[1].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Medium",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[2].clocks[1].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Medium",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].clocks[2].mclk": {
+      "name": "MCLK",
+      "label": "MCLK High",
+      "value": 90000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[2].sclk": {
+      "name": "SCLK",
+      "label": "SCLK High",
+      "value": 40000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].clocks[2].vddc": {
+      "name": "VDDC",
+      "label": "VDDC High",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[2].clocks[2].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI High",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[2].clocks[2].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  High",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.caps[0]": {
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.caps[1]": {
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.caps[2]": {
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.caps[3]": {
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.caps[4]": {
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.caps[5]": {
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[0]": {
+      "name": "UILabel",
+      "label": "UI Label",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 5,
+      "bit_mask": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[1]": {
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[2]": {
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[3]": {
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[4]": {
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[5]": {
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[6]": {
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[7]": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[8]": {
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "value": 1024,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 58368,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification[9]": {
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification2[0]": {
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification2[1]": {
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.classification2[2]": {
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.DCLK": {
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "value": 40000,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[2].nonClockParameters.m3arb": {
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "bit_mask": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.pcieLanes": {
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "value": 16,
+      "minimum": 1,
+      "maximum": 16,
+      "bit_mask": 31,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.powerBudget": {
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "bit_mask": 255,
+      "units": " H",
+      "decimals": 0
+    },
+    "stateTable[2].nonClockParameters.VCLK": {
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "value": 50000,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[0].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Low",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[0].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Low",
+      "value": 40000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[0].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Low",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[3].clocks[0].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Low",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[3].clocks[0].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Low",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].clocks[1].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Medium",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[1].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Medium",
+      "value": 50000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[1].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Medium",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[3].clocks[1].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Medium",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[3].clocks[1].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Medium",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].clocks[2].mclk": {
+      "name": "MCLK",
+      "label": "MCLK High",
+      "value": 115000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[2].sclk": {
+      "name": "SCLK",
+      "label": "SCLK High",
+      "value": 70000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].clocks[2].vddc": {
+      "name": "VDDC",
+      "label": "VDDC High",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[3].clocks[2].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI High",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[3].clocks[2].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  High",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.caps[0]": {
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.caps[1]": {
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.caps[2]": {
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.caps[3]": {
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.caps[4]": {
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.caps[5]": {
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[0]": {
+      "name": "UILabel",
+      "label": "UI Label",
+      "value": 5,
+      "minimum": 0,
+      "maximum": 5,
+      "bit_mask": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[1]": {
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[2]": {
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[3]": {
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[4]": {
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[5]": {
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[6]": {
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[7]": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[8]": {
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 58368,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification[9]": {
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification2[0]": {
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification2[1]": {
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.classification2[2]": {
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.DCLK": {
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[3].nonClockParameters.m3arb": {
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "bit_mask": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.pcieLanes": {
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "value": 16,
+      "minimum": 1,
+      "maximum": 16,
+      "bit_mask": 31,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.powerBudget": {
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "bit_mask": 255,
+      "units": " H",
+      "decimals": 0
+    },
+    "stateTable[3].nonClockParameters.VCLK": {
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[0].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Low",
+      "value": 30000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[0].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Low",
+      "value": 15700,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[0].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Low",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[4].clocks[0].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Low",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[4].clocks[0].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Low",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].clocks[1].mclk": {
+      "name": "MCLK",
+      "label": "MCLK Medium",
+      "value": 30000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[1].sclk": {
+      "name": "SCLK",
+      "label": "SCLK Medium",
+      "value": 15700,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[1].vddc": {
+      "name": "VDDC",
+      "label": "VDDC Medium",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[4].clocks[1].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI Medium",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[4].clocks[1].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  Medium",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].clocks[2].mclk": {
+      "name": "MCLK",
+      "label": "MCLK High",
+      "value": 30000,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[2].sclk": {
+      "name": "SCLK",
+      "label": "SCLK High",
+      "value": 15700,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].clocks[2].vddc": {
+      "name": "VDDC",
+      "label": "VDDC High",
+      "value": 950,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[4].clocks[2].vddci": {
+      "name": "VDDCI",
+      "label": "VDDCI High",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "stateTable[4].clocks[2].flags[0]": {
+      "name": "PCIeGen2",
+      "label": "Allow PCIe 5GT/s  High",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.caps[0]": {
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.caps[1]": {
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.caps[2]": {
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.caps[3]": {
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.caps[4]": {
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.caps[5]": {
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[0]": {
+      "name": "UILabel",
+      "label": "UI Label",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 5,
+      "bit_mask": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[1]": {
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[2]": {
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[3]": {
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[4]": {
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[5]": {
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[6]": {
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[7]": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[8]": {
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 58368,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification[9]": {
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification2[0]": {
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification2[1]": {
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.classification2[2]": {
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.DCLK": {
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "stateTable[4].nonClockParameters.m3arb": {
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "bit_mask": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.pcieLanes": {
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "value": 16,
+      "minimum": 1,
+      "maximum": 16,
+      "bit_mask": 31,
+      "units": "",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.powerBudget": {
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "bit_mask": 255,
+      "units": " H",
+      "decimals": 0
+    },
+    "stateTable[4].nonClockParameters.VCLK": {
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 2147483647,
+      "bit_mask": 4294967295,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "tdpLimit": {
+      "name": "TDPLimit",
+      "label": "PowerTune Limit 1",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "tdpODLimit": {
+      "name": "TDPODLimit",
+      "label": "Power Control Limit",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 100,
+      "bit_mask": 65535,
+      "units": " %",
+      "decimals": 0
+    },
+    "thermalController.fanMaxRPM": {
+      "name": "OD5FanMaxRPM",
+      "label": "Fan Maximum RPM.",
+      "value": 4400,
+      "minimum": 0,
+      "maximum": 25500,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalController.fanMinRPM": {
+      "name": "OD5FanMinRPM",
+      "label": "Fan Minimum RPM.",
+      "value": 1100,
+      "minimum": 0,
+      "maximum": 25500,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalController.fanNotPresent": {
+      "name": "OD5FanNotPresent",
+      "label": "Fan Not Present.",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalController.fanPulsesPerRevolution": {
+      "name": "OD5FanPulsesPerRevolution",
+      "label": "Pulses Per Revolution.",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 15,
+      "bit_mask": 15,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalController.parameters[0]": {
+      "name": "ThermalControllerType",
+      "label": "Thermal Controller Type",
+      "value": 12,
+      "minimum": 0,
+      "maximum": 141,
+      "bit_mask": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "voltageDelay": {
+      "name": "VOLTDELAY",
+      "label": "Voltage Response Time",
+      "value": 1000,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " us",
+      "decimals": 0
+    }
+  },
+  "operations": []
+}

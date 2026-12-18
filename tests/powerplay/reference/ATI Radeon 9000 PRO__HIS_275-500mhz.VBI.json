@@ -1,0 +1,1858 @@
+{
+  "format": "atombios-powerplay-v1",
+  "source_sha256": "488fa8bb9111fd19bb3629753c96220749d0dce990826e43b22de2e93b09f7ba",
+  "asic": "0",
+  "parameters": {
+    "bbDelay": {
+      "name": "BBDELAY",
+      "label": "Backbias Response Time",
+      "value": 13001,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " us",
+      "decimals": 0
+    },
+    "leakageValue": {
+      "name": "LeakageValue",
+      "label": "CAC Leakage",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "maxMCLK": {
+      "name": "ODMaxMClock",
+      "label": "OD Max Memory Clock",
+      "value": 65061184,
+      "minimum": 0,
+      "maximum": 6553500,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "maxSCLK": {
+      "name": "ODMaxSClock",
+      "label": "OD Max Engine Clock",
+      "value": 189237798,
+      "minimum": 0,
+      "maximum": 6553500,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "nearTDPLimit": {
+      "name": "NearTDPLimit",
+      "label": "PowerTune Limit 2",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[0]": {
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[1]": {
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[2]": {
+      "name": "PlatformCapBackbias",
+      "label": "Backbias Enabled",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[3]": {
+      "name": "PlatformCapPcieL0s",
+      "label": "PCIE ASPM L0s",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[4]": {
+      "name": "PlatformCapPcieL1",
+      "label": "PCIE ASPM L1",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[5]": {
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[6]": {
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[7]": {
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[8]": {
+      "name": "PlatformCapTurnOffPllASPML1",
+      "label": "Turn Off PLL in PCIE ASPM L1",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[9]": {
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[10]": {
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC-\u003EDC",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "platformCaps[11]": {
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don\u0027t wait for VBLANK during AC-\u003EDC",
+      "value": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "bit_mask": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "sqRampingThreshold": {
+      "name": "SQRampingThreshold",
+      "label": "SQ Ramping Threshold",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 6553500,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "tdpLimit": {
+      "name": "TDPLimit",
+      "label": "PowerTune Limit 1",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": "",
+      "decimals": 0
+    },
+    "tdpODLimit": {
+      "name": "TDPODLimit",
+      "label": "Power Control Limit",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 100,
+      "bit_mask": 65535,
+      "units": " %",
+      "decimals": 0
+    },
+    "thermalController.parameters[0]": {
+      "name": "ThermalControllerType",
+      "label": "Thermal Controller Type",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 141,
+      "bit_mask": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[0].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 232,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[0].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 209,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[0].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 102,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[1].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 10,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[1].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 228,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[1].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 116,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[2].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 3,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[2].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 233,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[2].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 101,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[3].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 2,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[3].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 177,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[3].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 1,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[4].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 232,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[4].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 225,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[4].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 102,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[5].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 232,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[5].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 7,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[5].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 83,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[6].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 168,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[6].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 136,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[6].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 116,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[7].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 3,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[7].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 232,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[7].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 24,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[8].ThermalStateParameters[0]": {
+      "name": "CTPMinTemperature",
+      "label": "Low Temperature Limit (C)",
+      "value": 80,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[8].ThermalStateParameters[1]": {
+      "name": "CTPMaxTemperature",
+      "label": "High Temperature Limit (C)",
+      "value": 233,
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "thermalPolicy.states[8].ThermalStateParameters[2]": {
+      "name": "CTPAction",
+      "label": "Action",
+      "value": 75,
+      "minimum": 1,
+      "maximum": 9,
+      "bit_mask": 255,
+      "units": "",
+      "decimals": 0
+    },
+    "vddcMCLKDependencyTable.records[0].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3947322,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[0].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 15933,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[1].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 2111,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[1].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 15,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[2].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[2].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[3].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3600,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[3].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 20735,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[4].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3608,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[4].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 272,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[5].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 131075,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[5].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 24483,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[6].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 8540239,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[6].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 33109,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[7].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 8127,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[7].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 2893,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[8].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 12,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[8].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[9].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 6129027,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[9].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 7976,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[10].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 10730083,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[10].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 255,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[11].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 197121,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[11].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 1284,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[12].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3671828,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[12].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 14905,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[13].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 4013115,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[13].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 16190,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[14].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 983048,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[14].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[15].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[15].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 4096,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[16].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 16711694,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[16].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 6224,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[17].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 1048590,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[17].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 769,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[18].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 10682880,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[18].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 20319,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[19].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 5603920,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[19].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 49025,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[20].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 5046303,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[20].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 3083,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[21].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[21].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 33536,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[22].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 2645381,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[22].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 25375,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[23].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 16753594,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[23].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 256,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[24].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 262914,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[24].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 5125,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[25].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3749895,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[25].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 15162,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[26].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 4078908,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[26].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 2111,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[27].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3840,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[27].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[28].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[28].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 3600,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[29].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 2686720,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[29].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 4120,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[30].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 526336,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[30].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 3,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[31].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 2975490,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[31].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 10279,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[32].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 10496912,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[32].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 8127,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[33].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 872192,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[33].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 14,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[34].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[34].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 36508,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[35].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 2036879,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[35].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 47510,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[36].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 65443,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[36].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 513,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[37].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 328707,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[37].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 1812,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[38].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3815736,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[38].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 15419,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[39].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 4144701,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[39].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 12,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[40].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 2063,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[40].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[41].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 1048576,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[41].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 14,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[42].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 1593599,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[42].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 16,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[43].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 196624,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[43].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 512,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[44].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 5201767,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[44].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 33360,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[45].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 12550485,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[45].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 31,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[46].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 920911,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[46].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[47].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 10223616,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[47].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 36750,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[48].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 9838376,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[48].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 41913,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[49].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 65791,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[49].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 770,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[50].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 1312004,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[50].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 14343,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[51].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 3881529,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[51].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 15676,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[52].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 802622,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[52].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 3840,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[53].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 8,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[53].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[54].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 921600,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[54].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 65280,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[55].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 1054800,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[55].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 4096,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcMCLKDependencyTable.records[56].ClockVoltageParameters[0]": {
+      "name": "CVDTMclk",
+      "label": "Mclk",
+      "value": 768,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcMCLKDependencyTable.records[56].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 26114,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[0].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 920844,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[0].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 271,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[1].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 3840,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[1].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 16,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[2].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[2].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 1280,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[3].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 2686735,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[3].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 2072,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[4].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 598016,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[4].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 15,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[5].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 2974470,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[5].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 10279,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[6].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 8399760,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[6].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 8127,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[7].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 49152,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[7].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[8].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[8].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 36508,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[9].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 5263,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[9].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 47510,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "vddcSCLKDependencyTable.records[10].ClockVoltageParameters[0]": {
+      "name": "CVDTSclk",
+      "label": "Sclk",
+      "value": 65507,
+      "minimum": 0,
+      "maximum": 16777215,
+      "bit_mask": 16777215,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "vddcSCLKDependencyTable.records[10].ClockVoltageParameters[1]": {
+      "name": "CVDTVddc",
+      "label": "Vddc",
+      "value": 513,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " V",
+      "decimals": 3
+    },
+    "voltageDelay": {
+      "name": "VOLTDELAY",
+      "label": "Voltage Response Time",
+      "value": 44260,
+      "minimum": 0,
+      "maximum": 65535,
+      "bit_mask": 65535,
+      "units": " us",
+      "decimals": 0
+    }
+  },
+  "operations": []
+}

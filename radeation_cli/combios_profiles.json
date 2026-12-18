@@ -1,0 +1,180 @@
+[
+  {
+    "name": "R9700.R300.021024.rom",
+    "regions": [
+      {
+        "name": "interpreter_and_helpers_envelope",
+        "offset": 4096,
+        "size": 45056,
+        "sha256": "1ba22f4e95e20aa5d345f5083cbf6cdf05b55cd434aee067769fdce38e0fa8f4"
+      }
+    ],
+    "mutable_controls": [
+      {
+        "offset": 10498,
+        "size": 2048
+      },
+      {
+        "offset": 12565,
+        "size": 4096
+      },
+      {
+        "offset": 16662,
+        "size": 16
+      },
+      {
+        "offset": 16679,
+        "size": 16
+      },
+      {
+        "offset": 16696,
+        "size": 16
+      },
+      {
+        "offset": 16713,
+        "size": 16
+      },
+      {
+        "offset": 16730,
+        "size": 16
+      },
+      {
+        "offset": 16747,
+        "size": 16
+      },
+      {
+        "offset": 16764,
+        "size": 16
+      },
+      {
+        "offset": 16781,
+        "size": 16
+      },
+      {
+        "offset": 16798,
+        "size": 16
+      },
+      {
+        "offset": 16815,
+        "size": 16
+      },
+      {
+        "offset": 16832,
+        "size": 16
+      },
+      {
+        "offset": 16849,
+        "size": 16
+      },
+      {
+        "offset": 16866,
+        "size": 16
+      },
+      {
+        "offset": 4374,
+        "size": 1
+      },
+      {
+        "offset": 4378,
+        "size": 1
+      },
+      {
+        "offset": 4382,
+        "size": 1
+      },
+      {
+        "offset": 4386,
+        "size": 1
+      }
+    ]
+  },
+  {
+    "name": "X550.RV370.256.050809.rom",
+    "regions": [
+      {
+        "name": "interpreter_and_helpers_envelope",
+        "offset": 4096,
+        "size": 45056,
+        "sha256": "da9efe27dcef1319094107a45f90db28820aa4c176a23818abcac386c37de8df"
+      }
+    ],
+    "mutable_controls": [
+      {
+        "offset": 10992,
+        "size": 2048
+      },
+      {
+        "offset": 13059,
+        "size": 4096
+      },
+      {
+        "offset": 17156,
+        "size": 16
+      },
+      {
+        "offset": 17173,
+        "size": 16
+      },
+      {
+        "offset": 17190,
+        "size": 16
+      },
+      {
+        "offset": 17207,
+        "size": 16
+      },
+      {
+        "offset": 17224,
+        "size": 16
+      },
+      {
+        "offset": 17241,
+        "size": 16
+      },
+      {
+        "offset": 17258,
+        "size": 16
+      },
+      {
+        "offset": 17275,
+        "size": 16
+      },
+      {
+        "offset": 17292,
+        "size": 16
+      },
+      {
+        "offset": 17309,
+        "size": 16
+      },
+      {
+        "offset": 17326,
+        "size": 16
+      },
+      {
+        "offset": 17343,
+        "size": 16
+      },
+      {
+        "offset": 17360,
+        "size": 16
+      },
+      {
+        "offset": 4798,
+        "size": 1
+      },
+      {
+        "offset": 4802,
+        "size": 1
+      },
+      {
+        "offset": 4806,
+        "size": 1
+      },
+      {
+        "offset": 4810,
+        "size": 1
+      }
+    ]
+  }
+]

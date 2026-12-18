@@ -1,0 +1,1608 @@
+[
+  {
+    "input": "bios/13832.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/32021.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/3DRAGE.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/6288.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI 3D Rage II (PCI) (109-37900-00) (1996-11-06) (ST M27C512).BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI 3D Rage II+DVD (PCI) (113-40109-100) (1997-10-03) (MX27C512).bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI FirePro V4800__ATI FirePro V4800.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Graphics Ultra (ISA) (Card 109-00115-41) (BIOS 113-11504-002) (1992-04-08) (MICROCHIP 27HC256).BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/ATI Mach32 (VLB) (113-19509-102) (1993-08-27) (27256).bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/ATI Mach64 (PCI) (113-32103-102) (1995-08-03) (MX27C512).bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Mobility Radeon HD 5450__Park_asus.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 7200__radeon7200_155-155mhz.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 8500__8500AIW.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 9000 PRO__HIS_275-500mhz.VBI",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 9500 PRO__9500pro.vbi",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 9600 Pro__9600PRO_Sapphire_392-446mhz.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 9700 PRO__9700PRO.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 9700TX (AGP) (Infineon) (113-94216-102) (2002-09-23).bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon 9800 Pro__RAD9800.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 2400 XT__RV610_asus.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 3450__RV620_dell.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 3650__Sapphire_AGP_RV635.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4350__RV710asus.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4550__RV710_gigabyte.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4650__RV730_msi.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4670__RV730_powercolor_AG4670-1GBK3-P.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4670__RV730_sapphire.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4850__ATI Radeon HD 4850.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4850__RV770_gainward.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4870__RV770_sapphire.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 4890__ATI Radeon HD 4890.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 5450__Cedarsapphire.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 5670__ATI Radeon HD 5670.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 5670__Redwood.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 5750__Juniper_powercolor.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 5770__Juniper_Powercolor.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon HD 5870 (PCIe) (2010-03-28) (XFX).bin",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1300 LE__X1300256ddr2.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1300 LE__X1300asus.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1300 PRO__X1300PRO_DELL.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1300 PRO__X1300PRO_MSI.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1600 PRO__X1600PRO.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1800 GTO__X1800GTO_his.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1950 GT__sapphire_X1950GT.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1950 Pro__X1950PRO_sapphirepcie.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X1950 XT__X1950XT_sapphire.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X300 LE__RV370asus.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X300 SE__X300SE_371-392mhz.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X300 SE__x300se.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X550__ATI Radeon X550.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: 0"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: 0"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X550__RV370_sapphire.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X600__X600_sapphire.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X700__Sapphire_X700_398-500mhz_256mb.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X700__x700_sapphire_398-500mhz_128mb.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X800 GTO__R480_sapphire_gto2limitededition.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI Radeon X800 GT__powercolor.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI VGA Wonder XL24 (ISA) (Even) (112-14318-102) (1992-07-28) (27C256).bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  },
+  {
+    "input": "bios/ATI VGA Wonder XL24 (ISA) (Odd) (112-14319-102) (1992-07-28) (27C256).bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/ATI.8500.64.Hynix_011114.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ATI.8500LE.64.Hynix36_020426.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/HD2400.268120.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD2600XT.RV630_sapphire_agp.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD3450.Asus.512.080905.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD3450.Dell.256.081105.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD3850.RV670msi_V112.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD3850.RV670sapphire.bin",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD3870.RV670_sapphire.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD3870X2.R680sapphire.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD5870.Asus.1024.090914.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD5870.Asus.2048.100218.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD6770.172721.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD6970.ATI.2048.101124.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD6970.Powercolor.2048.110110.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "input": "bios/HD7770.Asus.2048.130410.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/HD7870.Sapphire.2048.original.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/HD7970.XFX.3072.120715.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/R7260X.Asus.2048.140611.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/R9280X.Sapphire.3072.140727.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/R9285.Gigabyte.2048.F4.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/R9290X.Asus.4096.140805.rom",
+    "read": {
+      "returncode": 0,
+      "stderr": ""
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: PPGen could not serialize the table."
+    }
+  },
+  {
+    "input": "bios/R9380X.Asus.4096.151105.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/R9700.R300.021024.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/RX480.MSI.8192.161128_1.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/RX5700XT.Dicasver.8192.230213.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: 0"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: 0"
+    }
+  },
+  {
+    "input": "bios/RX580.Asus.8192.170328.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/RX6700XT.Biostar.12288.210125.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  },
+  {
+    "input": "bios/RX7700XT.XFX.12288.230801.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/RX9070XT.PowerColor.16384.250813.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/RXVega64.AMD.8192.170320.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Index was outside the bounds of the array."
+    }
+  },
+  {
+    "input": "bios/X1800XT.PowerColor.256.051123.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/X550.RV370.256.050809.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/ati-radeon-7200-32mb-sdr.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__ati18800__VGA_Wonder_V3-1.02.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__ati18800__vga88.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__ati18800__vgaedge16.vbi",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__112-14318-102.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__112-14319-102.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/video__ati28800__ATI_VGAWonder_XL.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__VGAWonder1024D_XL_Plus_VGABIOS_U19.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__atikorvga.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__bios.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__xleven.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  },
+  {
+    "input": "bios/video__ati28800__xlodd.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/video__ati_rage128__FuryMAXX_zerostate.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__ati_rage128__Rage128gl_xpert128pci_zerostate.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__ati_rage128__Rage128progl_zerostate.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__ega__ATI EGA Wonder 800+ N1.00.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__mach32__ATi Mach32 Graphics Pro ISA.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach32__GUP_106_even.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  },
+  {
+    "input": "bios/video__mach32__GUP_106_odd.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  },
+  {
+    "input": "bios/video__mach32__MACH32ISA.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach32__MACH32MCA_Olivetti.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach32__MACH32PCI.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach32__MACH32VLB.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach32__Mach32_ISA.BIN",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach32__intelopt_00000.rom",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__3d_rage.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__mach64__3d_rage_ii.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ARS2D.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Source array was not long enough. Check the source index, length, and the array's lower bounds. (Parameter 'sourceArray')"
+    }
+  },
+  {
+    "input": "bios/video__mach64__M64-1994.VBI",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__atimach64vt2pci.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/video__mach64__bios.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__mach64-68b110b8cddfd546595673.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__mach64_vlb_vram.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__mach64vt-660c60c135839345779942.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid number of clocks: -1"
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-48301-100.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-48301-100_alt.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-48303-100.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-49302-100.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-52805-101.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-ev200-h00.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_113-ev205-s00.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_agp_edo_3.096.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_pci_113-38816-100.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_pci_113-40605-102.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_pci_113-40606-102.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__rage2c_pci_113-61801-101.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragelt_agp_113-55702-100.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragepro_agp_113-40212-103.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragepro_agp_113-49801-101_1998.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragepro_agp_113-49801-101_2000.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragepro_agp_turbo_3.091.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragepro_pci_113-41901-104.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: BIOS pointer outside input."
+    }
+  },
+  {
+    "input": "bios/video__mach64__ragexl_pci_113-72301-101.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__xpression_vlb_113-27802-101.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Invalid PowerPlay table extent."
+    }
+  },
+  {
+    "input": "bios/video__mach64__xpression_vlb_113-27804-101.bin",
+    "read": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    },
+    "format": {
+      "returncode": 1,
+      "stderr": "powerplay: Could not determine ASIC Type."
+    }
+  }
+]

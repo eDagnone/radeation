@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+radeation_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+if [[ ! -x "$radeation_root/.venv/bin/python" ]]; then
+    python3 -m venv "$radeation_root/.venv" >&2
+fi
+source "$radeation_root/.venv/bin/activate"
+export VIRTUAL_ENV="$radeation_root/.venv"
+export PATH="$VIRTUAL_ENV/bin:$PATH"
+export PYTHONPATH="$radeation_root${PYTHONPATH:+:$PYTHONPATH}"
+if ! cmp -s "$radeation_root/requirements-qt.txt" "$VIRTUAL_ENV/.requirements-installed"; then
+    "$VIRTUAL_ENV/bin/python" -m pip install -r "$radeation_root/requirements-qt.txt" >&2
+    cp "$radeation_root/requirements-qt.txt" "$VIRTUAL_ENV/.requirements-installed"
+fi
+exec "$VIRTUAL_ENV/bin/python" -m radeation_cli "$@"

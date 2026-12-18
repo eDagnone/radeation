@@ -1,0 +1,2600 @@
+{
+  "Cayman/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "Cayman/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[1]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[2]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "Evergreen/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "Evergreen/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "Kong/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "Kong/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "NI/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "NI/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[1]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[2]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "R600/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "R600/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "RS690/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "RS690/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "RS780/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "RS780/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "RV630/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "RV630/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "SI/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "SI/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[1]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[2]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagSpecialState",
+      "label": "Special State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagSpecialState2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagSpecialState3",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "Sumo/FanTableConfig": [
+    {
+      "field": "FanTableparameters[0]",
+      "name": "T1",
+      "label": "T1(C)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[1]",
+      "name": "P1",
+      "label": "P1(%)",
+      "default": 2000
+    },
+    {
+      "field": "FanTableparameters[2]",
+      "name": "T2",
+      "label": "T2(C)",
+      "default": 6500
+    },
+    {
+      "field": "FanTableparameters[3]",
+      "name": "P2",
+      "label": "P2(%)",
+      "default": 4000
+    },
+    {
+      "field": "FanTableparameters[4]",
+      "name": "T3",
+      "label": "T3(C)",
+      "default": 8500
+    },
+    {
+      "field": "FanTableparameters[5]",
+      "name": "P3",
+      "label": "P3(%)",
+      "default": 6000
+    },
+    {
+      "field": "FanTableparameters[6]",
+      "name": "Slope1",
+      "label": "Slope1",
+      "default": 39
+    },
+    {
+      "field": "FanTableparameters[7]",
+      "name": "Slope2",
+      "label": "Slope2",
+      "default": 45
+    },
+    {
+      "field": "FanTableparameters[8]",
+      "name": "Hys_down",
+      "label": "Hys_down",
+      "default": 3
+    },
+    {
+      "field": "FanTableparameters[9]",
+      "name": "TMax",
+      "label": "TMax(C)",
+      "default": 10900
+    }
+  ],
+  "Sumo/NonClockInfo": [
+    {
+      "field": "caps[0]",
+      "name": "InternalDisplayOnlyFlag",
+      "label": "Single Display Only",
+      "default": 0
+    },
+    {
+      "field": "caps[1]",
+      "name": "VideoPlaybackSupportFlag",
+      "label": "Supports Video Playback",
+      "default": 1
+    },
+    {
+      "field": "caps[2]",
+      "name": "DisableLoadBalancing",
+      "label": "Disable Load Balancing",
+      "default": 0
+    },
+    {
+      "field": "caps[3]",
+      "name": "EnableSleepForTimestamps",
+      "label": "Enable Sleep For Timestamps",
+      "default": 0
+    },
+    {
+      "field": "caps[4]",
+      "name": "EnableVariBright",
+      "label": "Enable VariBright",
+      "default": 0
+    },
+    {
+      "field": "caps[5]",
+      "name": "DisallowOnDC",
+      "label": "Disallow on DC",
+      "default": 0
+    },
+    {
+      "field": "classification[0]",
+      "name": "UILabel",
+      "label": "UI Label",
+      "default": 0
+    },
+    {
+      "field": "classification[1]",
+      "name": "ClassificationFlagBootState",
+      "label": "Boot State",
+      "default": 0
+    },
+    {
+      "field": "classification[2]",
+      "name": "ClassificationFlagThermalState",
+      "label": "Thermal State",
+      "default": 0
+    },
+    {
+      "field": "classification[3]",
+      "name": "ClassificationFlagLimitedPowerSource",
+      "label": "Limited Power Source State",
+      "default": 0
+    },
+    {
+      "field": "classification[4]",
+      "name": "ClassificationFlagRest",
+      "label": "Rest State",
+      "default": 0
+    },
+    {
+      "field": "classification[5]",
+      "name": "ClassificationFlagForced",
+      "label": "Forced State",
+      "default": 0
+    },
+    {
+      "field": "classification[6]",
+      "name": "ClassificationFlag3DPerformance",
+      "label": "3D Performance State",
+      "default": 0
+    },
+    {
+      "field": "classification[7]",
+      "name": "ClassificationFlagOverdriveTemplate",
+      "label": "Overdrive Template",
+      "default": 0
+    },
+    {
+      "field": "classification[8]",
+      "name": "ClassificationFlagUVDState",
+      "label": "UVD States",
+      "default": 0
+    },
+    {
+      "field": "classification[9]",
+      "name": "ClassificationFlagAcpiState",
+      "label": "Acpi State",
+      "default": 0
+    },
+    {
+      "field": "classification2[0]",
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "label": "Limited Power Source State 2",
+      "default": 0
+    },
+    {
+      "field": "classification2[1]",
+      "name": "ClassificationFlagULV",
+      "label": "Ultra Low Voltage State",
+      "default": 0
+    },
+    {
+      "field": "classification2[2]",
+      "name": "ClassificationFlagUVDExtendState",
+      "label": "UVD MVC State",
+      "default": 0
+    },
+    {
+      "field": "DCLK",
+      "name": "DCLK",
+      "label": "UVD DCLK frequency",
+      "default": 0
+    },
+    {
+      "field": "m3arb",
+      "name": "M3ARBIndex",
+      "label": "M3ARB Index",
+      "default": 0
+    },
+    {
+      "field": "pcieLanes",
+      "name": "PCIeLanes",
+      "label": "PCIe Lanes",
+      "default": 16
+    },
+    {
+      "field": "powerBudget",
+      "name": "PowerBudget",
+      "label": "R600 Power Budget",
+      "default": 0
+    },
+    {
+      "field": "VCLK",
+      "name": "VCLK",
+      "label": "UVD VCLK frequency",
+      "default": 0
+    }
+  ],
+  "Cayman/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapVDDCIControl",
+      "label": "Dynamic VDDCI Support",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapRegulatorHot",
+      "label": "Regulator Hot Signaling",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapBACO",
+      "label": "BACO Support",
+      "default": 0
+    }
+  ],
+  "Evergreen/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapVDDCIControl",
+      "label": "Dynamic VDDCI Support",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapRegulatorHot",
+      "label": "Regulator Hot Signaling",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[10]",
+      "name": "PlatformCapBACO",
+      "label": "BACO Support",
+      "default": 0
+    }
+  ],
+  "Kong/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapPcieL0s",
+      "label": "PCIE ASPM L0s",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapPcieL1",
+      "label": "PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapTurnOffPllASPML1",
+      "label": "Turn Off PLL in PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "NumberOfActiveHardwareLevels",
+      "label": "Number Of Active Hardware Levels",
+      "default": 3
+    }
+  ],
+  "NI/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapVDDCIControl",
+      "label": "Dynamic VDDCI Support",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapRegulatorHot",
+      "label": "Regulator Hot Signaling",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapBACO",
+      "label": "BACO Support",
+      "default": 0
+    }
+  ],
+  "R600/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapBackbias",
+      "label": "Backbias Enabled",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapPcieL0s",
+      "label": "PCIE ASPM L0s",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapPcieL1",
+      "label": "PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapTurnOffPllASPML1",
+      "label": "Turn Off PLL in PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[10]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[11]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    }
+  ],
+  "RS690/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapBackbias",
+      "label": "Backbias Enabled",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapPcieL0s",
+      "label": "PCIE ASPM L0s",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapPcieL1",
+      "label": "PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapTurnOffPllASPML1",
+      "label": "Turn Off PLL in PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[10]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[11]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    }
+  ],
+  "RS780/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapPcieL0s",
+      "label": "PCIE ASPM L0s",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapPcieL1",
+      "label": "PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapVoltageControl",
+      "label": "Voltage Control",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapSideportControl",
+      "label": "Sideport Control",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "EnableHTLinkControl",
+      "label": "Enable HT Link Control",
+      "default": 0
+    }
+  ],
+  "RV630/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapBackbias",
+      "label": "Backbias Enabled",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapPcieL0s",
+      "label": "PCIE ASPM L0s",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapPcieL1",
+      "label": "PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapMobileGeminiPrimary",
+      "label": "Mobile Gemini Primary",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapTurnOffPllASPML1",
+      "label": "Turn Off PLL in PCIE ASPM L1",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[10]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[11]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    }
+  ],
+  "SI/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[1]",
+      "name": "PlatformCapSBIOSPowerSource",
+      "label": "Power source controlled by SBIOS",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[2]",
+      "name": "PlatformCapHWDC",
+      "label": "DC reported by GPIO",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[3]",
+      "name": "PlatformCapVDDCStepping",
+      "label": "VDDC Stepping",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[4]",
+      "name": "PlatformCapMVDDControl",
+      "label": "Dynamic MVDD Support",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[5]",
+      "name": "PlatformCapGotoBootOnAlert",
+      "label": "Go to boot state on AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[6]",
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "label": "Don't wait for VBLANK during AC->DC",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[7]",
+      "name": "PlatformCapVDDCIControl",
+      "label": "Dynamic VDDCI Support",
+      "default": 1
+    },
+    {
+      "field": "platformCaps[8]",
+      "name": "PlatformCapRegulatorHot",
+      "label": "Regulator Hot Signaling",
+      "default": 0
+    },
+    {
+      "field": "platformCaps[9]",
+      "name": "PlatformCapBACO",
+      "label": "BACO Support",
+      "default": 0
+    }
+  ],
+  "Sumo/Header": [
+    {
+      "field": "platformCaps[0]",
+      "name": "PlatformCapPowerPlay",
+      "label": "Show PowerPlay Aspect in CCC",
+      "default": 1
+    }
+  ]
+}

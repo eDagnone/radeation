@@ -1,0 +1,656 @@
+from __future__ import annotations
+
+import copy
+import json
+import os
+from pathlib import Path
+import tempfile
+from dataclasses import dataclass
+
+from radeation_cli import engine
+
+
+@dataclass
+class FieldBinding:
+    key: str
+    entry: dict
+    name: str
+    group: str
+    category: str
+    editable: bool
+    original: object
+    preview_values: dict | None = None
+    automatic: bool = False
+
+    @property
+    def value(self):
+        if self.preview_values is not None:
+            return self.preview_values.get(self.key, self.entry['value'])
+        return self.entry['value']
+
+    @property
+    def automatically_changed(self):
+        return self.value != self.original and (not self.editable or self.automatic
+                                                or self.value != self.entry['value'])
+
+    @property
+    def unit(self):
+        return self.entry.get('unit', '')
+
+    @property
+    def reason(self):
+        return self.entry.get('reason', self.entry.get('unavailable_reason', 'Structural or unsupported field'))
+
+    def parse(self, value):
+        if isinstance(value, str) and not value.strip():
+            value = copy.deepcopy(self.original)
+        if isinstance(self.original, int) and not isinstance(self.original, bool):
+            if isinstance(value, str):
+                choices = self.entry.get('choices', [])
+                matched = next((c['value'] for c in choices if c['label'] == value), None)
+                value = matched if matched is not None else int(value, 16 if value.lower().startswith('0x') else 10)
+            if type(value) is not int:
+                raise ValueError('Expected an integer')
+            bits = self.entry.get('bits') or self.entry.get('size', 0) * 8
+            if bits:
+                signed = self.entry.get('signed', False)
+                low = -(1 << (bits - 1)) if signed else 0
+                high = (1 << (bits - int(signed))) - 1
+                divisor = self.entry.get('divisor', 1)
+                low, high = low * divisor, high * divisor
+                if not low <= value <= high:
+                    raise ValueError(f'Expected {low}..{high}')
+        elif isinstance(self.original, str):
+            value = str(value)
+        if ('allowed_values' in self.entry and value not in self.entry['allowed_values']
+                and value != self.original):
+            raise ValueError(f"Expected one of {self.entry['allowed_values']}")
+        return value
+
+
+@dataclass(frozen=True)
+class ValueState:
+    value: object
+    automatic: bool
+
+
+@dataclass(frozen=True)
+class ValueChange:
+    binding: FieldBinding
+    before: ValueState
+    after: ValueState
+
+
+@dataclass(frozen=True)
+class EditCommand:
+    label: str
+    changes: list[ValueChange]
+
+
+POWER_LIMITS = {
+    'header': {'TDPLimit', 'NearTDPLimit', 'TDPODLimit', 'PowerControlLimit'},
+    'powertune': {'TDP', 'ConfigurableTDP', 'TDC', 'BatteryPowerLimit', 'SmallPowerLimit',
+                  'MaximumPowerDeliveryLimit', 'EDCLimit', 'BoostPowerLimit'},
+    'ppm': {'PlatformTDP', 'SmallACPlatformTDP', 'PlatformTDC', 'SmallACPlatformTDC',
+            'ApuTDP', 'DGpuTDP'},
+    'vq_budgeting': {'SustainableSOCPowerLimitLow', 'SustainableSOCPowerLimitHigh'},
+}
+
+
+CLOCK_PAIRS = {
+    ('header', 'MaxODEngineClock'): ({'sclk_dependency'}, 'Sclk'),
+    ('header', 'MaxODMemoryClock'): ({'mclk_dependency'}, 'Mclk'),
+    ('extended_header', 'MaxEngineClock'): ({'vddc_sclk_dependency', 'sclk_vddgfx_dependency'}, 'Clock'),
+    ('extended_header', 'MaxMemoryClock'): ({'vddci_mclk_dependency', 'vddc_mclk_dependency', 'mvdd_mclk_dependency'}, 'Clock'),
+}
+
+
+def storage_maximum(entry):
+    bits = entry.get('bits') or entry.get('size', 0) * 8
+    if not bits:
+        raise ValueError('Numeric limit has no storage width')
+    return (1 << (bits - int(entry.get('signed', False)))) - 1
+
+
+class EditorDocument:
+    def __init__(self, document, source_path=None):
+        self.source_path = Path(source_path).resolve() if source_path else None
+        # The backend reconstructs authoritative permissions from the embedded ROM.
+        rom = engine.import_document(document)
+        baseline = engine.export_document(rom)
+        if (baseline.get('format') == 'atombios-rabit-v1'
+                or isinstance(baseline.get('powerplay'), list)
+                or ('powerplay' not in document and 'powerplay' in baseline)):
+            document = baseline
+        self.data = copy.deepcopy(document)
+        present = {str(field['path']) for field in self.data.get('fields', [])}
+        self.data.setdefault('fields', []).extend(copy.deepcopy(field) for field in baseline.get('fields', [])
+                                                  if str(field['path']) not in present)
+        authoritative = {str(f['path']): f for f in baseline.get('fields', [])}
+        pp = self.data.get('powerplay')
+        policy_bindings = {}
+        if isinstance(pp, list):
+            for policy in pp:
+                instance = f"{policy['offset']:x}"
+                for section, shape in policy['sections'].items():
+                    for index, record in enumerate(shape['records']):
+                        for name, entry in record['fields'].items():
+                            policy_bindings[entry['path']] = (
+                                f'pp/{instance}/{section}/{index}/{name}', name,
+                                f'{instance} / {section} / {index}')
+        self.bindings = []
+        self.listeners = []
+        self.undo_stack = []
+        self.redo_stack = []
+        fields = {str(field['path']): field for field in self.data.get('fields', [])}
+        for path in [*(path for path in fields if path not in policy_bindings), *policy_bindings]:
+            field = fields[path]
+            key = path
+            auth = authoritative.get(path, {})
+            name = auth.get('name', path)
+            group = auth.get('group', ' / '.join(filter(None, (auth.get('tab'), auth.get('function')))) or 'Fields')
+            category = 'Memory timings' if key.startswith('vram/') or group.lower().startswith(('memory', 'vram')) or auth.get('tab') in ('MemAdjustment', 'MemInfo') else 'Other fields'
+            if 'power' in group.lower() or auth.get('tab') == 'Performance':
+                category = 'PowerPlay'
+            category = auth.get('category', category)
+            if path in policy_bindings:
+                key, name, group = policy_bindings[path]
+                category = 'PowerPlay'
+            metadata = {k: v for k, v in auth.items() if k != 'value'}
+            for constraint in ('allowed_values', 'choices'):
+                field.pop(constraint, None)
+            field.update(metadata)
+            self.bindings.append(FieldBinding(key, field, name, group, category,
+                                              bool(auth.get('editable')), copy.deepcopy(field['value'])))
+        if isinstance(pp, dict) and isinstance(pp.get('sections'), dict):
+            for section, shape in pp['sections'].items():
+                baseline_shape = baseline.get('powerplay', {}).get('sections', {}).get(section, {})
+                records = [('header', shape['header'])] if shape.get('header') else []
+                records += [(str(i), r) for i, r in enumerate(shape.get('records', []))]
+                for index, record in records:
+                    for name, entry in record['fields'].items():
+                        baseline_record = (baseline_shape.get('header', {}) if index == 'header'
+                                           else baseline_shape.get('records', [])[int(index)])
+                        auth = baseline_record.get('fields', {}).get(name, {})
+                        for key in ('allowed_values', 'choices'):
+                            entry.pop(key, None)
+                            if key in auth:
+                                entry[key] = copy.deepcopy(auth[key])
+                        structural = (section in ('header', 'extended_header') and name.endswith('Offset') and name != 'UlvVoltageOffset') or name in {
+                            'StructureSize', 'FormatRevision', 'ContentRevision', 'DataRevision', 'TableRevision', 'TableSize', 'FormatID', 'Size', 'RevId', 'NumEntries', 'EntrySize', 'NumStates', 'NumDPMLevels', 'StateEntrySize', 'ClockInfoSize', 'NonClockSize', 'NumCustomThermalPolicy'}
+                        editable = not structural and not name.startswith(('Reserved', 'Padding')) and not (section == 'sclk_dependency' and name == 'VddInd')
+                        self.bindings.append(FieldBinding(f'pp/{section}/{index}/{name}', entry, name,
+                                                         f'{section} / {index}', 'PowerPlay', editable, entry['value']))
+        self.by_key = {b.key: b for b in self.bindings}
+        self.preview_values = self._generated_values(self._effective_fields(baseline))
+        for binding in self.bindings:
+            binding.preview_values = self.preview_values
+            binding.original = copy.deepcopy(binding.value)
+        self.saved_values = self.values()
+
+    @classmethod
+    def load(cls, path):
+        path = Path(path)
+        raw = path.read_bytes()
+        document = json.loads(raw) if path.suffix.lower() == '.json' else engine.export_document(raw)
+        if 'fields' not in document:
+            raise ValueError('Open a complete exported BIOS JSON, not a recovered schema or oracle capture')
+        return cls(document, path)
+
+    def values(self):
+        return {b.key: copy.deepcopy(b.value) for b in self.bindings}
+
+    @property
+    def dirty(self):
+        return self.values() != self.saved_values
+
+    def notify(self):
+        for listener in self.listeners:
+            listener()
+
+    def _effective_fields(self, effective):
+        fields = {str(field['path']): field for field in effective.get('fields', [])}
+        pp = effective.get('powerplay')
+        if isinstance(pp, dict):
+            for section, shape in pp.get('sections', {}).items():
+                records = [('header', shape['header'])] if shape.get('header') else []
+                records += [(str(i), record) for i, record in enumerate(shape.get('records', []))]
+                for index, record in records:
+                    for name, entry in record['fields'].items():
+                        fields[f'pp/{section}/{index}/{name}'] = entry
+        return fields
+
+    def _generated_values(self, fields):
+        return {b.key: fields[b.key]['value'] for b in self.bindings
+                if b.key in fields and fields[b.key]['value'] != b.entry['value']
+                and (not b.editable or (b.key.startswith('pp/vddc_sclk_dependency/')
+                                       and b.name == 'Clock'))}
+
+    def _apply_values(self, states):
+        previous = [(binding, binding.entry['value']) for binding, _ in states]
+        try:
+            for binding, state in states:
+                binding.entry['value'] = state.value
+            effective = engine.export_document(engine.import_document(self.data))
+            fields = self._effective_fields(effective)
+            preview = self._generated_values(fields)
+        except Exception:
+            for binding, value in previous:
+                binding.entry['value'] = value
+            raise
+        for binding, state in states:
+            binding.automatic = state.automatic
+        for binding in self.bindings:
+            entry = fields.get(binding.key)
+            if entry is not None:
+                for key in ('allowed_values', 'choices'):
+                    binding.entry.pop(key, None)
+                    if key in entry:
+                        binding.entry[key] = copy.deepcopy(entry[key])
+        self.preview_values.clear()
+        self.preview_values.update(preview)
+
+    def set_values(self, proposals, label='Edit'):
+        direct = {}
+        for key, value in proposals.items():
+            binding = self.by_key[key]
+            if not binding.editable:
+                raise ValueError(f'{binding.name} is read-only. {binding.reason}')
+            direct[key] = binding.parse(value)
+        value_changed = any(value != self.by_key[key].value
+                            or type(value) is not type(self.by_key[key].value)
+                            for key, value in direct.items())
+        automatic = self._automatic_values(direct) if value_changed else {}
+        states = {key: ValueState(self.by_key[key].parse(value), True)
+                  for key, value in automatic.items() if key not in direct}
+        states.update({key: ValueState(value, False) for key, value in direct.items()})
+        changes = []
+        for key, after in states.items():
+            binding = self.by_key[key]
+            before = ValueState(copy.deepcopy(binding.entry['value']), binding.automatic)
+            if before != after or type(before.value) is not type(after.value):
+                changes.append(ValueChange(binding, before, after))
+        if changes:
+            self._apply_values([(change.binding, change.after) for change in changes])
+            self.undo_stack.append(EditCommand(label, changes))
+            self.redo_stack.clear()
+            self.notify()
+        return bool(changes)
+
+    def undo(self):
+        if self.undo_stack:
+            command = self.undo_stack[-1]
+            self._apply_values([(change.binding, change.before) for change in command.changes])
+            self.undo_stack.pop()
+            self.redo_stack.append(command)
+            self.notify()
+
+    def redo(self):
+        if self.redo_stack:
+            command = self.redo_stack[-1]
+            self._apply_values([(change.binding, change.after) for change in command.changes])
+            self.redo_stack.pop()
+            self.undo_stack.append(command)
+            self.notify()
+
+    def changes(self):
+        return [(b, b.original, b.value) for b in self.bindings if b.value != b.original]
+
+    def save(self, path, rom=False):
+        path = Path(path).resolve()
+        if path == self.source_path:
+            raise ValueError('Choose a new destination. The opened source is never overwritten.')
+        output = engine.import_document(self.data)
+        if not rom:
+            output = (json.dumps(self.data, indent=2) + '\n').encode()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix='.radeation-', dir=path.parent)
+        try:
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(output)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # Hard-link creation publishes the complete file atomically and cannot clobber.
+            os.link(temporary, path)
+        finally:
+            os.unlink(temporary)
+        self.saved_values = self.values()
+        self.notify()
+
+    def _automatic_values(self, direct):
+        values = {binding.key: direct.get(binding.key, binding.value) for binding in self.bindings}
+        proposals = {}
+        for binding in self.bindings:
+            if not binding.editable:
+                continue
+            parts = binding.key.split('/')
+            if parts[0] == 'pp':
+                section = parts[-3]
+                instance = parts[1:-3]
+                if binding.name in POWER_LIMITS.get(section, set()):
+                    proposals[binding.key] = ((storage_maximum(binding.entry) - 1)
+                                              * binding.entry.get('divisor', 1))
+                pair = CLOCK_PAIRS.get((section, binding.name))
+                if pair:
+                    clocks = [values[field.key] for field in self.bindings
+                              if field.key.split('/')[0] == 'pp'
+                              and field.key.split('/')[1:-3] == instance
+                              and field.key.split('/')[-3] in pair[0] and field.name == pair[1]
+                              and isinstance(values[field.key], int)]
+                    if clocks:
+                        ceiling = storage_maximum(binding.entry) * binding.entry.get('divisor', 1)
+                        headroom = (max(clocks) * 120 + 99) // 100
+                        proposals[binding.key] = min(ceiling, max(values[binding.key], headroom))
+            if (binding.group == 'ASIC_InternalSS_Info' and binding.name == 'percentage'):
+                clock = self.by_key.get(binding.key.rsplit('/', 1)[0] + '/ClockIndication')
+                if clock is not None and values[clock.key] in (1, 2):
+                    proposals[binding.key] = 0
+            if binding.key in ('firmware/FirmwareCapability/MemoryClockSS_Support',
+                               'firmware/FirmwareCapability/EngineClockSS_Support'):
+                proposals[binding.key] = 0
+        return {key: value for key, value in proposals.items() if value != values[key]}
+
+
+@dataclass
+class PlotPoint:
+    x: FieldBinding | None
+    y: FieldBinding | None
+    index: int
+    reference: FieldBinding | None = None
+    lookup_section: str = ''
+    index_reference: FieldBinding | None = None
+    x_reference: FieldBinding | None = None
+
+    def x_binding(self, document):
+        if self.x_reference:
+            return document.by_key.get(f'pp/{self.lookup_section}/{self.x_reference.value}/Vdd')
+        return self.x
+
+    def binding(self, document):
+        if self.reference:
+            return document.by_key.get(f'pp/{self.lookup_section}/{self.reference.value}/Vdd')
+        return self.y
+
+
+@dataclass
+class PlotTrace:
+    label: str
+    axis: str
+    points: list[PlotPoint]
+    scale: float = 1
+    voltage: bool = False
+
+
+@dataclass
+class CurveSeries:
+    title: str
+    points: list
+    x_label: str
+    y_label: str
+    x_scale: float = 1
+    y_scale: float = 1
+    index_x: bool = False
+    fan: bool = False
+    traces: list[PlotTrace] | None = None
+    sources: list[FieldBinding] | None = None
+    note: str = ''
+    clock_record_axis: bool = False
+    voltage_x: bool = False
+
+    def plot_traces(self):
+        return self.traces or [PlotTrace('Fan duty', 'left', [PlotPoint(x, y, i) for i, (x, y) in enumerate(self.points)], self.y_scale)]
+
+    def sidebar_bindings(self, document):
+        keys = {b.key for b in self.sources or []}
+        x_keys = set()
+        for trace in self.plot_traces():
+            for point in trace.points:
+                x = point.x_binding(document)
+                if self.voltage_x and x:
+                    x_keys.add(x.key)
+                for binding in (x, point.binding(document), point.reference, point.index_reference, point.x_reference):
+                    if binding:
+                        keys.add(binding.key)
+        return [document.by_key[key] for key in sorted(keys, key=lambda key: (key not in x_keys, key))]
+
+
+def _modern_curves(document):
+    result = []
+    bindings = {b.entry['path']: b for b in document.bindings}
+    navi_clocks = {
+        'navi10': ('Gfx', 'Socclk', 'Uclk', 'Dclk', 'Vclk', 'Dcefclk', 'Dispclk', 'Pixclk', 'Phyclk'),
+        'navi22': ('Gfx', 'Socclk', 'Uclk', 'Fclk', 'Dclk', 'Vclk', 'Dclk', 'Vclk',
+                   'Dcefclk', 'Dispclk', 'Pixclk', 'Phyclk', 'Dtbclk'),
+        'navi48': ('Gfx', 'Socclk', 'Uclk', 'Fclk', 'Dclk', 'Vclk', 'Dispclk', 'DppClk',
+                   'Dprefclk', 'Dcfclk', 'Dtbclk'),
+    }
+    for policy in document.data['powerplay']:
+        family = policy.get('family')
+        identity = f"{family} policy at 0x{policy['offset']:x}"
+        suffix = f" (0x{policy['offset']:x})" if len(document.data['powerplay']) > 1 else ''
+
+        def records(section):
+            return [{name: bindings[entry['path']] for name, entry in row['fields'].items()}
+                    for row in policy['sections'].get(section, {}).get('records', [])]
+
+        def add_table(section, field, title, scale=1, voltage=False, count=None,
+                      context=(), note='', x_label='Stored table entry index'):
+            rows = records(section)
+            plotted = rows if count is None else rows[:count]
+            if not plotted or any(field not in row for row in plotted):
+                return
+            trace = PlotTrace('Stored/base voltage' if voltage else 'Stored frequency',
+                              'right' if voltage else 'left',
+                              [PlotPoint(None, row[field], i) for i, row in enumerate(plotted)],
+                              scale, voltage)
+            result.append(CurveSeries(
+                title + suffix, [], x_label, 'Voltage (mV)' if voltage else 'Frequency (MHz)',
+                index_x=True, traces=[trace],
+                sources=[b for row in rows for b in row.values()] + list(context),
+                note=f'Read-only {identity}. {note} These are stored BIOS values, not measured operating curves.'))
+
+        if family == 'vega10':
+            for section, field, title in (
+                ('GfxclkDependencyTable', 'ulClk', 'Core clock'),
+                ('MclkDependencyTable', 'ulMemClk', 'Memory clock'),
+                ('SocclkDependencyTable', 'ulClk', 'SoC clock'),
+                ('DcefclkDependencyTable', 'ulClk', 'Display engine clock'),
+                ('PixclkDependencyTable', 'ulClk', 'Pixel clock'),
+                ('DispClkDependencyTable', 'ulClk', 'Display clock'),
+                ('PhyClkDependencyTable', 'ulClk', 'PHY clock'),
+            ):
+                add_table(section + '.entries', field, title, scale=100,
+                          note='Clock storage uses 10 kHz units. Voltage indices and offsets remain in the sidebar; no operating voltage is inferred.')
+            for section, title in (('VddcLookupTable', 'VDDC lookup'),
+                                   ('VddmemLookupTable', 'Memory voltage lookup'),
+                                   ('VddciLookupTable', 'VDDCI lookup')):
+                add_table(section + '.entries', 'usVdd', title, voltage=True,
+                          note='Lookup entries are base voltages in mV. Virtual voltage IDs are omitted from the line.',
+                          x_label='Voltage lookup index')
+        elif family in navi_clocks and 'smc_pptable' in policy['decoded_sections']:
+            prefix = 'smc_pptable.SkuTable' if family == 'navi48' else 'smc_pptable'
+            descriptors = records(prefix + '.DpmDescriptor')
+            for index, clock in enumerate(navi_clocks[family]):
+                if index >= len(descriptors):
+                    continue
+                descriptor = descriptors[index]
+                count = descriptor.get('NumDiscreteLevels')
+                mode = descriptor.get('SnapToDiscrete')
+                section = prefix + '.FreqTable' + clock
+                capacity = len(records(section))
+                if (count is None or mode is None or mode.value not in (0, 1)
+                        or not 0 < count.value <= capacity
+                        or (mode.value == 0 and count.value not in (1, 2))):
+                    continue
+                if mode.value == 1:
+                    note = f'{count.value} declared discrete frequency entries in MHz.'
+                    x_label = 'Discrete frequency entry index'
+                elif count.value == 2:
+                    note = 'Fine-grained frequency range: entries 0 and 1 are Fmin and Fmax in MHz, not discrete operating states.'
+                    x_label = 'Range endpoint index (0 = min, 1 = max)'
+                else:
+                    note = 'One declared frequency entry in MHz for this fine-grained clock domain.'
+                    x_label = 'Stored frequency entry index'
+                domain = f'{clock} {0 if index in (4, 5) else 1}' if family == 'navi22' and clock in ('Dclk', 'Vclk') else clock
+                add_table(section, 'value', domain + ' frequency', count=count.value,
+                          context=descriptor.values(), x_label=x_label,
+                          note=note + ' Unused array slots and the descriptor remain in the sidebar.')
+    return result
+
+
+def curves(document):
+    if document.data.get('format') == 'atombios-rabit-v1':
+        lookup = document.by_key
+        records = []
+        index = 0
+        while f'powerplay.{index}.sclk' in lookup:
+            prefix = f'powerplay.{index}.'
+            if not lookup[prefix + 'maximum_temperature'].value:
+                break
+            records.append((lookup[prefix + 'sclk'], lookup[prefix + 'mclk']))
+            index += 1
+        if records:
+            title, label = 'PowerPlay clock states', 'PowerPlay state index'
+            note = ('Each point is a stored PowerPlay state. Drag a clock point to edit that state. '
+                    'Voltage indices and derived voltages are available in the field tables.')
+            sources = [binding for binding in document.bindings if binding.key.startswith('powerplay.')]
+        else:
+            records = [(lookup['boot.sclk'], lookup['boot.mclk'])]
+            title, label = 'Boot clocks', 'Boot clock'
+            note = ('This BIOS has no active decoded PowerPlay states. Each point is a stored boot clock. '
+                    'Clock edits automatically update the PLL initialization settings.')
+            sources = [binding for binding in document.bindings if binding.key.startswith('boot.')]
+        traces = [PlotTrace(name, 'left', [PlotPoint(None, pair[axis], i)
+                                          for i, pair in enumerate(records)], 100)
+                  for axis, name in ((0, 'Core frequency'), (1, 'Memory frequency'))]
+        result = [CurveSeries(title, [], label, 'Frequency (MHz)', index_x=True,
+                              traces=traces, sources=sources, note=note)]
+        fan_points = [(lookup.get(f'features.fan.{index}.temperature'),
+                       lookup.get(f'features.fan.{index}.duty')) for index in range(8)]
+        if all(x is not None and y is not None for x, y in fan_points):
+            result.append(CurveSeries(
+                'Fan temperature / PWM', fan_points, 'Temperature (°C)', 'Fan duty (%)',
+                fan=True, sources=[b for b in document.bindings if b.key.startswith('features.fan.')],
+                note='Stored LM63 lookup points in degrees Celsius and percent. Duty edits round to the controller step. The first temperature is fixed by firmware.'))
+        return result
+    if isinstance(document.data.get('powerplay'), list):
+        return _modern_curves(document)
+    result = []
+    lookup = document.by_key
+    def section_fields(section):
+        return [b for b in document.bindings if b.key.startswith(f'pp/{section}/') and '/header/' not in b.key]
+    def context(names):
+        return [b for b in document.bindings if b.key.startswith('pp/') and b.name in names]
+    # PP7 indices name voltage lookup entries, not positions in another dependency table.
+    caps = lookup.get('pp/header/0/PlatformCaps')
+    objects = [b for b in document.bindings if b.key.startswith('voltage/objects/') and b.name == 'voltage_type']
+    gfx_svid2 = any(b.value == 5 and lookup.get(b.key.rsplit('/', 1)[0] + '/voltage_mode') and lookup[b.key.rsplit('/', 1)[0] + '/voltage_mode'].value == 7 for b in objects)
+    sclk_rail = ('vddgfx_lookup' if caps.value & 1 and gfx_svid2 else 'vddc_lookup') if caps and objects else None
+    groups = {}
+    for section, clock, reference_name, rail, label in [('sclk_dependency', 'Sclk', 'VddInd', sclk_rail, 'Core'), ('mclk_dependency', 'Mclk', 'VddcInd', 'vddc_lookup', 'Memory')]:
+        sources = section_fields(section)
+        frequencies = [b for b in sources if b.name == clock]
+        if not frequencies or not rail:
+            continue
+        traces, grouped_sources = groups.setdefault(rail, ([], []))
+        points = []
+        for i, b in enumerate(frequencies):
+            ref = lookup.get(b.key.rsplit('/', 1)[0] + '/' + reference_name)
+            if ref:
+                points.append(PlotPoint(None, b, i, index_reference=ref))
+        traces.append(PlotTrace(label + ' frequency', 'left', points, 100))
+        if section == 'mclk_dependency':
+            for voltage_name in ('Vddci', 'Mvdd'):
+                voltage_points = [PlotPoint(None, lookup[b.key.rsplit('/', 1)[0] + '/' + voltage_name], i, index_reference=lookup[b.key.rsplit('/', 1)[0] + '/' + reference_name]) for i, b in enumerate(frequencies) if b.key.rsplit('/', 1)[0] + '/' + voltage_name in lookup]
+                if voltage_points:
+                    traces.append(PlotTrace(voltage_name + ' stored voltage', 'right', voltage_points, voltage=True))
+        grouped_sources.extend(sources)
+    for rail, (traces, sources) in groups.items():
+        voltages = [b for b in section_fields(rail) if b.name == 'Vdd']
+        traces.insert(0, PlotTrace(rail.upper() + ' stored/base voltage', 'right', [PlotPoint(None, b, int(b.key.split('/')[2])) for b in voltages], voltage=True))
+        sources += section_fields(rail) + section_fields('states')
+        sources += context({'MaxODEngineClock', 'MaxODMemoryClock'})
+        sources += [b for b in document.bindings if b.key.startswith('voltage/objects/') and b.name in ('voltage_type', 'voltage_mode')]
+        if caps:
+            sources.append(caps)
+        result.append(CurveSeries(rail.replace('_', ' ').title() + ' dependencies', [], rail.replace('_', ' ').upper() + ' index', 'Stored/base voltage (mV)', index_x=True, traces=traces, sources=sources, note='Clock points use explicit voltage lookup indices. Multiple consumers of one index remain separate editable points. SCLK rail follows PlatformCaps VDDGFX control and the decoded VDDGFX SVID2 object. These are stored/base voltages; offsets and state references are listed in the sidebar. Virtual IDs ≥ 0xff00 remain editable in the table and leave gaps in the voltage line.'))
+    if sclk_rail and sclk_rail in groups:
+        core = next((trace for trace in groups[sclk_rail][0] if trace.label == 'Core frequency'), None)
+        if core:
+            points = [PlotPoint(None, point.y, point.index, lookup_section=sclk_rail,
+                                x_reference=point.index_reference) for point in core.points]
+            result.append(CurveSeries(
+                'Core voltage / frequency (experimental)', [],
+                sclk_rail.split('_')[0].upper() + ' stored/base voltage (mV)', 'Core frequency (MHz)',
+                traces=[PlotTrace('Core frequency', 'left', points, 100)],
+                sources=section_fields('sclk_dependency'), voltage_x=True,
+                note='Experimental: only literal stored/base voltages are plotted, not effective runtime voltages. '
+                     'Virtual IDs need resolution on the target GPU using its fuse data and core clock; the ROM alone cannot supply their mV values. '
+                     'Enter a verified literal mV value in the lookup Vdd sidebar row to plot that state. '
+                     'Dragging writes lookup voltage and core frequency together. Shared lookup edits affect all consumers. '
+                     'Voltage offsets and lookup references are preserved.'))
+    aligned_dependencies = {}
+    for section, clock, label in [('sclk_dependency' , 'Sclk', 'Core'), ('mclk_dependency', 'Mclk', 'Memory'),
+                                   ('vddc_sclk_dependency', 'Clock', 'Core'), ('vddc_mclk_dependency', 'Clock', 'Memory'), ('vddci_mclk_dependency', 'Clock', 'Memory'), ('mvdd_mclk_dependency', 'Clock', 'Memory')]:
+        if section == 'mclk_dependency' or (section == 'sclk_dependency' and sclk_rail):
+            continue
+        sources = section_fields(section)
+        clocks = [b for b in sources if b.name == clock]
+        if not clocks:
+            continue
+        traces = [PlotTrace(label + ' frequency', 'left', [PlotPoint(None, b, i) for i, b in enumerate(clocks)], 100)]
+        volts = []
+        for i, binding in enumerate(clocks):
+            prefix = binding.key.rsplit('/', 1)[0]
+            voltage = lookup.get(prefix + '/Voltage')
+            reference = lookup.get(prefix + '/VddcInd')
+            if voltage or reference:
+                volts.append(PlotPoint(None, voltage, i, reference, 'vddc_lookup'))
+        if volts:
+            traces.insert(0, PlotTrace(label + ' ' + section.split('_')[0].upper() + ' stored voltage', 'right', volts, voltage=True))
+        note = 'Each point uses its own dependency record. Separate SCLK and MCLK tables have independent indices.'
+        if section == 'sclk_dependency':
+            note += ' VddInd selects VDDC or VDDGFX at runtime; no physical voltage is inferred. Both candidate lookup tables are listed below.'
+            sources += section_fields('vddc_lookup') + section_fields('vddgfx_lookup')
+        note += ' Voltage values ≥ 0xff00 are virtual IDs, shown in the table but omitted from the mV trace.'
+        names = {'MaxODEngineClock', 'MaxEngineClock', 'EngineClockIndexHigh', 'EngineClockIndexLow'} if label == 'Core' else {'MaxODMemoryClock', 'MaxMemoryClock', 'MemoryClockIndexHigh', 'MemoryClockIndexLow'}
+        sources += context(names)
+        series = CurveSeries(section.replace('_', ' ').title(), [], 'Dependency record index', 'Voltage (mV)', index_x=True, traces=traces, sources=sources, note=note)
+        alignment = None
+        if clock == 'Clock' and len(volts) == len(clocks) and all(p.y and not p.reference for p in volts):
+            alignment = (section.split('_')[0], tuple(p.y.value for p in volts))
+        if alignment is not None and alignment in aligned_dependencies:
+            combined = aligned_dependencies[alignment]
+            combined.traces.extend(traces)
+            combined.sources.extend(sources)
+            combined.title = alignment[0].upper() + ' core / memory dependencies'
+            combined.x_label = 'Independent dependency table row index'
+            combined.note = ('These independent tables had identical ordered voltage values when this graph was created. '
+                             'Rows are overlaid for comparison; editing a point changes only its own field. '
+                             'The overlay stays in place after edits, even if the values diverge. '
+                             'Voltage values ≥ 0xff00 are virtual IDs, shown in the table but omitted from the mV trace.')
+        else:
+            result.append(series)
+            if alignment is not None:
+                aligned_dependencies[alignment] = series
+    clocks = section_fields('clocks')
+    engines = [b for b in clocks if b.name == 'EngineClock']
+    if engines:
+        indexed_clocks = document.data['powerplay']['table']['format_revision'] in (3, 4, 5, 6)
+        traces = []
+        fields = [('MemoryClock', 'Memory frequency', 'left', 100, False), ('VDDC', 'VDDC', 'right', 1, True), ('VDDCI', 'VDDCI', 'right', 1, True)]
+        if indexed_clocks:
+            fields.insert(0, ('EngineClock', 'Core frequency', 'left', 100, False))
+        for name, label, axis, scale, voltage in fields:
+            points = [PlotPoint(None if indexed_clocks else b, lookup[b.key.rsplit('/', 1)[0] + '/' + name], i) for i, b in enumerate(engines) if b.key.rsplit('/', 1)[0] + '/' + name in lookup]
+            if points:
+                traces.append(PlotTrace(label, axis, points, scale, voltage))
+        if traces:
+            sources = clocks + section_fields('states') + section_fields('nonclock')
+            sources += context({'MaxEngineClock', 'MaxMemoryClock'})
+            voltage_note = '' if any(t.voltage for t in traces) else ' This clock-record layout stores no voltages; see the separate dependency graphs and tables.'
+            result.insert(0, CurveSeries('Core / memory clock records', [], 'Clock record index' if indexed_clocks else 'Core frequency (MHz)', 'Voltage (mV)', 100, index_x=indexed_clocks, traces=traces, sources=sources, clock_record_axis=indexed_clocks, note='Dragging edits the selected stored record. Required dependency adjustments appear as automatic changes. Use coordinated edit to preview optional dependency changes. Core, memory and available voltages share the same clock record. State indices reference these records; policy maxima are context, not additional operating points. Virtual voltage IDs are omitted from the mV trace.' + voltage_note))
+    points = [(lookup.get(f'pp/fan/0/T{suffix}'), lookup.get(f'pp/fan/0/PWM{suffix}')) for suffix in ('Min', 'Med', 'High')]
+    if all(x and y for x, y in points):
+        result.append(CurveSeries('Fan temperature / PWM', points, 'Temperature (°C)', 'Fan duty (%)', 100, 100, fan=True, sources=section_fields('fan'), note='Drag to edit temperature and PWM. The sidebar uses firmware storage values and shows units.'))
+    return result

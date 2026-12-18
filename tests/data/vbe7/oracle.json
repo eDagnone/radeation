@@ -1,0 +1,848 @@
+{
+  "executable_sha256": "bc333fd626656a455bd2f41a32cd8ab5d3ed017bfee612e8a93875049928776b",
+  "cases": [
+    {
+      "name": "hd7770-cases/noop",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/od-core",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "d4ba3c27bc06e2ca0d5ddcfc232f2837351af20038b6962607f9ce3919c869bc",
+      "args": [
+        "od-core=1301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/od-memory",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "6d616bfc21cc0fe7d88980cbf9083f36d79857dd7d79cb74a9d99c1f4262a9e3",
+      "args": [
+        "od-memory=1301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/tdp-percent",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "e305bcdc7a532f303abff69e7e1b129b8a77748964e8040b066f9fc0743f7a31",
+      "args": [
+        "tdp-limit=21"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/tdp-watts",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/fan-hysteresis",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "1a36d38e4f3bc1b96b7bcc667b99100a092a669d98ece1bfaace3b840ea3aa46",
+      "args": [
+        "fan-hysteresis=7"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/core-first",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "494e8d77a8aab8d0a1dd37d9cf57e74c1fa00c5ba16caf7c0aa9509513d45a4d",
+      "args": [
+        "core.3=301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/memory-first",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "57cc7d42a307b6fab40fa4801e212f2708d99d8c70bd6a65997a3150c31caf8a",
+      "args": [
+        "memory.3=151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/core-last",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "a7ab2d79811a7f0c527dca2d964dfc7a169b0522b1be67638ac03e2329b69c41",
+      "args": [
+        "core.0=1021"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/memory-last",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "73279c6e1e417239530eab60b065e828e2f1d0ddfa0de530fa4fb9c10fbeb65e",
+      "args": [
+        "memory.0=1151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/voltage-last",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "2840ecb02a9e4c625a3ac9ea220e99489bd189fe758b4ee603f1af7d5b25af46",
+      "args": [
+        "voltage.0=1201"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-cases/vendor",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "856aebe9f9139245790dccf1a23be74d995d927b873b39ff880599304c7fe67c",
+      "args": [
+        "subvendor=0x1044"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/noop",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/power-min",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "1973b1fd2ffb70c9bb99f79a8b1531326581be54b2748a4a9fb0340ae16eb12e",
+      "args": [
+        "tdp=120",
+        "near-tdp=81"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/power-max",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "9d64a7b7956a88dcb4295b3d1e28e55d92dcf5c5bf9f78935742cd5a2cab0f2f",
+      "args": [
+        "tdp=121",
+        "near-tdp=80"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/subsystem",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "cd32bb127ad0619537ba9ea273aaf8a52e3405c86637744e2321b930918b70b1",
+      "args": [
+        "subsystem=0x043C"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/combined",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "56d91860015c26d9e3a12ae697cac366d7bb22a200ad0b00bbf3e7860425c6c2",
+      "args": [
+        "od-core=1301",
+        "od-memory=1301",
+        "fan-hysteresis=7",
+        "core.0=1021",
+        "memory.0=1151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/core-last-down",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "5e870a762934c21e15cc6fe617d1d6f8ba6c32387c07fef5ff6cd019eb9036b9",
+      "args": [
+        "core.0=1019"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/core-last-high",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "fefb02b9a7e7ff230be199dc05dbb13107c67ab1634176cec319036f6521fab8",
+      "args": [
+        "core.0=1120"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-extras/fan-profile",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "bbd159bdd83724a106a125bea9e3e73e16bb052301803f1d9f230df4770b3ec7",
+      "args": [
+        "fan-profile=embedded"
+      ],
+      "profiles": {
+        "fan-profile=embedded": "0207ec133421f023d00764192823d827"
+      }
+    },
+    {
+      "name": "hd7770-extras/repeat-noop",
+      "input_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fractional/noop",
+      "input_sha256": "159812c364b9cd7bbdfe225859c2fdfe12c147383f068753f8eecc5354e85d0f",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/noop",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/od-core",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "d4ba3c27bc06e2ca0d5ddcfc232f2837351af20038b6962607f9ce3919c869bc",
+      "args": [
+        "od-core=1301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/od-memory",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "6d616bfc21cc0fe7d88980cbf9083f36d79857dd7d79cb74a9d99c1f4262a9e3",
+      "args": [
+        "od-memory=1301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/tdp-percent",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "e305bcdc7a532f303abff69e7e1b129b8a77748964e8040b066f9fc0743f7a31",
+      "args": [
+        "tdp-limit=21"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/tdp-watts",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/fan-hysteresis",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "1a36d38e4f3bc1b96b7bcc667b99100a092a669d98ece1bfaace3b840ea3aa46",
+      "args": [
+        "fan-hysteresis=7"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/core-first",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "494e8d77a8aab8d0a1dd37d9cf57e74c1fa00c5ba16caf7c0aa9509513d45a4d",
+      "args": [
+        "core.3=301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/memory-first",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "57cc7d42a307b6fab40fa4801e212f2708d99d8c70bd6a65997a3150c31caf8a",
+      "args": [
+        "memory.3=151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/core-last",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "a7ab2d79811a7f0c527dca2d964dfc7a169b0522b1be67638ac03e2329b69c41",
+      "args": [
+        "core.0=1021"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/memory-last",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "73279c6e1e417239530eab60b065e828e2f1d0ddfa0de530fa4fb9c10fbeb65e",
+      "args": [
+        "memory.0=1151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/voltage-last",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "2840ecb02a9e4c625a3ac9ea220e99489bd189fe758b4ee603f1af7d5b25af46",
+      "args": [
+        "voltage.0=1201"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-fresh/vendor",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "856aebe9f9139245790dccf1a23be74d995d927b873b39ff880599304c7fe67c",
+      "args": [
+        "subvendor=0x1044"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-graph/noop",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "627e6f1b383e1f5841b53a161e94e387b87423242fc98855f70d9483a13d695b",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7770-graph/fan-point2-clamp",
+      "input_sha256": "b00ba64ec2c1be6ddc6490142e6af3c8e4ca5583f660a73e4227cae61f1908aa",
+      "output_sha256": "1c863b9cc0e655fbd7f5fa507b852d9b15ebd424b470302147dc98cc4e9b04bc",
+      "args": [
+        "fan-point.2=41,43"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/noop",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/od-core",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "4d991f9dad5d669e6bd690a22585e28a02b7ee8406fd90633c90f8c1d28349bd",
+      "args": [
+        "od-core=1401"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/od-memory",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "9be9883e1b97fea630211783649dfa4b5392aa284c8ab07f267ab5110a37434b",
+      "args": [
+        "od-memory=1451"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/tdp-percent",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "c2a32218c38ab89a7fbd15419ba7b52abef99765dda09a0535ec02928db467df",
+      "args": [
+        "tdp-limit=51"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/tdp-watts",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/fan-hysteresis",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "fefaf6df4a82e04550f7fc6c49e15203e9bcab2ff61adc67554641b4490045cc",
+      "args": [
+        "fan-hysteresis=7"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/core-first",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "8b556b6e669d81ac3dbfb6e4f874428c7df5f17ecb4e2bd1853cecc9bb4dafc6",
+      "args": [
+        "core.1=301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/memory-first",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "baba6a0ef7647100bd4b34cce8110acb45854a88bde26db7fbf93d8bf3ecd007",
+      "args": [
+        "memory.1=151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/core-last",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "51d487a5718710ef0be5b10ce27e0a824f33e4c15fd07a413b010dd55887f3fe",
+      "args": [
+        "core.0=1051"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/memory-last",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "53c1e510937fe078566e738bbeed94c4075e7e8b20debc1a304c53ae14a1ddb0",
+      "args": [
+        "memory.0=1251"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/voltage-last",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "36e4ee2e370700ed3b86a9c250d76e84dcd4a39253195766c2472fad075a353e",
+      "args": [
+        "voltage.0=1220"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7870-cases/vendor",
+      "input_sha256": "3b68f2318ecf78c18862656aad7a0b8c1a913f4db0a1e4f88f3a17cf61d5ad51",
+      "output_sha256": "779879c0f4d4842f3dd3535663a65d8e1929eb2692b9f0ae221b1feface65c29",
+      "args": [
+        "subvendor=0x174C"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/noop",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/od-core",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "b34fef5b66d9b98799a5fbce9d728c6a61a7b886330a6fefc90b206405d9dcf1",
+      "args": [
+        "od-core=1126"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/od-memory",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "9f3c7c8f7d2f1b7a5377d01b5daf3dfdc215689d659c43d1a85720f2029f7023",
+      "args": [
+        "od-memory=1576"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/tdp-percent",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "c73c1ff3acc27fd1d512f6e15b6bb33b7ceb777006470a678f764cc5b7ec997a",
+      "args": [
+        "tdp-limit=21"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/tdp-watts",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/fan-hysteresis",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "21dc58982e30ba46f60e3e9cffd01ce3b3655ea7f66ed15e93b382bb565f2aa0",
+      "args": [
+        "fan-hysteresis=7"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/core-first",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "6bcf46b240faf3fda4430ded8aae24f24e1412ea0af6c1e1b6e2854547ea631b",
+      "args": [
+        "core.1=301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/memory-first",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "88158dabe1a3262d76765cd37f45749d0568fe5c4750c8b85ba02c21123946ee",
+      "args": [
+        "memory.1=151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/core-last",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "3a329b6a6391ee67ba85288d5b11e4984c54f2c4a04c391c009a19908658f33a",
+      "args": [
+        "core.0=926"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/memory-last",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "f5d053256736730c265a39134e39d1d3d7b9bbd7d33bcb8cdf8693026f746a74",
+      "args": [
+        "memory.0=1376"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "hd7970-cases/vendor",
+      "input_sha256": "ccb535b087dbf08a963cb93396ca9e4c08ec259320a16a3ab088b2968e98c231",
+      "output_sha256": "86a25d4bc27b9c18ae4c02fa7397e792e16cbf48cfe55efa38dd1d429a72efed",
+      "args": [
+        "subvendor=0x1683"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/noop",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/od-core",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "a779b12322c60bc9ec0dfee785fccd7caf5a4aae80a395c07c23b412436c885d",
+      "args": [
+        "od-core=1501"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/od-memory",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "cf64a64bca179c816d5d5410cbd92caa0e00aa0ea63e2496483914e748575d83",
+      "args": [
+        "od-memory=2001"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/tdp-percent",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "a6af55f7654174867174aa3f7bb5e3e910eca1e6ccafd76de28c1801fe71af05",
+      "args": [
+        "tdp-limit=21"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/tdp-watts",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/fan-hysteresis",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "d1ebe1c7a0bb4d2351524371d7cac43582caad2a00e4dba2f98c97c82df5dbb4",
+      "args": [
+        "fan-hysteresis=7"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/core-first",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "15f850c29f56b1cf354215149cd4b918bb1f9422bdc4811f577492e146fbd6a6",
+      "args": [
+        "core.4=301"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/memory-first",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "efe0287bec4be0c84ed6f69fbd78f582ff2c7d8c6260539f9ada78a7bcd82819",
+      "args": [
+        "memory.4=151"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/core-last",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "de6a6251ef02ba36800b1cb13c34db6e3d205d06c6e3974abc0e08389c6ab783",
+      "args": [
+        "core.6=871"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/memory-last",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "45b32df141e89448cdb4fa0658fc27a1d9787f1106966013576088192ca68b9f",
+      "args": [
+        "memory.6=1501"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/voltage-last",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "fac45d521b091b024d57d6efeaa5a4b28b7707327400d99a1e5b70ccdd0055bd",
+      "args": [
+        "voltage.6=1201"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-cases/vendor",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "89c372408893670bc6363fe9c4424c0e66478789e78b1a23a2738bce30fa8c09",
+      "args": [
+        "subvendor=0x174C"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/noop",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/power-min",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "ba3f5a77cdb077b2abfce17fb034344ab04ce089ed9b091dd08d14780aeb0698",
+      "args": [
+        "tdp=250",
+        "near-tdp=174"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/power-max",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "2b65bd9f7de546e63f96c4448f8f1617e3f1e72f4b5c8481cd8c402bd03db711",
+      "args": [
+        "tdp=251",
+        "near-tdp=166"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/subsystem",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "31f92c5f4ed248977910afb4bf6552653cc17f490cea7304c51edcc87ae14f2f",
+      "args": [
+        "subsystem=0x3002"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/combined",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "4fe6fa463780d2d7859d0279c9518dd69c835dec43ad11bf66065cf2fd7b7169",
+      "args": [
+        "od-core=1501",
+        "od-memory=2001",
+        "fan-hysteresis=7",
+        "core.6=871",
+        "memory.6=1501"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/core-last-down",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "74f57aa63d3bf6a4ea4df5cc02087d0feeb89eb6d22307f3455864d0efe899c4",
+      "args": [
+        "core.6=869"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/core-last-high",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "480b548588ae85c6ff0ce1c7a76ec04d197be23bdec3d375ab49219dd9f77248",
+      "args": [
+        "core.6=970"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/core-fourth-down",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "68fd434e7b5c32492de73a949443eef32b3d9c8651972971f4a8998421b88dea",
+      "args": [
+        "core.0=1019"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/core-fourth-high",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "b40e15ffc0693ff9e050e5df7ed0b498f25581ea225562baa472a32f3d07a102",
+      "args": [
+        "core.0=1120"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/voltage-fourth",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "2cbf389974e722d083bc262c34ac64bf7c6814f749783e27074ae67bc3c5bdbe",
+      "args": [
+        "voltage.0=1257"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-extras/fan-profile",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "f64e7e3a0c200fcd35327926505016fb869a6e8515da36323259d24aa027643c",
+      "args": [
+        "fan-profile=embedded"
+      ],
+      "profiles": {
+        "fan-profile=embedded": "07077c15bc1bf023d007941128234826"
+      }
+    },
+    {
+      "name": "r9280x-extras/repeat-noop",
+      "input_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "output_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/noop",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "args": [],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/power-min",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "ba3f5a77cdb077b2abfce17fb034344ab04ce089ed9b091dd08d14780aeb0698",
+      "args": [
+        "tdp=250",
+        "near-tdp=174"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/power-max",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "2b65bd9f7de546e63f96c4448f8f1617e3f1e72f4b5c8481cd8c402bd03db711",
+      "args": [
+        "tdp=251",
+        "near-tdp=166"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/subsystem",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "31f92c5f4ed248977910afb4bf6552653cc17f490cea7304c51edcc87ae14f2f",
+      "args": [
+        "subsystem=0x3002"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/combined",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "4fe6fa463780d2d7859d0279c9518dd69c835dec43ad11bf66065cf2fd7b7169",
+      "args": [
+        "od-core=1501",
+        "od-memory=2001",
+        "fan-hysteresis=7",
+        "core.6=871",
+        "memory.6=1501"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/core-last-down",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "74f57aa63d3bf6a4ea4df5cc02087d0feeb89eb6d22307f3455864d0efe899c4",
+      "args": [
+        "core.6=869"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/core-last-high",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "480b548588ae85c6ff0ce1c7a76ec04d197be23bdec3d375ab49219dd9f77248",
+      "args": [
+        "core.6=970"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/core-fourth-down",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "68fd434e7b5c32492de73a949443eef32b3d9c8651972971f4a8998421b88dea",
+      "args": [
+        "core.0=1019"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/core-fourth-high",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "b40e15ffc0693ff9e050e5df7ed0b498f25581ea225562baa472a32f3d07a102",
+      "args": [
+        "core.0=1120"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/voltage-fourth",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "2cbf389974e722d083bc262c34ac64bf7c6814f749783e27074ae67bc3c5bdbe",
+      "args": [
+        "voltage.0=1257"
+      ],
+      "profiles": {}
+    },
+    {
+      "name": "r9280x-session-extras/fan-profile",
+      "input_sha256": "866e0676cdd6c89823fc9bd718318b7caba9eb8e380cb8cf6361f9281c40b135",
+      "output_sha256": "f64e7e3a0c200fcd35327926505016fb869a6e8515da36323259d24aa027643c",
+      "args": [
+        "fan-profile=embedded"
+      ],
+      "profiles": {
+        "fan-profile=embedded": "07077c15bc1bf023d007941128234826"
+      }
+    },
+    {
+      "name": "r9280x-session-extras/repeat-noop",
+      "input_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "output_sha256": "0817376a20ce1496dcd2a194554315aa5354cad13fa25c313c2200a86bb6960e",
+      "args": [],
+      "profiles": {}
+    }
+  ]
+}

@@ -1,0 +1,1813 @@
+{
+  "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/include/atomfirmware.h",
+  "license": "Copyright 2014 Advanced Micro Devices, Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software\nand associated documentation files (the \"Software\"), to deal in the Software without restriction,\nincluding without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,\nand/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,\nsubject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial\nportions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL\nTHE COPYRIGHT HOLDER(S) OR AUTHOR(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR\nOTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,\nARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR\nOTHER DEALINGS IN THE SOFTWARE.",
+  "provenance": "Scalar offsetof and sizeof measured by compiling the Linux header with packed structures; reserved fields and arrays omitted.",
+  "layouts": [
+    {
+      "struct": "atom_smu_info_v3_1",
+      "fields": [
+        {
+          "name": "smuip_min_ver",
+          "description": "",
+          "offset": 4,
+          "size": 1
+        },
+        {
+          "name": "smuip_max_ver",
+          "description": "",
+          "offset": 5,
+          "size": 1
+        },
+        {
+          "name": "gpuclk_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 7,
+          "size": 1
+        },
+        {
+          "name": "sclk_ss_percentage",
+          "description": "",
+          "offset": 8,
+          "size": 2
+        },
+        {
+          "name": "sclk_ss_rate_10hz",
+          "description": "",
+          "offset": 10,
+          "size": 2
+        },
+        {
+          "name": "gpuclk_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 12,
+          "size": 2
+        },
+        {
+          "name": "gpuclk_ss_rate_10hz",
+          "description": "",
+          "offset": 14,
+          "size": 2
+        },
+        {
+          "name": "core_refclk_10khz",
+          "description": "",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "ac_dc_gpio_bit",
+          "description": "GPIO bit shift in SMU_GPIOPAD_A  configured for AC/DC switching, =0xff means invalid",
+          "offset": 20,
+          "size": 1
+        },
+        {
+          "name": "ac_dc_polarity",
+          "description": "GPIO polarity for AC/DC switching",
+          "offset": 21,
+          "size": 1
+        },
+        {
+          "name": "vr0hot_gpio_bit",
+          "description": "GPIO bit shift in SMU_GPIOPAD_A  configured for VR0 HOT event, =0xff means invalid",
+          "offset": 22,
+          "size": 1
+        },
+        {
+          "name": "vr0hot_polarity",
+          "description": "GPIO polarity for VR0 HOT event",
+          "offset": 23,
+          "size": 1
+        },
+        {
+          "name": "vr1hot_gpio_bit",
+          "description": "GPIO bit shift in SMU_GPIOPAD_A configured for VR1 HOT event , =0xff means invalid",
+          "offset": 24,
+          "size": 1
+        },
+        {
+          "name": "vr1hot_polarity",
+          "description": "GPIO polarity for VR1 HOT event",
+          "offset": 25,
+          "size": 1
+        },
+        {
+          "name": "fw_ctf_gpio_bit",
+          "description": "GPIO bit shift in SMU_GPIOPAD_A configured for CTF, =0xff means invalid",
+          "offset": 26,
+          "size": 1
+        },
+        {
+          "name": "fw_ctf_polarity",
+          "description": "GPIO polarity for CTF",
+          "offset": 27,
+          "size": 1
+        }
+      ],
+      "size": 28
+    },
+    {
+      "struct": "atom_smu_info_v3_5",
+      "fields": [
+        {
+          "name": "smuip_min_ver",
+          "description": "",
+          "offset": 4,
+          "size": 1
+        },
+        {
+          "name": "smuip_max_ver",
+          "description": "",
+          "offset": 5,
+          "size": 1
+        },
+        {
+          "name": "waflclk_ss_mode",
+          "description": "",
+          "offset": 6,
+          "size": 1
+        },
+        {
+          "name": "gpuclk_ss_mode",
+          "description": "",
+          "offset": 7,
+          "size": 1
+        },
+        {
+          "name": "sclk_ss_percentage",
+          "description": "",
+          "offset": 8,
+          "size": 2
+        },
+        {
+          "name": "sclk_ss_rate_10hz",
+          "description": "",
+          "offset": 10,
+          "size": 2
+        },
+        {
+          "name": "gpuclk_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 12,
+          "size": 2
+        },
+        {
+          "name": "gpuclk_ss_rate_10hz",
+          "description": "",
+          "offset": 14,
+          "size": 2
+        },
+        {
+          "name": "core_refclk_10khz",
+          "description": "",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "syspll0_1_vco_freq_10khz",
+          "description": "",
+          "offset": 20,
+          "size": 4
+        },
+        {
+          "name": "syspll0_2_vco_freq_10khz",
+          "description": "",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "pcc_gpio_bit",
+          "description": "GPIO bit shift in SMU_GPIOPAD_A configured for PCC, =0xff means invalid",
+          "offset": 28,
+          "size": 1
+        },
+        {
+          "name": "pcc_gpio_polarity",
+          "description": "GPIO polarity for CTF",
+          "offset": 29,
+          "size": 1
+        },
+        {
+          "name": "smugoldenoffset",
+          "description": "",
+          "offset": 30,
+          "size": 2
+        },
+        {
+          "name": "syspll0_0_vco_freq_10khz",
+          "description": "",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "bootup_smnclk_10khz",
+          "description": "",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "bootup_socclk_10khz",
+          "description": "",
+          "offset": 40,
+          "size": 4
+        },
+        {
+          "name": "bootup_mp0clk_10khz",
+          "description": "",
+          "offset": 44,
+          "size": 4
+        },
+        {
+          "name": "bootup_mp1clk_10khz",
+          "description": "",
+          "offset": 48,
+          "size": 4
+        },
+        {
+          "name": "bootup_lclk_10khz",
+          "description": "",
+          "offset": 52,
+          "size": 4
+        },
+        {
+          "name": "bootup_dcefclk_10khz",
+          "description": "",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "ctf_threshold_override_value",
+          "description": "",
+          "offset": 60,
+          "size": 4
+        },
+        {
+          "name": "syspll3_0_vco_freq_10khz",
+          "description": "",
+          "offset": 64,
+          "size": 4
+        },
+        {
+          "name": "syspll3_1_vco_freq_10khz",
+          "description": "",
+          "offset": 68,
+          "size": 4
+        },
+        {
+          "name": "bootup_fclk_10khz",
+          "description": "",
+          "offset": 72,
+          "size": 4
+        },
+        {
+          "name": "bootup_waflclk_10khz",
+          "description": "",
+          "offset": 76,
+          "size": 4
+        },
+        {
+          "name": "smu_info_caps",
+          "description": "",
+          "offset": 80,
+          "size": 4
+        },
+        {
+          "name": "waflclk_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 84,
+          "size": 2
+        },
+        {
+          "name": "smuinitoffset",
+          "description": "",
+          "offset": 86,
+          "size": 2
+        },
+        {
+          "name": "bootup_dprefclk_10khz",
+          "description": "",
+          "offset": 88,
+          "size": 4
+        },
+        {
+          "name": "bootup_usbclk_10khz",
+          "description": "",
+          "offset": 92,
+          "size": 4
+        },
+        {
+          "name": "smb_slave_address",
+          "description": "",
+          "offset": 96,
+          "size": 4
+        },
+        {
+          "name": "cg_fdo_ctrl0_val",
+          "description": "",
+          "offset": 100,
+          "size": 4
+        },
+        {
+          "name": "cg_fdo_ctrl1_val",
+          "description": "",
+          "offset": 104,
+          "size": 4
+        },
+        {
+          "name": "cg_fdo_ctrl2_val",
+          "description": "",
+          "offset": 108,
+          "size": 4
+        },
+        {
+          "name": "gdfll_as_wait_ctrl_val",
+          "description": "",
+          "offset": 112,
+          "size": 4
+        },
+        {
+          "name": "gdfll_as_step_ctrl_val",
+          "description": "",
+          "offset": 116,
+          "size": 4
+        },
+        {
+          "name": "bootup_dtbclk_10khz",
+          "description": "",
+          "offset": 120,
+          "size": 4
+        },
+        {
+          "name": "fclk_syspll_refclk_10khz",
+          "description": "",
+          "offset": 124,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svc0_val",
+          "description": "",
+          "offset": 128,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svc1_val",
+          "description": "",
+          "offset": 132,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svd0_val",
+          "description": "",
+          "offset": 136,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svd1_val",
+          "description": "",
+          "offset": 140,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svt0_val",
+          "description": "",
+          "offset": 144,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svt1_val",
+          "description": "",
+          "offset": 148,
+          "size": 4
+        },
+        {
+          "name": "cg_tach_ctrl_val",
+          "description": "",
+          "offset": 152,
+          "size": 4
+        },
+        {
+          "name": "cg_pump_ctrl1_val",
+          "description": "",
+          "offset": 156,
+          "size": 4
+        },
+        {
+          "name": "cg_pump_tach_ctrl_val",
+          "description": "",
+          "offset": 160,
+          "size": 4
+        },
+        {
+          "name": "thm_ctf_delay_val",
+          "description": "",
+          "offset": 164,
+          "size": 4
+        },
+        {
+          "name": "thm_thermal_int_ctrl_val",
+          "description": "",
+          "offset": 168,
+          "size": 4
+        },
+        {
+          "name": "thm_tmon_config_val",
+          "description": "",
+          "offset": 172,
+          "size": 4
+        }
+      ],
+      "size": 240
+    },
+    {
+      "struct": "atom_smu_info_v4_0",
+      "fields": [
+        {
+          "name": "bootup_gfxclk_bypass_10khz",
+          "description": "",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "bootup_usrclk_10khz",
+          "description": "",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "bootup_csrclk_10khz",
+          "description": "",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "core_refclk_10khz",
+          "description": "",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "syspll1_vco_freq_10khz",
+          "description": "",
+          "offset": 20,
+          "size": 4
+        },
+        {
+          "name": "syspll2_vco_freq_10khz",
+          "description": "",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "pcc_gpio_bit",
+          "description": "",
+          "offset": 28,
+          "size": 1
+        },
+        {
+          "name": "pcc_gpio_polarity",
+          "description": "",
+          "offset": 29,
+          "size": 1
+        },
+        {
+          "name": "bootup_vddusr_mv",
+          "description": "",
+          "offset": 30,
+          "size": 2
+        },
+        {
+          "name": "syspll0_vco_freq_10khz",
+          "description": "",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "bootup_smnclk_10khz",
+          "description": "",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "bootup_socclk_10khz",
+          "description": "",
+          "offset": 40,
+          "size": 4
+        },
+        {
+          "name": "bootup_mp0clk_10khz",
+          "description": "",
+          "offset": 44,
+          "size": 4
+        },
+        {
+          "name": "bootup_mp1clk_10khz",
+          "description": "",
+          "offset": 48,
+          "size": 4
+        },
+        {
+          "name": "bootup_lclk_10khz",
+          "description": "",
+          "offset": 52,
+          "size": 4
+        },
+        {
+          "name": "bootup_dcefclk_10khz",
+          "description": "",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "ctf_threshold_override_value",
+          "description": "",
+          "offset": 60,
+          "size": 4
+        },
+        {
+          "name": "syspll3_vco_freq_10khz",
+          "description": "",
+          "offset": 64,
+          "size": 4
+        },
+        {
+          "name": "mm_syspll_vco_freq_10khz",
+          "description": "",
+          "offset": 68,
+          "size": 4
+        },
+        {
+          "name": "bootup_fclk_10khz",
+          "description": "",
+          "offset": 72,
+          "size": 4
+        },
+        {
+          "name": "bootup_waflclk_10khz",
+          "description": "",
+          "offset": 76,
+          "size": 4
+        },
+        {
+          "name": "smu_info_caps",
+          "description": "",
+          "offset": 80,
+          "size": 4
+        },
+        {
+          "name": "waflclk_ss_percentage",
+          "description": "",
+          "offset": 84,
+          "size": 2
+        },
+        {
+          "name": "smuinitoffset",
+          "description": "",
+          "offset": 86,
+          "size": 2
+        },
+        {
+          "name": "bootup_dprefclk_10khz",
+          "description": "",
+          "offset": 88,
+          "size": 4
+        },
+        {
+          "name": "bootup_usbclk_10khz",
+          "description": "",
+          "offset": 92,
+          "size": 4
+        },
+        {
+          "name": "smb_slave_address",
+          "description": "",
+          "offset": 96,
+          "size": 4
+        },
+        {
+          "name": "cg_fdo_ctrl0_val",
+          "description": "",
+          "offset": 100,
+          "size": 4
+        },
+        {
+          "name": "cg_fdo_ctrl1_val",
+          "description": "",
+          "offset": 104,
+          "size": 4
+        },
+        {
+          "name": "cg_fdo_ctrl2_val",
+          "description": "",
+          "offset": 108,
+          "size": 4
+        },
+        {
+          "name": "gdfll_as_wait_ctrl_val",
+          "description": "",
+          "offset": 112,
+          "size": 4
+        },
+        {
+          "name": "gdfll_as_step_ctrl_val",
+          "description": "",
+          "offset": 116,
+          "size": 4
+        },
+        {
+          "name": "bootup_dtbclk_10khz",
+          "description": "",
+          "offset": 120,
+          "size": 4
+        },
+        {
+          "name": "fclk_syspll_refclk_10khz",
+          "description": "",
+          "offset": 124,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svc0_val",
+          "description": "",
+          "offset": 128,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svc1_val",
+          "description": "",
+          "offset": 132,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svd0_val",
+          "description": "",
+          "offset": 136,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svd1_val",
+          "description": "",
+          "offset": 140,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svt0_val",
+          "description": "",
+          "offset": 144,
+          "size": 4
+        },
+        {
+          "name": "smusvi_svt1_val",
+          "description": "",
+          "offset": 148,
+          "size": 4
+        },
+        {
+          "name": "cg_tach_ctrl_val",
+          "description": "",
+          "offset": 152,
+          "size": 4
+        },
+        {
+          "name": "cg_pump_ctrl1_val",
+          "description": "",
+          "offset": 156,
+          "size": 4
+        },
+        {
+          "name": "cg_pump_tach_ctrl_val",
+          "description": "",
+          "offset": 160,
+          "size": 4
+        },
+        {
+          "name": "thm_ctf_delay_val",
+          "description": "",
+          "offset": 164,
+          "size": 4
+        },
+        {
+          "name": "thm_thermal_int_ctrl_val",
+          "description": "",
+          "offset": 168,
+          "size": 4
+        },
+        {
+          "name": "thm_tmon_config_val",
+          "description": "",
+          "offset": 172,
+          "size": 4
+        },
+        {
+          "name": "smbus_timing_cntrl0_val",
+          "description": "",
+          "offset": 176,
+          "size": 4
+        },
+        {
+          "name": "smbus_timing_cntrl1_val",
+          "description": "",
+          "offset": 180,
+          "size": 4
+        },
+        {
+          "name": "smbus_timing_cntrl2_val",
+          "description": "",
+          "offset": 184,
+          "size": 4
+        },
+        {
+          "name": "pwr_disp_timer_global_control_val",
+          "description": "",
+          "offset": 188,
+          "size": 4
+        },
+        {
+          "name": "bootup_mpioclk_10khz",
+          "description": "",
+          "offset": 192,
+          "size": 4
+        },
+        {
+          "name": "bootup_dclk0_10khz",
+          "description": "",
+          "offset": 196,
+          "size": 4
+        },
+        {
+          "name": "bootup_vclk0_10khz",
+          "description": "",
+          "offset": 200,
+          "size": 4
+        },
+        {
+          "name": "bootup_dclk1_10khz",
+          "description": "",
+          "offset": 204,
+          "size": 4
+        },
+        {
+          "name": "bootup_vclk1_10khz",
+          "description": "",
+          "offset": 208,
+          "size": 4
+        },
+        {
+          "name": "bootup_baco400clk_10khz",
+          "description": "",
+          "offset": 212,
+          "size": 4
+        },
+        {
+          "name": "bootup_baco1200clk_bypass_10khz",
+          "description": "",
+          "offset": 216,
+          "size": 4
+        },
+        {
+          "name": "bootup_baco700clk_bypass_10khz",
+          "description": "",
+          "offset": 220,
+          "size": 4
+        }
+      ],
+      "size": 288
+    },
+    {
+      "struct": "atom_display_controller_info_v4_1",
+      "fields": [
+        {
+          "name": "display_caps",
+          "description": "",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "bootup_dispclk_10khz",
+          "description": "",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "dce_refclk_10khz",
+          "description": "",
+          "offset": 12,
+          "size": 2
+        },
+        {
+          "name": "i2c_engine_refclk_10khz",
+          "description": "",
+          "offset": 14,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 16,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_rate_10hz",
+          "description": "",
+          "offset": 18,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 20,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_rate_10hz",
+          "description": "",
+          "offset": 22,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 24,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_rate_10hz",
+          "description": "",
+          "offset": 26,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 28,
+          "size": 1
+        },
+        {
+          "name": "hdmi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 29,
+          "size": 1
+        },
+        {
+          "name": "dp_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 30,
+          "size": 1
+        },
+        {
+          "name": "hardcode_mode_num",
+          "description": "a hardcode mode number defined in StandardVESA_TimingTable when a CRT or DFP EDID is not available",
+          "offset": 32,
+          "size": 1
+        },
+        {
+          "name": "dpphy_refclk_10khz",
+          "description": "",
+          "offset": 36,
+          "size": 2
+        },
+        {
+          "name": "dceip_min_ver",
+          "description": "",
+          "offset": 40,
+          "size": 1
+        },
+        {
+          "name": "dceip_max_ver",
+          "description": "",
+          "offset": 41,
+          "size": 1
+        },
+        {
+          "name": "max_disp_pipe_num",
+          "description": "",
+          "offset": 42,
+          "size": 1
+        },
+        {
+          "name": "max_vbios_active_disp_pipe_num",
+          "description": "",
+          "offset": 43,
+          "size": 1
+        },
+        {
+          "name": "max_ppll_num",
+          "description": "",
+          "offset": 44,
+          "size": 1
+        },
+        {
+          "name": "max_disp_phy_num",
+          "description": "",
+          "offset": 45,
+          "size": 1
+        },
+        {
+          "name": "max_aux_pairs",
+          "description": "",
+          "offset": 46,
+          "size": 1
+        },
+        {
+          "name": "remotedisplayconfig",
+          "description": "",
+          "offset": 47,
+          "size": 1
+        }
+      ],
+      "size": 56
+    },
+    {
+      "struct": "atom_display_controller_info_v4_3",
+      "fields": [
+        {
+          "name": "display_caps",
+          "description": "",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "bootup_dispclk_10khz",
+          "description": "",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "dce_refclk_10khz",
+          "description": "",
+          "offset": 12,
+          "size": 2
+        },
+        {
+          "name": "i2c_engine_refclk_10khz",
+          "description": "",
+          "offset": 14,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 16,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_rate_10hz",
+          "description": "",
+          "offset": 18,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 20,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_rate_10hz",
+          "description": "",
+          "offset": 22,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 24,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_rate_10hz",
+          "description": "",
+          "offset": 26,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 28,
+          "size": 1
+        },
+        {
+          "name": "hdmi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 29,
+          "size": 1
+        },
+        {
+          "name": "dp_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 30,
+          "size": 1
+        },
+        {
+          "name": "dfp_hardcode_mode_num",
+          "description": "DFP hardcode mode number defined in StandardVESA_TimingTable when EDID is not available",
+          "offset": 32,
+          "size": 1
+        },
+        {
+          "name": "dfp_hardcode_refreshrate",
+          "description": "DFP hardcode mode refreshrate defined in StandardVESA_TimingTable when EDID is not available",
+          "offset": 33,
+          "size": 1
+        },
+        {
+          "name": "vga_hardcode_mode_num",
+          "description": "VGA hardcode mode number defined in StandardVESA_TimingTable when EDID is not avablable",
+          "offset": 34,
+          "size": 1
+        },
+        {
+          "name": "vga_hardcode_refreshrate",
+          "description": "VGA hardcode mode number defined in StandardVESA_TimingTable when EDID is not avablable",
+          "offset": 35,
+          "size": 1
+        },
+        {
+          "name": "dpphy_refclk_10khz",
+          "description": "",
+          "offset": 36,
+          "size": 2
+        },
+        {
+          "name": "dcnip_min_ver",
+          "description": "",
+          "offset": 40,
+          "size": 1
+        },
+        {
+          "name": "dcnip_max_ver",
+          "description": "",
+          "offset": 41,
+          "size": 1
+        },
+        {
+          "name": "max_disp_pipe_num",
+          "description": "",
+          "offset": 42,
+          "size": 1
+        },
+        {
+          "name": "max_vbios_active_disp_pipe_num",
+          "description": "",
+          "offset": 43,
+          "size": 1
+        },
+        {
+          "name": "max_ppll_num",
+          "description": "",
+          "offset": 44,
+          "size": 1
+        },
+        {
+          "name": "max_disp_phy_num",
+          "description": "",
+          "offset": 45,
+          "size": 1
+        },
+        {
+          "name": "max_aux_pairs",
+          "description": "",
+          "offset": 46,
+          "size": 1
+        },
+        {
+          "name": "remotedisplayconfig",
+          "description": "",
+          "offset": 47,
+          "size": 1
+        }
+      ],
+      "size": 56
+    },
+    {
+      "struct": "atom_display_controller_info_v4_4",
+      "fields": [
+        {
+          "name": "display_caps",
+          "description": "",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "bootup_dispclk_10khz",
+          "description": "",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "dce_refclk_10khz",
+          "description": "",
+          "offset": 12,
+          "size": 2
+        },
+        {
+          "name": "i2c_engine_refclk_10khz",
+          "description": "",
+          "offset": 14,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 16,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_rate_10hz",
+          "description": "",
+          "offset": 18,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 20,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_rate_10hz",
+          "description": "",
+          "offset": 22,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 24,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_rate_10hz",
+          "description": "",
+          "offset": 26,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 28,
+          "size": 1
+        },
+        {
+          "name": "hdmi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 29,
+          "size": 1
+        },
+        {
+          "name": "dp_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 30,
+          "size": 1
+        },
+        {
+          "name": "dfp_hardcode_mode_num",
+          "description": "DFP hardcode mode number defined in StandardVESA_TimingTable when EDID is not available",
+          "offset": 32,
+          "size": 1
+        },
+        {
+          "name": "dfp_hardcode_refreshrate",
+          "description": "DFP hardcode mode refreshrate defined in StandardVESA_TimingTable when EDID is not available",
+          "offset": 33,
+          "size": 1
+        },
+        {
+          "name": "vga_hardcode_mode_num",
+          "description": "VGA hardcode mode number defined in StandardVESA_TimingTable when EDID is not avablable",
+          "offset": 34,
+          "size": 1
+        },
+        {
+          "name": "vga_hardcode_refreshrate",
+          "description": "VGA hardcode mode number defined in StandardVESA_TimingTable when EDID is not avablable",
+          "offset": 35,
+          "size": 1
+        },
+        {
+          "name": "dpphy_refclk_10khz",
+          "description": "",
+          "offset": 36,
+          "size": 2
+        },
+        {
+          "name": "hw_chip_id",
+          "description": "",
+          "offset": 38,
+          "size": 2
+        },
+        {
+          "name": "dcnip_min_ver",
+          "description": "",
+          "offset": 40,
+          "size": 1
+        },
+        {
+          "name": "dcnip_max_ver",
+          "description": "",
+          "offset": 41,
+          "size": 1
+        },
+        {
+          "name": "max_disp_pipe_num",
+          "description": "",
+          "offset": 42,
+          "size": 1
+        },
+        {
+          "name": "max_vbios_active_disp_pipum",
+          "description": "",
+          "offset": 43,
+          "size": 1
+        },
+        {
+          "name": "max_ppll_num",
+          "description": "",
+          "offset": 44,
+          "size": 1
+        },
+        {
+          "name": "max_disp_phy_num",
+          "description": "",
+          "offset": 45,
+          "size": 1
+        },
+        {
+          "name": "max_aux_pairs",
+          "description": "",
+          "offset": 46,
+          "size": 1
+        },
+        {
+          "name": "remotedisplayconfig",
+          "description": "",
+          "offset": 47,
+          "size": 1
+        },
+        {
+          "name": "dispclk_pll_vco_freq",
+          "description": "",
+          "offset": 48,
+          "size": 4
+        },
+        {
+          "name": "dp_ref_clk_freq",
+          "description": "",
+          "offset": 52,
+          "size": 4
+        },
+        {
+          "name": "max_mclk_chg_lat",
+          "description": "Worst case blackout duration for a memory clock frequency (p-state) change, units of 100s of ns (0.1 us)",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "max_sr_exit_lat",
+          "description": "Worst case memory self refresh exit time, units of 100ns of ns (0.1us)",
+          "offset": 60,
+          "size": 4
+        },
+        {
+          "name": "max_sr_enter_exit_lat",
+          "description": "Worst case memory self refresh entry followed by immediate exit time, units of 100ns of ns (0.1us)",
+          "offset": 64,
+          "size": 4
+        },
+        {
+          "name": "dc_golden_table_offset",
+          "description": "point of struct of atom_dc_golden_table_vxx",
+          "offset": 68,
+          "size": 2
+        },
+        {
+          "name": "dc_golden_table_ver",
+          "description": "",
+          "offset": 70,
+          "size": 2
+        }
+      ],
+      "size": 84
+    },
+    {
+      "struct": "atom_display_controller_info_v4_5",
+      "fields": [
+        {
+          "name": "display_caps",
+          "description": "",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "bootup_dispclk_10khz",
+          "description": "",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "dce_refclk_10khz",
+          "description": "",
+          "offset": 12,
+          "size": 2
+        },
+        {
+          "name": "i2c_engine_refclk_10khz",
+          "description": "",
+          "offset": 14,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 16,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_rate_10hz",
+          "description": "",
+          "offset": 18,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 20,
+          "size": 2
+        },
+        {
+          "name": "hdmi_ss_rate_10hz",
+          "description": "",
+          "offset": 22,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_percentage",
+          "description": "in unit of 0.001%",
+          "offset": 24,
+          "size": 2
+        },
+        {
+          "name": "dp_ss_rate_10hz",
+          "description": "",
+          "offset": 26,
+          "size": 2
+        },
+        {
+          "name": "dvi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 28,
+          "size": 1
+        },
+        {
+          "name": "hdmi_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 29,
+          "size": 1
+        },
+        {
+          "name": "dp_ss_mode",
+          "description": "enum of atom_spread_spectrum_mode",
+          "offset": 30,
+          "size": 1
+        },
+        {
+          "name": "dfp_hardcode_mode_num",
+          "description": "",
+          "offset": 32,
+          "size": 1
+        },
+        {
+          "name": "dfp_hardcode_refreshrate",
+          "description": "",
+          "offset": 33,
+          "size": 1
+        },
+        {
+          "name": "vga_hardcode_mode_num",
+          "description": "",
+          "offset": 34,
+          "size": 1
+        },
+        {
+          "name": "vga_hardcode_refreshrate",
+          "description": "",
+          "offset": 35,
+          "size": 1
+        },
+        {
+          "name": "dpphy_refclk_10khz",
+          "description": "",
+          "offset": 36,
+          "size": 2
+        },
+        {
+          "name": "hw_chip_id",
+          "description": "",
+          "offset": 38,
+          "size": 2
+        },
+        {
+          "name": "dcnip_min_ver",
+          "description": "",
+          "offset": 40,
+          "size": 1
+        },
+        {
+          "name": "dcnip_max_ver",
+          "description": "",
+          "offset": 41,
+          "size": 1
+        },
+        {
+          "name": "max_disp_pipe_num",
+          "description": "",
+          "offset": 42,
+          "size": 1
+        },
+        {
+          "name": "max_vbios_active_disp_pipe_num",
+          "description": "",
+          "offset": 43,
+          "size": 1
+        },
+        {
+          "name": "max_ppll_num",
+          "description": "",
+          "offset": 44,
+          "size": 1
+        },
+        {
+          "name": "max_disp_phy_num",
+          "description": "",
+          "offset": 45,
+          "size": 1
+        },
+        {
+          "name": "max_aux_pairs",
+          "description": "",
+          "offset": 46,
+          "size": 1
+        },
+        {
+          "name": "remotedisplayconfig",
+          "description": "",
+          "offset": 47,
+          "size": 1
+        },
+        {
+          "name": "dispclk_pll_vco_freq",
+          "description": "",
+          "offset": 48,
+          "size": 4
+        },
+        {
+          "name": "dp_ref_clk_freq",
+          "description": "",
+          "offset": 52,
+          "size": 4
+        },
+        {
+          "name": "max_mclk_chg_lat",
+          "description": "",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "max_sr_exit_lat",
+          "description": "",
+          "offset": 60,
+          "size": 4
+        },
+        {
+          "name": "max_sr_enter_exit_lat",
+          "description": "",
+          "offset": 64,
+          "size": 4
+        },
+        {
+          "name": "dc_golden_table_offset",
+          "description": "point of struct of atom_dc_golden_table_vxx",
+          "offset": 68,
+          "size": 2
+        },
+        {
+          "name": "dc_golden_table_ver",
+          "description": "",
+          "offset": 70,
+          "size": 2
+        },
+        {
+          "name": "aux_dphy_rx_control0_val",
+          "description": "",
+          "offset": 72,
+          "size": 4
+        },
+        {
+          "name": "aux_dphy_tx_control_val",
+          "description": "",
+          "offset": 76,
+          "size": 4
+        },
+        {
+          "name": "aux_dphy_rx_control1_val",
+          "description": "",
+          "offset": 80,
+          "size": 4
+        },
+        {
+          "name": "dc_gpio_aux_ctrl_0_val",
+          "description": "",
+          "offset": 84,
+          "size": 4
+        },
+        {
+          "name": "dc_gpio_aux_ctrl_1_val",
+          "description": "",
+          "offset": 88,
+          "size": 4
+        },
+        {
+          "name": "dc_gpio_aux_ctrl_2_val",
+          "description": "",
+          "offset": 92,
+          "size": 4
+        },
+        {
+          "name": "dc_gpio_aux_ctrl_3_val",
+          "description": "",
+          "offset": 96,
+          "size": 4
+        },
+        {
+          "name": "dc_gpio_aux_ctrl_4_val",
+          "description": "",
+          "offset": 100,
+          "size": 4
+        },
+        {
+          "name": "dc_gpio_aux_ctrl_5_val",
+          "description": "",
+          "offset": 104,
+          "size": 4
+        }
+      ],
+      "size": 212
+    },
+    {
+      "struct": "atom_gfx_info_v2_2",
+      "fields": [
+        {
+          "name": "gfxip_min_ver",
+          "description": "",
+          "offset": 4,
+          "size": 1
+        },
+        {
+          "name": "gfxip_max_ver",
+          "description": "",
+          "offset": 5,
+          "size": 1
+        },
+        {
+          "name": "max_shader_engines",
+          "description": "",
+          "offset": 6,
+          "size": 1
+        },
+        {
+          "name": "max_tile_pipes",
+          "description": "",
+          "offset": 7,
+          "size": 1
+        },
+        {
+          "name": "max_cu_per_sh",
+          "description": "",
+          "offset": 8,
+          "size": 1
+        },
+        {
+          "name": "max_sh_per_se",
+          "description": "",
+          "offset": 9,
+          "size": 1
+        },
+        {
+          "name": "max_backends_per_se",
+          "description": "",
+          "offset": 10,
+          "size": 1
+        },
+        {
+          "name": "max_texture_channel_caches",
+          "description": "",
+          "offset": 11,
+          "size": 1
+        },
+        {
+          "name": "regaddr_cp_dma_src_addr",
+          "description": "",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "regaddr_cp_dma_src_addr_hi",
+          "description": "",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "regaddr_cp_dma_dst_addr",
+          "description": "",
+          "offset": 20,
+          "size": 4
+        },
+        {
+          "name": "regaddr_cp_dma_dst_addr_hi",
+          "description": "",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "regaddr_cp_dma_command",
+          "description": "",
+          "offset": 28,
+          "size": 4
+        },
+        {
+          "name": "regaddr_cp_status",
+          "description": "",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "regaddr_rlc_gpu_clock_32",
+          "description": "",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "rlc_gpu_timer_refclk",
+          "description": "",
+          "offset": 40,
+          "size": 4
+        }
+      ],
+      "size": 44
+    },
+    {
+      "struct": "atom_gfx_info_v3_0",
+      "fields": [
+        {
+          "name": "gfxip_min_ver",
+          "description": "",
+          "offset": 4,
+          "size": 1
+        },
+        {
+          "name": "gfxip_max_ver",
+          "description": "",
+          "offset": 5,
+          "size": 1
+        },
+        {
+          "name": "max_shader_engines",
+          "description": "",
+          "offset": 6,
+          "size": 1
+        },
+        {
+          "name": "max_tile_pipes",
+          "description": "",
+          "offset": 7,
+          "size": 1
+        },
+        {
+          "name": "max_cu_per_sh",
+          "description": "",
+          "offset": 8,
+          "size": 1
+        },
+        {
+          "name": "max_sh_per_se",
+          "description": "",
+          "offset": 9,
+          "size": 1
+        },
+        {
+          "name": "max_backends_per_se",
+          "description": "",
+          "offset": 10,
+          "size": 1
+        },
+        {
+          "name": "max_texture_channel_caches",
+          "description": "",
+          "offset": 11,
+          "size": 1
+        },
+        {
+          "name": "regaddr_lsdma_queue0_rb_rptr",
+          "description": "",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "regaddr_lsdma_queue0_rb_rptr_hi",
+          "description": "",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "regaddr_lsdma_queue0_rb_wptr",
+          "description": "",
+          "offset": 20,
+          "size": 4
+        },
+        {
+          "name": "regaddr_lsdma_queue0_rb_wptr_hi",
+          "description": "",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "regaddr_lsdma_command",
+          "description": "",
+          "offset": 28,
+          "size": 4
+        },
+        {
+          "name": "regaddr_lsdma_status",
+          "description": "",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "regaddr_golden_tsc_count_lower",
+          "description": "",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "golden_tsc_count_lower_refclk",
+          "description": "",
+          "offset": 40,
+          "size": 4
+        },
+        {
+          "name": "active_wgp_per_se",
+          "description": "",
+          "offset": 44,
+          "size": 1
+        },
+        {
+          "name": "active_rb_per_se",
+          "description": "",
+          "offset": 45,
+          "size": 1
+        },
+        {
+          "name": "active_se",
+          "description": "",
+          "offset": 46,
+          "size": 1
+        },
+        {
+          "name": "sram_rm_fuses_val",
+          "description": "",
+          "offset": 48,
+          "size": 4
+        },
+        {
+          "name": "sram_custom_rm_fuses_val",
+          "description": "",
+          "offset": 52,
+          "size": 4
+        },
+        {
+          "name": "inactive_sa_mask",
+          "description": "",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "gc_config",
+          "description": "",
+          "offset": 60,
+          "size": 4
+        },
+        {
+          "name": "gdfll_as_wait_ctrl_val",
+          "description": "",
+          "offset": 96,
+          "size": 4
+        },
+        {
+          "name": "gdfll_as_step_ctrl_val",
+          "description": "",
+          "offset": 100,
+          "size": 4
+        }
+      ],
+      "size": 136
+    }
+  ]
+}

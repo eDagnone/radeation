@@ -1,0 +1,2096 @@
+{
+  "nonSI": {
+    "Backbias": {
+      "name": "Backbias",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 2,
+      "units": "",
+      "decimals": 0
+    },
+    "BBDELAY": {
+      "name": "BBDELAY",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " us",
+      "decimals": 0
+    },
+    "CACvalue": {
+      "name": "CACvalue",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CACvoltage": {
+      "name": "CACvoltage",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "ClassificationFlag3DPerformance": {
+      "name": "ClassificationFlag3DPerformance",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 8,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagAcpiState": {
+      "name": "ClassificationFlagAcpiState",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 12,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagBootState": {
+      "name": "ClassificationFlagBootState",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagForced": {
+      "name": "ClassificationFlagForced",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagLimitedPowerSource": {
+      "name": "ClassificationFlagLimitedPowerSource",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 5,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagLimitedPowerSource2": {
+      "name": "ClassificationFlagLimitedPowerSource2",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagOverdriveTemplate": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 9,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagRest": {
+      "name": "ClassificationFlagRest",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 6,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagThermalState": {
+      "name": "ClassificationFlagThermalState",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 4,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagULV": {
+      "name": "ClassificationFlagULV",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagUVDExtendState": {
+      "name": "ClassificationFlagUVDExtendState",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 2,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagUVDState": {
+      "name": "ClassificationFlagUVDState",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 58368,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CTPAction": {
+      "name": "CTPAction",
+      "minimum": 1,
+      "maximum": 9,
+      "default": 1,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CTPMaxTemperature": {
+      "name": "CTPMaxTemperature",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CTPMinTemperature": {
+      "name": "CTPMinTemperature",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CVDTMclk": {
+      "name": "CVDTMclk",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "CVDTSclk": {
+      "name": "CVDTSclk",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "CVDTVddc": {
+      "name": "CVDTVddc",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "CVDTVddci": {
+      "name": "CVDTVddci",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "DCLK": {
+      "name": "DCLK",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0,
+      "bit_mask": 4294967295,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "DisableLoadBalancing": {
+      "name": "DisableLoadBalancing",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 12,
+      "units": "",
+      "decimals": 0
+    },
+    "DisallowOnDC": {
+      "name": "DisallowOnDC",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 14,
+      "units": "",
+      "decimals": 0
+    },
+    "DLL": {
+      "name": "DLL",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 4,
+      "units": "",
+      "decimals": 0
+    },
+    "EMC2103I2CLINE": {
+      "name": "EMC2103I2CLINE",
+      "minimum": 144,
+      "maximum": 151,
+      "default": 151,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "EnableHTLinkControl": {
+      "name": "EnableHTLinkControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 11,
+      "units": "",
+      "decimals": 0
+    },
+    "EnableSleepForTimestamps": {
+      "name": "EnableSleepForTimestamps",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 13,
+      "units": "",
+      "decimals": 0
+    },
+    "EnableVariBright": {
+      "name": "EnableVariBright",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 15,
+      "units": "",
+      "decimals": 0
+    },
+    "HTFREQ": {
+      "name": "HTFREQ",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "HTWIDTH": {
+      "name": "HTWIDTH",
+      "minimum": 2,
+      "maximum": 16,
+      "default": 2,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "Hys_down": {
+      "name": "Hys_down",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 3,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "C",
+      "decimals": 0
+    },
+    "InternalDisplayOnlyFlag": {
+      "name": "InternalDisplayOnlyFlag",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "InternalI2CADDRESS": {
+      "name": "InternalI2CADDRESS",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 48,
+      "bit_mask": 127,
+      "shift": 0,
+      "units": "H",
+      "decimals": 0
+    },
+    "InternalI2CLINE": {
+      "name": "InternalI2CLINE",
+      "minimum": 144,
+      "maximum": 147,
+      "default": 144,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "LEAKAGE": {
+      "name": "LEAKAGE",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " ",
+      "decimals": 0
+    },
+    "LeakageValue": {
+      "name": "LeakageValue",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "LM64I2CADDRESS": {
+      "name": "LM64I2CADDRESS",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 48,
+      "bit_mask": 127,
+      "shift": 0,
+      "units": "H",
+      "decimals": 0
+    },
+    "LM64I2CLINE": {
+      "name": "LM64I2CLINE",
+      "minimum": 144,
+      "maximum": 147,
+      "default": 144,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "LP": {
+      "name": "LP",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 5,
+      "units": "",
+      "decimals": 0
+    },
+    "M3ARBIndex": {
+      "name": "M3ARBIndex",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 3,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "maxMCLK": {
+      "name": "maxMCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "maxSCLK": {
+      "name": "maxSCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "maxVDDC": {
+      "name": "maxVDDC",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "maxVDDCI": {
+      "name": "maxVDDCI",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "MCLK": {
+      "name": "MCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "NBVDDC": {
+      "name": "NBVDDC",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "NearTDPLimit": {
+      "name": "NearTDPLimit",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "NumberOfActiveHardwareLevels": {
+      "name": "NumberOfActiveHardwareLevels",
+      "minimum": 2,
+      "maximum": 8,
+      "default": 3,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanMaxRPM": {
+      "name": "OD5FanMaxRPM",
+      "minimum": 0,
+      "maximum": 25500,
+      "default": 6000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanMinRPM": {
+      "name": "OD5FanMinRPM",
+      "minimum": 0,
+      "maximum": 25500,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanNotPresent": {
+      "name": "OD5FanNotPresent",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanPulsesPerRevolution": {
+      "name": "OD5FanPulsesPerRevolution",
+      "minimum": 0,
+      "maximum": 15,
+      "default": 2,
+      "bit_mask": 15,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5VDDCMAX": {
+      "name": "OD5VDDCMAX",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "OD5VDDCMIN": {
+      "name": "OD5VDDCMIN",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "OD5VDDCSTEP": {
+      "name": "OD5VDDCSTEP",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "ODMaxMClock": {
+      "name": "ODMaxMClock",
+      "minimum": 0,
+      "maximum": 6553500,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "ODMaxSClock": {
+      "name": "ODMaxSClock",
+      "minimum": 0,
+      "maximum": 6553500,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "ODT": {
+      "name": "ODT",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "P1": {
+      "name": "P1",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "%",
+      "decimals": 2
+    },
+    "P2": {
+      "name": "P2",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "%",
+      "decimals": 2
+    },
+    "P3": {
+      "name": "P3",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "%",
+      "decimals": 2
+    },
+    "PCIEGen": {
+      "name": "PCIEGen",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PCIeGen2": {
+      "name": "PCIeGen2",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PCIELane": {
+      "name": "PCIELane",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 16,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PCIeLanes": {
+      "name": "PCIeLanes",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 16,
+      "bit_mask": 31,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapBackbias": {
+      "name": "PlatformCapBackbias",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapBACO": {
+      "name": "PlatformCapBACO",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 17,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapGotoBootOnAlert": {
+      "name": "PlatformCapGotoBootOnAlert",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 13,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapHWDC": {
+      "name": "PlatformCapHWDC",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 5,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapMobileGeminiPrimary": {
+      "name": "PlatformCapMobileGeminiPrimary",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 6,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapMVDDControl": {
+      "name": "PlatformCapMVDDControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 12,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapNotWaitForVblankOnAlert": {
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 14,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapPcieL0s": {
+      "name": "PlatformCapPcieL0s",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapPcieL1": {
+      "name": "PlatformCapPcieL1",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 4,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapPowerPlay": {
+      "name": "PlatformCapPowerPlay",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "bit_mask": 1,
+      "shift": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapRegulatorHot": {
+      "name": "PlatformCapRegulatorHot",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 16,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapSBIOSPowerSource": {
+      "name": "PlatformCapSBIOSPowerSource",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 2,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapSideportControl": {
+      "name": "PlatformCapSideportControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 9,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapTurnOffPllASPML1": {
+      "name": "PlatformCapTurnOffPllASPML1",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 10,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapVDDCIControl": {
+      "name": "PlatformCapVDDCIControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "bit_mask": 1,
+      "shift": 15,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapVDDCStepping": {
+      "name": "PlatformCapVDDCStepping",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapVoltageControl": {
+      "name": "PlatformCapVoltageControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 8,
+      "units": "",
+      "decimals": 0
+    },
+    "PowerBudget": {
+      "name": "PowerBudget",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": " H",
+      "decimals": 0
+    },
+    "SCLK": {
+      "name": "SCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "Slope1": {
+      "name": "Slope1",
+      "minimum": 0,
+      "maximum": 360,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "Slope2": {
+      "name": "Slope2",
+      "minimum": 0,
+      "maximum": 360,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "SPMCLK": {
+      "name": "SPMCLK",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "SQRampingThreshold": {
+      "name": "SQRampingThreshold",
+      "minimum": 0,
+      "maximum": 6553500,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "T1": {
+      "name": "T1",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "T2": {
+      "name": "T2",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "T3": {
+      "name": "T3",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "TDPLimit": {
+      "name": "TDPLimit",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "TDPLIMIT": {
+      "name": "TDPLIMIT",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " ",
+      "decimals": 0
+    },
+    "TDPODLimit": {
+      "name": "TDPODLimit",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " %",
+      "decimals": 0
+    },
+    "THERMALCONTROLLERI2CADDRESS": {
+      "name": "THERMALCONTROLLERI2CADDRESS",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 48,
+      "bit_mask": 127,
+      "shift": 0,
+      "units": "H",
+      "decimals": 0
+    },
+    "THERMALCONTROLLERI2CLINE": {
+      "name": "THERMALCONTROLLERI2CLINE",
+      "minimum": 144,
+      "maximum": 147,
+      "default": 144,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "ThermalControllerType": {
+      "name": "ThermalControllerType",
+      "minimum": 0,
+      "maximum": 141,
+      "default": 0,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "TMax": {
+      "name": "TMax",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "UILabel": {
+      "name": "UILabel",
+      "minimum": 0,
+      "maximum": 5,
+      "default": 0,
+      "bit_mask": 7,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "VCLK": {
+      "name": "VCLK",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0,
+      "bit_mask": 4294967295,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "VDDC": {
+      "name": "VDDC",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "VDDC INDEX": {
+      "name": "VDDC INDEX",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " ",
+      "decimals": 0
+    },
+    "VDDCI": {
+      "name": "VDDCI",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "VideoPlaybackSupportFlag": {
+      "name": "VideoPlaybackSupportFlag",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "bit_mask": 1,
+      "shift": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "VOLTDELAY": {
+      "name": "VOLTDELAY",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " us",
+      "decimals": 0
+    }
+  },
+  "SI": {
+    "Backbias": {
+      "name": "Backbias",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 2,
+      "units": "",
+      "decimals": 0
+    },
+    "BBDELAY": {
+      "name": "BBDELAY",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " us",
+      "decimals": 0
+    },
+    "CACvalue": {
+      "name": "CACvalue",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CACvoltage": {
+      "name": "CACvoltage",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "ClassificationFlagOverdriveTemplate": {
+      "name": "ClassificationFlagOverdriveTemplate",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 9,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagSpecialState": {
+      "name": "ClassificationFlagSpecialState",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 4536,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagSpecialState2": {
+      "name": "ClassificationFlagSpecialState2",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagSpecialState3": {
+      "name": "ClassificationFlagSpecialState3",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagUVDExtendState": {
+      "name": "ClassificationFlagUVDExtendState",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 2,
+      "units": "",
+      "decimals": 0
+    },
+    "ClassificationFlagUVDState": {
+      "name": "ClassificationFlagUVDState",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 58368,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CTPAction": {
+      "name": "CTPAction",
+      "minimum": 1,
+      "maximum": 9,
+      "default": 1,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CTPMaxTemperature": {
+      "name": "CTPMaxTemperature",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CTPMinTemperature": {
+      "name": "CTPMinTemperature",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "CVDTMclk": {
+      "name": "CVDTMclk",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "CVDTSclk": {
+      "name": "CVDTSclk",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "CVDTVddc": {
+      "name": "CVDTVddc",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "CVDTVddci": {
+      "name": "CVDTVddci",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "DCLK": {
+      "name": "DCLK",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0,
+      "bit_mask": 4294967295,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "DisableLoadBalancing": {
+      "name": "DisableLoadBalancing",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 12,
+      "units": "",
+      "decimals": 0
+    },
+    "DisallowOnDC": {
+      "name": "DisallowOnDC",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 14,
+      "units": "",
+      "decimals": 0
+    },
+    "DLL": {
+      "name": "DLL",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 4,
+      "units": "",
+      "decimals": 0
+    },
+    "EMC2103I2CLINE": {
+      "name": "EMC2103I2CLINE",
+      "minimum": 144,
+      "maximum": 151,
+      "default": 151,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "EnableHTLinkControl": {
+      "name": "EnableHTLinkControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 11,
+      "units": "",
+      "decimals": 0
+    },
+    "EnableSleepForTimestamps": {
+      "name": "EnableSleepForTimestamps",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 13,
+      "units": "",
+      "decimals": 0
+    },
+    "EnableVariBright": {
+      "name": "EnableVariBright",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 15,
+      "units": "",
+      "decimals": 0
+    },
+    "HTFREQ": {
+      "name": "HTFREQ",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "HTWIDTH": {
+      "name": "HTWIDTH",
+      "minimum": 2,
+      "maximum": 16,
+      "default": 2,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "Hys_down": {
+      "name": "Hys_down",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 3,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "C",
+      "decimals": 0
+    },
+    "InternalDisplayOnlyFlag": {
+      "name": "InternalDisplayOnlyFlag",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "InternalI2CADDRESS": {
+      "name": "InternalI2CADDRESS",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 48,
+      "bit_mask": 127,
+      "shift": 0,
+      "units": "H",
+      "decimals": 0
+    },
+    "InternalI2CLINE": {
+      "name": "InternalI2CLINE",
+      "minimum": 144,
+      "maximum": 147,
+      "default": 144,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "LEAKAGE": {
+      "name": "LEAKAGE",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " ",
+      "decimals": 0
+    },
+    "LeakageValue": {
+      "name": "LeakageValue",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "LM64I2CADDRESS": {
+      "name": "LM64I2CADDRESS",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 48,
+      "bit_mask": 127,
+      "shift": 0,
+      "units": "H",
+      "decimals": 0
+    },
+    "LM64I2CLINE": {
+      "name": "LM64I2CLINE",
+      "minimum": 144,
+      "maximum": 147,
+      "default": 144,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "LP": {
+      "name": "LP",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 5,
+      "units": "",
+      "decimals": 0
+    },
+    "M3ARBIndex": {
+      "name": "M3ARBIndex",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 3,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "maxMCLK": {
+      "name": "maxMCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "maxSCLK": {
+      "name": "maxSCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "maxVDDC": {
+      "name": "maxVDDC",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "maxVDDCI": {
+      "name": "maxVDDCI",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "MCLK": {
+      "name": "MCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "NBVDDC": {
+      "name": "NBVDDC",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "NearTDPLimit": {
+      "name": "NearTDPLimit",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "NumberOfActiveHardwareLevels": {
+      "name": "NumberOfActiveHardwareLevels",
+      "minimum": 2,
+      "maximum": 8,
+      "default": 3,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanMaxRPM": {
+      "name": "OD5FanMaxRPM",
+      "minimum": 0,
+      "maximum": 25500,
+      "default": 6000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanMinRPM": {
+      "name": "OD5FanMinRPM",
+      "minimum": 0,
+      "maximum": 25500,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanNotPresent": {
+      "name": "OD5FanNotPresent",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5FanPulsesPerRevolution": {
+      "name": "OD5FanPulsesPerRevolution",
+      "minimum": 0,
+      "maximum": 15,
+      "default": 2,
+      "bit_mask": 15,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "OD5VDDCMAX": {
+      "name": "OD5VDDCMAX",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "OD5VDDCMIN": {
+      "name": "OD5VDDCMIN",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "OD5VDDCSTEP": {
+      "name": "OD5VDDCSTEP",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "ODMaxMClock": {
+      "name": "ODMaxMClock",
+      "minimum": 0,
+      "maximum": 6553500,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "ODMaxSClock": {
+      "name": "ODMaxSClock",
+      "minimum": 0,
+      "maximum": 6553500,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "ODT": {
+      "name": "ODT",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "P1": {
+      "name": "P1",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "%",
+      "decimals": 2
+    },
+    "P2": {
+      "name": "P2",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "%",
+      "decimals": 2
+    },
+    "P3": {
+      "name": "P3",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "%",
+      "decimals": 2
+    },
+    "PCIEGen": {
+      "name": "PCIEGen",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PCIELane": {
+      "name": "PCIELane",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 16,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PCIeLanes": {
+      "name": "PCIeLanes",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 16,
+      "bit_mask": 31,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapBackbias": {
+      "name": "PlatformCapBackbias",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapBACO": {
+      "name": "PlatformCapBACO",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 17,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapGotoBootOnAlert": {
+      "name": "PlatformCapGotoBootOnAlert",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 13,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapHWDC": {
+      "name": "PlatformCapHWDC",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 5,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapMobileGeminiPrimary": {
+      "name": "PlatformCapMobileGeminiPrimary",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 6,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapMVDDControl": {
+      "name": "PlatformCapMVDDControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 12,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapNotWaitForVblankOnAlert": {
+      "name": "PlatformCapNotWaitForVblankOnAlert",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 14,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapPcieL0s": {
+      "name": "PlatformCapPcieL0s",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 3,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapPcieL1": {
+      "name": "PlatformCapPcieL1",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 4,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapPowerPlay": {
+      "name": "PlatformCapPowerPlay",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "bit_mask": 1,
+      "shift": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapRegulatorHot": {
+      "name": "PlatformCapRegulatorHot",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 16,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapSBIOSPowerSource": {
+      "name": "PlatformCapSBIOSPowerSource",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 2,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapSideportControl": {
+      "name": "PlatformCapSideportControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 9,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapTurnOffPllASPML1": {
+      "name": "PlatformCapTurnOffPllASPML1",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 10,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapVDDCIControl": {
+      "name": "PlatformCapVDDCIControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "bit_mask": 1,
+      "shift": 15,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapVDDCStepping": {
+      "name": "PlatformCapVDDCStepping",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 7,
+      "units": "",
+      "decimals": 0
+    },
+    "PlatformCapVoltageControl": {
+      "name": "PlatformCapVoltageControl",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "bit_mask": 1,
+      "shift": 8,
+      "units": "",
+      "decimals": 0
+    },
+    "PowerBudget": {
+      "name": "PowerBudget",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "bit_mask": 255,
+      "shift": 0,
+      "units": " H",
+      "decimals": 0
+    },
+    "SCLK": {
+      "name": "SCLK",
+      "minimum": 0,
+      "maximum": 16777215,
+      "default": 30000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "Slope1": {
+      "name": "Slope1",
+      "minimum": 0,
+      "maximum": 360,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "Slope2": {
+      "name": "Slope2",
+      "minimum": 0,
+      "maximum": 360,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "SPMCLK": {
+      "name": "SPMCLK",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "SQRampingThreshold": {
+      "name": "SQRampingThreshold",
+      "minimum": 0,
+      "maximum": 6553500,
+      "default": 0,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "T1": {
+      "name": "T1",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "T2": {
+      "name": "T2",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "T3": {
+      "name": "T3",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "TDPLimit": {
+      "name": "TDPLimit",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "TDPLIMIT": {
+      "name": "TDPLIMIT",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " ",
+      "decimals": 0
+    },
+    "TDPODLimit": {
+      "name": "TDPODLimit",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " %",
+      "decimals": 0
+    },
+    "THERMALCONTROLLERI2CADDRESS": {
+      "name": "THERMALCONTROLLERI2CADDRESS",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 48,
+      "bit_mask": 127,
+      "shift": 0,
+      "units": "H",
+      "decimals": 0
+    },
+    "THERMALCONTROLLERI2CLINE": {
+      "name": "THERMALCONTROLLERI2CLINE",
+      "minimum": 144,
+      "maximum": 147,
+      "default": 144,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "ThermalControllerType": {
+      "name": "ThermalControllerType",
+      "minimum": 0,
+      "maximum": 141,
+      "default": 0,
+      "bit_mask": 0,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "TMax": {
+      "name": "TMax",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 3000,
+      "bit_mask": 16777215,
+      "shift": 0,
+      "units": "C",
+      "decimals": 2
+    },
+    "UILabel": {
+      "name": "UILabel",
+      "minimum": 0,
+      "maximum": 5,
+      "default": 0,
+      "bit_mask": 7,
+      "shift": 0,
+      "units": "",
+      "decimals": 0
+    },
+    "VCLK": {
+      "name": "VCLK",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0,
+      "bit_mask": 4294967295,
+      "shift": 0,
+      "units": " MHz",
+      "decimals": 2
+    },
+    "VDDC": {
+      "name": "VDDC",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "VDDC INDEX": {
+      "name": "VDDC INDEX",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " ",
+      "decimals": 0
+    },
+    "VDDCI": {
+      "name": "VDDCI",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 1000,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " V",
+      "decimals": 3
+    },
+    "VideoPlaybackSupportFlag": {
+      "name": "VideoPlaybackSupportFlag",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "bit_mask": 1,
+      "shift": 1,
+      "units": "",
+      "decimals": 0
+    },
+    "VOLTDELAY": {
+      "name": "VOLTDELAY",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "bit_mask": 65535,
+      "shift": 0,
+      "units": " us",
+      "decimals": 0
+    }
+  }
+}

@@ -1,0 +1,644 @@
+{
+  "ADT7473ThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "09905c02003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "i2cAddress",
+        "name": "THERMALCONTROLLERI2CADDRESS",
+        "label": "ADT7473 i2c Address",
+        "default": 92,
+        "offset": 2,
+        "shift": 0,
+        "bit_mask": 127,
+        "scale": 1
+      },
+      {
+        "field": "i2cLine",
+        "name": "THERMALCONTROLLERI2CLINE",
+        "label": "ADT7473 i2c Line",
+        "default": 144,
+        "offset": 1,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 9,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "ADT7473WithInternalThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "89905c02003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "i2cAddress",
+        "name": "THERMALCONTROLLERI2CADDRESS",
+        "label": "ADT7473 i2c Address",
+        "default": 92,
+        "offset": 2,
+        "shift": 0,
+        "bit_mask": 127,
+        "scale": 1
+      },
+      {
+        "field": "i2cLine",
+        "name": "THERMALCONTROLLERI2CLINE",
+        "label": "ADT7473 i2c Line",
+        "default": 144,
+        "offset": 1,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 137,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "EMC2103WithInternalThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "8d975c02003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "i2cAddress",
+        "name": "THERMALCONTROLLERI2CADDRESS",
+        "label": "EMC2103 i2c Address",
+        "default": 92,
+        "offset": 2,
+        "shift": 0,
+        "bit_mask": 127,
+        "scale": 1
+      },
+      {
+        "field": "i2cLine",
+        "name": "EMC2103I2CLINE",
+        "label": "EMC2103 i2c Line",
+        "default": 151,
+        "offset": 1,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 141,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "EvergreenThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "0c000002003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 12,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "ExternalGPIOThermalController": {
+    "size": 8,
+    "zero": "0000008000000000",
+    "defaults": "0b00008000000000",
+    "parameters": [
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 11,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "Internal770ThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "08000002003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 8,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "InternalKongThermalController": {
+    "size": 8,
+    "zero": "0000008000000000",
+    "defaults": "0a00008000000000",
+    "parameters": [
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 10,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "InternalThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "0700000000000000",
+    "parameters": [
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 7,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "LM63ThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "0190980000000000",
+    "parameters": [
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "i2cAddress",
+        "name": "LM64I2CADDRESS",
+        "label": "LM63 Thermal Controller i2c Address",
+        "default": 152,
+        "offset": 2,
+        "shift": 0,
+        "bit_mask": 127,
+        "scale": 1
+      },
+      {
+        "field": "i2cLine",
+        "name": "LM64I2CLINE",
+        "label": "LM63 Thermal Controller i2c Line",
+        "default": 144,
+        "offset": 1,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 1,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "LM64ThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "05903002003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "i2cAddress",
+        "name": "LM64I2CADDRESS",
+        "label": "LM64 Thermal Controller i2c Address",
+        "default": 48,
+        "offset": 2,
+        "shift": 0,
+        "bit_mask": 127,
+        "scale": 1
+      },
+      {
+        "field": "i2cLine",
+        "name": "LM64I2CLINE",
+        "label": "LM64 Thermal Controller i2c Line",
+        "default": 144,
+        "offset": 1,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 5,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "NislandsThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "0f000002003c0000",
+    "parameters": [
+      {
+        "field": "fanMaxRPM",
+        "name": "OD5FanMaxRPM",
+        "label": "Fan Maximum RPM.",
+        "default": 6000,
+        "offset": 5,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanMinRPM",
+        "name": "OD5FanMinRPM",
+        "label": "Fan Minimum RPM.",
+        "default": 0,
+        "offset": 4,
+        "shift": 0,
+        "bit_mask": 65535,
+        "scale": 100,
+        "requires_fan_present": true
+      },
+      {
+        "field": "fanNotPresent",
+        "name": "OD5FanNotPresent",
+        "label": "Fan Not Present.",
+        "default": 0,
+        "offset": 3,
+        "shift": 7,
+        "bit_mask": 1,
+        "scale": 1
+      },
+      {
+        "field": "fanPulsesPerRevolution",
+        "name": "OD5FanPulsesPerRevolution",
+        "label": "Pulses Per Revolution.",
+        "default": 2,
+        "offset": 3,
+        "shift": 0,
+        "bit_mask": 15,
+        "scale": 1,
+        "requires_fan_present": true
+      },
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 15,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "SumoThermalController": {
+    "size": 8,
+    "zero": "0000008000000000",
+    "defaults": "0e00008000000000",
+    "parameters": [
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 14,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  },
+  "ThermalController": {
+    "size": 8,
+    "zero": "0000000000000000",
+    "defaults": "0000000000000000",
+    "parameters": [
+      {
+        "field": "parameters[0]",
+        "name": "ThermalControllerType",
+        "label": "Thermal Controller Type",
+        "default": 0,
+        "offset": 0,
+        "shift": 0,
+        "bit_mask": 0,
+        "scale": 1
+      }
+    ]
+  }
+}
