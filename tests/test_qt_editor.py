@@ -174,7 +174,15 @@ class QtTests(unittest.TestCase):
         window.show()
         self.assertTrue(window.open_path(str(ROM)))
         self.application.processEvents()
-        self.assertEqual(window.tabs.count(), 5)
+        self.assertEqual(
+            [window.tabs.tabText(i) for i in range(window.tabs.count())],
+            ['Curves', 'Registers', 'BIOS details / help'],
+        )
+        self.assertIs(window.tabs.widget(1), window.register_tabs)
+        self.assertEqual(
+            [window.register_tabs.tabText(i) for i in range(window.register_tabs.count())],
+            ['PowerPlay', 'Memory timings', 'Other fields'],
+        )
         self.assertGreaterEqual(window.curve_tabs.count(), 2)
         self.assertTrue(window.open_path(str(ROOT / 'bios/HD5870.Asus.1024.090914.rom')))
         self.application.processEvents()

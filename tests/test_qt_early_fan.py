@@ -86,8 +86,8 @@ class EarlyFanQtTests(unittest.TestCase):
             self.assertTrue(window.open_path(str(ROOT / 'bios/HD2400.268120.rom')))
             window.show()
             self.app.processEvents()
-            page = next(window.tabs.widget(i) for i in range(window.tabs.count())
-                        if window.tabs.tabText(i) == 'PowerPlay')
+            page = next(window.register_tabs.widget(i) for i in range(window.register_tabs.count())
+                        if window.register_tabs.tabText(i) == 'PowerPlay')
             model = page.findChild(Spreadsheet).model().sourceModel()
             fields = [binding for binding in model.bindings
                       if binding.entry.get('source', {}).get('kind') == 'command'

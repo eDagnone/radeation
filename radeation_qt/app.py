@@ -67,9 +67,11 @@ class MainWindow(QMainWindow):
             self.tabs.removeTab(0)
             old_page.deleteLater()
         self.tabs.addTab(self.curves_page(document), 'Curves')
+        self.register_tabs = QTabWidget()
         for category in ('PowerPlay', 'Memory timings', 'Other fields'):
             bindings = [b for b in document.bindings if b.category == category]
-            self.tabs.addTab(self.table_page(bindings, category), category)
+            self.register_tabs.addTab(self.table_page(bindings, category), category)
+        self.tabs.addTab(self.register_tabs, 'Registers')
         self.tabs.setCurrentIndex(0)
         info = QTextEdit()
         info.setReadOnly(True)

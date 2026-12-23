@@ -140,10 +140,11 @@ class DescriptionWrapTests(unittest.TestCase):
         window = MainWindow()
         self.addCleanup(window.close)
         self.assertTrue(window.open_path(str(ROOT / 'bios/R9700.R300.021024.rom')))
-        tab = next(i for i in range(window.tabs.count())
-                   if window.tabs.tabText(i) == 'Memory timings')
-        window.tabs.setCurrentIndex(tab)
-        table = window.tabs.widget(tab).findChild(Spreadsheet)
+        tab = next(i for i in range(window.register_tabs.count())
+                   if window.register_tabs.tabText(i) == 'Memory timings')
+        window.tabs.setCurrentWidget(window.register_tabs)
+        window.register_tabs.setCurrentIndex(tab)
+        table = window.register_tabs.widget(tab).findChild(Spreadsheet)
         window.show()
         heights = []
         for width in (1280, 1800, 1100, 1500):

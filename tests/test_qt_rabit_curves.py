@@ -49,9 +49,10 @@ class EarlyAtiGraphTests(unittest.TestCase):
                 if not filename.startswith('X1800'):
                     checks.append(('Other fields', 'tv.standard', (0, 1, 2, 8)))
                 for title, key, values in checks:
-                    tab = next(i for i in range(window.tabs.count()) if window.tabs.tabText(i) == title)
-                    window.tabs.setCurrentIndex(tab)
-                    table = window.tabs.widget(tab).findChild(Spreadsheet)
+                    tab = next(i for i in range(window.register_tabs.count()) if window.register_tabs.tabText(i) == title)
+                    window.tabs.setCurrentWidget(window.register_tabs)
+                    window.register_tabs.setCurrentIndex(tab)
+                    table = window.register_tabs.widget(tab).findChild(Spreadsheet)
                     proxy, model = table.model(), table.model().sourceModel()
                     row = next(i for i, binding in enumerate(model.bindings) if binding.key == key)
                     index = model.index(row, 2)
@@ -94,8 +95,8 @@ class EarlyAtiGraphTests(unittest.TestCase):
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
                 self.assertTrue(window.open_path(str(ROOT / 'bios' / filename)))
-                page = next(window.tabs.widget(i) for i in range(window.tabs.count())
-                            if window.tabs.tabText(i) == 'Other fields')
+                page = next(window.register_tabs.widget(i) for i in range(window.register_tabs.count())
+                            if window.register_tabs.tabText(i) == 'Other fields')
                 model = page.findChild(Spreadsheet).model().sourceModel()
                 edits = {'pci.device_id': device_id, 'pci.subsystem_id': 0x1234,
                          'pci.subsystem_vendor_id': 0x4321}
@@ -130,8 +131,8 @@ class EarlyAtiGraphTests(unittest.TestCase):
                 edits = {memory: window.document.by_key[memory].value + 1,
                          'features.tv_enabled': 0}
                 for title in ('Memory timings', 'Other fields'):
-                    page = next(window.tabs.widget(i) for i in range(window.tabs.count())
-                                if window.tabs.tabText(i) == title)
+                    page = next(window.register_tabs.widget(i) for i in range(window.register_tabs.count())
+                                if window.register_tabs.tabText(i) == title)
                     model = page.findChild(Spreadsheet).model().sourceModel()
                     for key, value in edits.items():
                         if window.document.by_key[key].category != title:

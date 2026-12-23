@@ -71,9 +71,10 @@ class GeneratedValueTests(unittest.TestCase):
                 window.show()
                 doc = window.document
                 category = doc.by_key[source].category
-                tab = next(i for i in range(window.tabs.count()) if window.tabs.tabText(i) == category)
-                window.tabs.setCurrentIndex(tab)
-                table = window.tabs.widget(tab).findChild(Spreadsheet)
+                tab = next(i for i in range(window.register_tabs.count()) if window.register_tabs.tabText(i) == category)
+                window.tabs.setCurrentWidget(window.register_tabs)
+                window.register_tabs.setCurrentIndex(tab)
+                table = window.register_tabs.widget(tab).findChild(Spreadsheet)
                 proxy, model = table.model(), table.model().sourceModel()
                 row = next(i for i, b in enumerate(model.bindings) if b.key == source)
                 target = proxy.mapFromSource(model.index(row, 2))
@@ -88,8 +89,8 @@ class GeneratedValueTests(unittest.TestCase):
                 QTest.keyClick(editor, Qt.Key_Return)
                 self.app.processEvents()
                 dependent_binding = doc.by_key[dependent]
-                dependent_page = next(window.tabs.widget(i) for i in range(window.tabs.count())
-                                      if window.tabs.tabText(i) == dependent_binding.category)
+                dependent_page = next(window.register_tabs.widget(i) for i in range(window.register_tabs.count())
+                                      if window.register_tabs.tabText(i) == dependent_binding.category)
                 dependent_model = dependent_page.findChild(Spreadsheet).model().sourceModel()
                 dependent_row = dependent_model.bindings.index(dependent_binding)
                 cell = dependent_model.index(dependent_row, 2)

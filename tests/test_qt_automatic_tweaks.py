@@ -187,9 +187,10 @@ class AutomaticAdjustmentQtTests(unittest.TestCase):
         original = doc.values()
         self.assertFalse(any('tweak' in action.text().lower() for action in window.actions.values()))
         self.assertFalse(any('tweak' in window.tabs.tabText(i).lower() for i in range(window.tabs.count())))
-        tab = next(i for i in range(window.tabs.count()) if window.tabs.tabText(i) == 'PowerPlay')
-        window.tabs.setCurrentIndex(tab)
-        table = window.tabs.widget(tab).findChild(Spreadsheet)
+        tab = next(i for i in range(window.register_tabs.count()) if window.register_tabs.tabText(i) == 'PowerPlay')
+        window.tabs.setCurrentWidget(window.register_tabs)
+        window.register_tabs.setCurrentIndex(tab)
+        table = window.register_tabs.widget(tab).findChild(Spreadsheet)
         proxy, model = table.model(), table.model().sourceModel()
         row = next(i for i, b in enumerate(model.bindings) if b.key == 'pp/fan/0/PWMMin')
         index = proxy.mapFromSource(model.index(row, 2))
@@ -207,8 +208,8 @@ class AutomaticAdjustmentQtTests(unittest.TestCase):
                                         ('pp/powertune/0/TDP', AUTOMATIC_HIGHLIGHT, True),
                                         ('board/checksum', AUTOMATIC_HIGHLIGHT, False)):
             category = doc.by_key[key].category
-            page = next(window.tabs.widget(i) for i in range(window.tabs.count())
-                        if window.tabs.tabText(i) == category)
+            page = next(window.register_tabs.widget(i) for i in range(window.register_tabs.count())
+                        if window.register_tabs.tabText(i) == category)
             sheet = page.findChild(Spreadsheet)
             source = sheet.model().sourceModel()
             r = next(i for i, b in enumerate(source.bindings) if b.key == key)
