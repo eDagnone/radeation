@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
     QMessageBox, QScrollArea, QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .document import EditorDocument, curves
+from .timing_matrix import timing_page
 from .clock_editor import ClockContextPanel
 from .clock_context import supported as combined_clocks_supported
 from .widgets import CurveWidget, CurveValueModel, EditableTable, FieldModel, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
@@ -125,6 +126,9 @@ class MainWindow(QMainWindow):
             split.setSizes([700, 470])
             graph_layout.addWidget(split, 1)
             self.curve_tabs.addTab(graph_page, series.title)
+        timings = timing_page(document)
+        if timings is not None:
+            self.curve_tabs.addTab(timings, "Memory timings")
         if not self.curve_tabs.count():
             self.curve_tabs.addTab(QLabel('No supported PowerPlay dependency or fan curve layout is decoded for this BIOS.\nAvailable named clocks and fan fields remain in the tables.'), 'Unavailable')
         self.curve_callbacks = [callback for callback in document.listeners if callback not in before]

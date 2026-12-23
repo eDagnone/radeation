@@ -127,6 +127,9 @@ class EditorDocument:
         self.data.setdefault('fields', []).extend(copy.deepcopy(field) for field in baseline.get('fields', [])
                                                   if str(field['path']) not in present)
         authoritative = {str(f['path']): f for f in baseline.get('fields', [])}
+        # Preserve firmware record order even when an imported JSON field list is reordered.
+        self.timing_paths = [key for key in authoritative if key.startswith((
+            "memory/modules/module_", "memory/clock_timings/", "vram/mem_clk_patch/rows/"))]
         pp = self.data.get('powerplay')
         policy_bindings = {}
         if isinstance(pp, list):

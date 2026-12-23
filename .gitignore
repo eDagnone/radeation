@@ -1,0 +1,14 @@
+__pycache__/
+/.venv/
+*.py[cod]
+.wine/
+analysis/
+.audit
+/bios/
+
+/tools/internal/
+/tests/internal/
+/tests/powerplay/verification.json
+
+# Local external tool bundles retained for review.
+/tools/external/

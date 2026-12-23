@@ -120,3 +120,11 @@ The verified HD2400 and HD2600 SpeedFanControl 1.2 program exposes eight tempera
 RV610 and RV630 FirmwareInfo 1.4 ASIC maximum core and memory clocks use 10 kHz storage units. In early FirmwareInfo 1.3 documents, `firmware.asic_max_engine_clock` retains its original path but is correctly labelled **3D acceleration engine clock** and remains derived. The separate ASIC maximum core and memory clock fields are editable. The [read-only field audit](read-only-fields.md) describes permissions across generations.
 
 Earlier complete JSON exports remain readable. Missing newly discovered legacy fields use the source ROM's values. Earlier X1800 exports undergo a narrowly checked metadata upgrade before editing. Unknown fields, duplicate paths, and missing original fields still fail import.
+
+### Curves → Memory timings
+
+Each row represents a BIOS memory clock threshold in MHz. Columns show the timings decoded for that ROM, including tCL (CAS latency) and tRAS when available. Values use firmware encodings. Split mode-register fields remain separate.
+
+An edit applies to every module with that timing at exactly that threshold. It creates no records and leaves other thresholds alone. Hover over a cell to inspect individual records. Differing values appear in alphabetical register path order, separated by slashes (for example, `5/6/7`). Identical values appear once. A dash indicates a missing timing. Undo restores the individual values in one step. Use the main Memory timings tab for individual edits.
+
+When only packed MC_SEQ timing words are available, the matrix displays those words in hexadecimal, read-only. ROMs without recognized timing records omit the matrix.
