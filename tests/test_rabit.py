@@ -159,18 +159,32 @@ class RabitTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'trailing bytes'):
             engine.import_document(document, save_mode='rabit')
 
+    def test_early_atom_vesa_and_pre_vesa_exports(self):
+        for name in ('X1800XT.PowerColor.256.051123.rom', 'ATI Radeon X1600 PRO__X1600PRO.VBI',
+                     'ATI Radeon X1300 PRO__X1300PRO_DELL.VBI'):
+            with self.subTest(name=name):
+                raw = (ROOT / 'bios' / name).read_bytes()
+                doc = rabit.export_document(raw)
+                old = dict(doc, fields=[f for f in doc['fields'] if not f['path'].startswith('displays/')])
+                self.assertEqual(rabit.import_document(old), raw)
+                key = 'displays/vesa_30/refresh_rate'
+                rate = field(doc, key)
+                rate['value'] += 1
+                result = rabit.import_document(doc)
+                self.assertEqual(field(rabit.export_document(result), key)['value'], rate['value'])
+
     def test_cli_inspects_and_roundtrips_combios(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'input.rom'
             document = Path(directory) / 'bios.json'
             output = Path(directory) / 'output.rom'
             source.write_bytes(combios())
-            inspect = subprocess.run([str(ROOT / 'radeation'), 'inspect', str(source)],
+            inspect = subprocess.run([str(ROOT / 'radeation-cli'), 'inspect', str(source)],
                                      capture_output=True, text=True)
             self.assertEqual(inspect.returncode, 0, inspect.stderr)
             self.assertEqual(json.loads(inspect.stdout)['kind'], 'COMBIOS')
             for args in (('export', source, document), ('import', document, output)):
-                run = subprocess.run([str(ROOT / 'radeation'), *map(str, args)],
+                run = subprocess.run([str(ROOT / 'radeation-cli'), *map(str, args)],
                                      capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(output.read_bytes(), source.read_bytes())

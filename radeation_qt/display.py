@@ -1,7 +1,7 @@
 """Display mode defaults and standard VESA timing descriptors."""
 from pathlib import Path
 
-from .vesa_editor import ModeEditor, regular_totals
+from .vesa_editor import ModeEditor, regular_totals, totals
 from .display_limits import DMT, legacy_limit, monitor_range
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QPushButton, QHeaderView, QLabel, QMessageBox,
@@ -27,23 +27,50 @@ class DisplayPage(QWidget):
             if b.key.startswith('board/tables/3/timings/'):
                 index, name = b.key.removeprefix('board/tables/3/timings/').split('/', 1)
                 self.records.setdefault(index, {})[name] = b
+            elif b.key.startswith('displays/vesa_'):
+                index, name = b.key.removeprefix('displays/vesa_').split('/')
+                if b.entry['bits'] == 1:
+                    name = 'miscinfo/' + name.upper()
+                self.records.setdefault(index, {})[name] = b
+        self.records = dict(sorted(self.records.items(), key=lambda item: int(item[0])))
+        absolute = 'h_total' in self.records.get('0', {})
         title = 'Refresh defaults' if self.defaults else 'Standard VESA timings'
+        if self.records:
+            title += '  ·  1.1' if absolute else '  ·  1.2'
         heading = QLabel(title)
         heading.setStyleSheet('font-size: 21px; font-weight: bold')
         layout.addWidget(heading)
         if document.source_path:
             layout.addWidget(QLabel(document.source_path.name))
+        self.output_defaults = []
+        for key, binding in document.by_key.items():
+            if '/DCE_Info/' not in key or not key.endswith('hardcode_mode_num'):
+                continue
+            instance, field = key.split('/DCE_Info/')
+            output = {'vga_hardcode_mode_num': 'VGA / CRT', 'dfp_hardcode_mode_num': 'Digital',
+                      'hardcode_mode_num': 'CRT / digital'}.get(field)
+            if output:
+                rate = document.by_key.get(key.removesuffix('mode_num') + 'refreshrate')
+                self.output_defaults.append((instance, output, binding.value, rate.value if rate else None))
+        if self.output_defaults:
+            layout.addWidget(QLabel('Output defaults when EDID is unavailable (read-only)'))
+            for instance, output, mode, rate in self.output_defaults:
+                refresh = f'{rate} Hz' if rate else 'unspecified refresh'
+                layout.addWidget(QLabel(f'{instance}   ·   {output}   ·   Mode 0x{mode:02X}   ·   {refresh}'))
         self.monitor = None
         self.legacy_max = legacy_limit(document)
-        self.clock_field = document.by_key.get('firmware/MaxPixelClock')
+        self.clock_field = (document.by_key.get('firmware/MaxPixelClock') or
+                            document.by_key.get('displays/limits/max_pixel_clock'))
         if self.defaults:
             headers = ['Resolution', 'Default refresh', 'Available rates (Hz)', 'ROM offset', 'Byte']
             note = ('Clock and scan estimates use VESA DMT timings. A dash means no verified timing. Changing a rate replaces the whole byte, '
                     'including bit 7. These settings do not select a boot resolution.')
         elif self.records:
             headers = ['Mode', 'Resolution', 'Refresh', 'Pixel clock', 'Blanking', 'Sync offset', 'Sync width']
-            note = ('Double-click a row to edit an existing mode. Blanking and sync values show horizontal pixels × vertical lines. '
-                    'Refresh is the stored rate. The mode list does not indicate a boot preference.')
+            if absolute:
+                headers[4:6] = ['Total', 'Sync start']
+            note = ('Double-click a row to edit an existing mode. Paired values show horizontal pixels × vertical lines. '
+                    'Two refresh values mean stored / calculated Hz. The mode list does not indicate a boot preference.')
         else:
             heading.setText('Display Timings')
             layout.addWidget(QLabel('No supported refresh defaults or standard VESA timings decoded for this BIOS.'))
@@ -204,14 +231,22 @@ class DisplayPage(QWidget):
                       + self.metrics(scan, clock, total, vertical))
         for row, record in enumerate(self.records.values()):
             v = {name: b.value for name, b in record.items()}
+            h, lines = totals(v)
+            if 'h_total' in v:
+                span, sync = f'{h} × {lines}', f"{v['h_sync_start']} × {v['v_sync_start']}"
+            else:
+                span = f"{v['h_blanking_time']} × {v['v_blanking_time']}"
+                sync = f"{v['h_sync_offset']} × {v['v_sync_offset']}"
             pixels = regular_totals(v)
             hz = v['pixclk'] * 10000 / pixels if pixels else v['refresh_rate']
+            refresh = f"{v['refresh_rate']} Hz" + (' (i)' if v['miscinfo/INTERLACE'] else '')
+            if pixels and abs(hz - v['refresh_rate']) > 1:
+                refresh = f"{v['refresh_rate']} / {hz:.1f} Hz"
             self.fill(row, [f"0x{v['mode_num']:02X}", f"{v['h_active']} × {v['v_active']}",
-                            f"{v['refresh_rate']} Hz" + (' (i)' if v['miscinfo/INTERLACE'] else ''),
+                            refresh,
                             f"{v['pixclk'] / 100:.2f} MHz",
-                            f"{v['h_blanking_time']} × {v['v_blanking_time']}",
-                            f"{v['h_sync_offset']} × {v['v_sync_offset']}",
+                            span, sync,
                             f"{v['h_sync_width']} × {v['v_syncwidth']}"]
                       + self.metrics('Interlaced' if v['miscinfo/INTERLACE'] else 'Progressive',
-                                     v['pixclk'] / 100, v['h_active'] + v['h_blanking_time'],
+                                     v['pixclk'] / 100, h,
                                      hz))

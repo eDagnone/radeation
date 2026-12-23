@@ -228,6 +228,8 @@ def export_document(data, *, _radedit_controls=True):
         recovered.items = fields
         recovered.paths = {field['path'] for field in fields}
         decompiler = append_fields(data, recovered)
+        from .vesa import append_rabit
+        append_rabit(data, recovered)
     if layout['kind'] == 'COMBIOS':
         from .combios_decompile import add_fields
         recovered = Fields(data)
@@ -444,6 +446,12 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
         raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
     data = source_bytes(document)
     baseline = export_document(data)
+    # Historical exports predate the optional standard timing records.
+    full = baseline
+    fields = document.get('fields')
+    if (baseline['bios']['kind'] == 'ATOM' and isinstance(fields, list)
+            and not any(isinstance(f, dict) and str(f.get('path')).startswith('displays/vesa_') for f in fields)):
+        baseline = dict(full, fields=[f for f in full['fields'] if not f['path'].startswith('displays/')])
     document = _upgrade_historical_atom(document, baseline)
     document = _upgrade_access_metadata(document, baseline)
     document = _upgrade_radedit(document, baseline, data)
@@ -533,7 +541,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
     from .rabit_integrity import normalize
     output = normalize(bytes(result), source=data)
     refreshed = export_document(output)
-    before = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in baseline['fields']]
+    before = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in full['fields']]
     after = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in refreshed['fields']]
     if before != after or baseline['bios'] != refreshed['bios']:
         raise BiosError('Edits change the discovered BIOS layout')

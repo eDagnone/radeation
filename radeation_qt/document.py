@@ -265,7 +265,7 @@ class EditorDocument:
         value_changed = any(value != self.by_key[key].value
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
-        display_only = all(key.startswith(('board/tables/3/timings/', 'display.refresh.')) for key in direct)
+        display_only = all(key.startswith(('board/tables/3/timings/', 'displays/vesa_', 'display.refresh.')) for key in direct)
         automatic = self._automatic_values(direct) if value_changed and not display_only else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
                   for key, value in automatic.items() if key not in direct}

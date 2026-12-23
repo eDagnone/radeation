@@ -3,12 +3,18 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpin
                                QGridLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
 
 
+def totals(v):
+    if 'h_total' in v:
+        return v['h_total'], v['v_total']
+    return v['h_active'] + v['h_blanking_time'], v['v_active'] + v['v_blanking_time']
+
+
 def regular_totals(values):
     if any(values['miscinfo/' + flag] for flag in
            ('INTERLACE', 'H_REPLICATIONBY2', 'V_REPLICATIONBY2', 'DOUBLECLOCK')):
         return None
-    return ((values['h_active'] + values['h_blanking_time'])
-            * (values['v_active'] + values['v_blanking_time']))
+    h, lines = totals(values)
+    return h * lines
 
 
 class ModeEditor(QDialog):
@@ -22,22 +28,28 @@ class ModeEditor(QDialog):
         layout.addLayout(grid)
         for col, title in enumerate(('Timing', 'Horizontal (px)', 'Vertical (lines)')):
             grid.addWidget(QLabel(title), 0, col)
-        for row, (label, h, v) in enumerate((
-                ('Active', 'h_active', 'v_active'),
-                ('Blanking', 'h_blanking_time', 'v_blanking_time'),
-                ('Sync offset', 'h_sync_offset', 'v_sync_offset'),
-                ('Sync width', 'h_sync_width', 'v_syncwidth'),
-                ('Border', 'h_border', 'v_border')), 1):
+        absolute = 'h_total' in record
+        rows = [
+            ('Active', 'h_active', 'v_active'),
+            ('Total', 'h_total', 'v_total') if absolute else ('Blanking', 'h_blanking_time', 'v_blanking_time'),
+            ('Sync start', 'h_sync_start', 'v_sync_start') if absolute else ('Sync offset', 'h_sync_offset', 'v_sync_offset'),
+            ('Sync width', 'h_sync_width', 'v_syncwidth')]
+        if absolute:
+            rows.extend([('Overscan left / top', 'overscan_left', 'overscan_top'),
+                         ('Overscan right / bottom', 'overscan_right', 'overscan_bottom')])
+        else:
+            rows.append(('Border', 'h_border', 'v_border'))
+        for row, (label, h, v) in enumerate(rows, 1):
             grid.addWidget(QLabel(label), row, 0)
             grid.addWidget(self.number(h), row, 1)
             grid.addWidget(self.number(v), row, 2)
-        grid.addWidget(QLabel('Pixel clock'), 6, 0)
-        grid.addWidget(self.number('pixclk', ' MHz'), 6, 1)
-        grid.addWidget(QLabel('Stored refresh'), 7, 0)
-        grid.addWidget(self.number('refresh_rate', ' Hz'), 7, 1)
+        grid.addWidget(QLabel('Pixel clock'), 7, 0)
+        grid.addWidget(self.number('pixclk', ' MHz'), 7, 1)
+        grid.addWidget(QLabel('Stored refresh'), 8, 0)
+        grid.addWidget(self.number('refresh_rate', ' Hz'), 8, 1)
         self.calculate = QPushButton('Calculate clock')
         self.calculate.clicked.connect(self.calculate_clock)
-        grid.addWidget(self.calculate, 7, 2)
+        grid.addWidget(self.calculate, 8, 2)
         for i, name in enumerate(('INTERLACE', 'HSYNC_POLARITY', 'VSYNC_POLARITY',
                                   'COMPOSITESYNC', 'H_REPLICATIONBY2', 'V_REPLICATIONBY2',
                                   'DOUBLECLOCK', 'HORIZONTAL_CUTOFF', 'VERTICAL_CUTOFF')):
@@ -46,7 +58,7 @@ class ModeEditor(QDialog):
             box.setChecked(bool(record[key].value))
             box.setEnabled(record[key].editable)
             self.inputs[key] = box
-            grid.addWidget(box, 8 + i // 3, i % 3)
+            grid.addWidget(box, 9 + i // 3, i % 3)
         layout.addWidget(QLabel('Stored refresh alone does not change the signal. Calculate the clock\n'
                                 'from the target Hz and totals, or enter the pixel clock directly.'))
         self.preview = QLabel()
@@ -88,8 +100,7 @@ class ModeEditor(QDialog):
 
     def update_preview(self):
         v = self.values()
-        h = v['h_active'] + v['h_blanking_time']
-        lines = v['v_active'] + v['v_blanking_time']
+        h, lines = totals(v)
         self.pixels = regular_totals(v)
         self.calculate.setEnabled(bool(self.pixels and v['refresh_rate']
                                        and self.record['pixclk'].editable))
@@ -116,7 +127,12 @@ class ModeEditor(QDialog):
         if not all(v[k] for k in ('h_active', 'v_active', 'pixclk', 'h_sync_width', 'v_syncwidth')):
             self.error.setText('Active dimensions, sync widths and pixel clock must be positive.')
             return
-        if (v['h_sync_offset'] + v['h_sync_width'] > v['h_blanking_time']
+        if 'h_total' in v:
+            if (not v['h_active'] <= v['h_sync_start'] <= v['h_total'] - v['h_sync_width']
+                    or not v['v_active'] <= v['v_sync_start'] <= v['v_total'] - v['v_syncwidth']):
+                self.error.setText('Sync must start after the active area and finish within the total.')
+                return
+        elif (v['h_sync_offset'] + v['h_sync_width'] > v['h_blanking_time']
                 or v['v_sync_offset'] + v['v_syncwidth'] > v['v_blanking_time']):
             self.error.setText('Each sync offset plus width must fit inside its blanking interval.')
             return

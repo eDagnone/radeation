@@ -194,6 +194,56 @@ class QtTests(unittest.TestCase):
         self.assertEqual(page.limit, 400)
         self.assertEqual(page.table.item(0, 8).text(), '31.48 kHz')
 
+    def test_vesa_11_edit_and_checksum(self):
+        from radeation_cli.binary import Image
+        from radeation_qt.display import DisplayPage
+        from radeation_qt.vesa_editor import ModeEditor
+        for name in ('HD2400.268120.rom', 'ATI Radeon HD 2400 XT__RV610_asus.rom',
+                     'HD2600XT.RV630_sapphire_agp.rom'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                path = ROOT / 'bios' / name
+                raw = path.read_bytes()
+                doc = EditorDocument.load(path)
+                page = DisplayPage(doc)
+                self.assertEqual(page.limit, 400)
+                self.assertEqual(len(page.records), 38)
+                self.assertEqual(engine.import_document(doc.data), raw)
+                record = page.records['30']
+                self.assertEqual(page.table.item(30, 2).text(), '70 / 75.0 Hz')
+                editor = ModeEditor(doc, record, page.limit)
+                editor.inputs['h_total'].setValue(100)
+                editor.accept()
+                self.assertFalse(doc.dirty)
+                editor.inputs['h_total'].setValue(record['h_total'].value)
+                editor.inputs['refresh_rate'].setValue(75)
+                editor.calculate.click()
+                self.assertEqual(editor.inputs['pixclk'].value(), 202.5)
+                editor.inputs['overscan_left'].setValue(2)
+                editor.inputs['miscinfo/HSYNC_POLARITY'].click()
+                editor.accept()
+                self.assertTrue(editor.result(), editor.error.text())
+                doc.undo()
+                self.assertFalse(doc.dirty)
+                doc.redo()
+                output = Path(folder) / name
+                doc.save(output, rom=True)
+                edited = output.read_bytes()
+                image = Image(raw, strict=False)
+                start = image.table('data', 3)['offset'] + 4 + 30 * 32
+                self.assertEqual(len(raw), len(edited))
+                self.assertEqual(sum(edited[:image.image_size]) % 256, 0)
+                self.assertEqual({i for i, (a, b) in enumerate(zip(raw, edited)) if a != b},
+                                 {0x21, start + 18, start + 22, start + 31})
+                reopened = EditorDocument.load(output)
+                self.assertEqual(reopened.by_key[record['refresh_rate'].key].value, 75)
+
+    def test_readonly_output_defaults(self):
+        from radeation_qt.display import DisplayPage
+        doc = EditorDocument.load(ROOT / 'bios/RX5700XT.Dicasver.8192.230213.rom')
+        page = DisplayPage(doc)
+        self.assertIn(('roms/0', 'Digital', 85, 0), page.output_defaults)
+        self.assertIn(('roms/0', 'VGA / CRT', 0, 0), page.output_defaults)
+
     def test_vesa_in_place_across_cards(self):
         from radeation_qt.display import DisplayPage
         from radeation_qt.vesa_editor import ModeEditor

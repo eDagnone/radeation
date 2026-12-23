@@ -111,7 +111,8 @@ def _schema_for(data: bytes) -> dict:
 def schema_for(data: bytes) -> dict:
     from .atom_command_fields import append_legacy
     from .identification import refresh_fields as refresh_identification
-    return append_legacy(data, refresh_identification(data, _schema_for(data)))
+    from .vesa import append_fields
+    return append_fields(data, append_legacy(data, refresh_identification(data, _schema_for(data))))
 
 
 def _powerplay_document(data: bytes) -> dict | None:
@@ -325,6 +326,9 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
         if graph_edits or table_edits:
             length=max(len(data),((schema['used_length']+511)//512)*512)
             return bytes(result[:length])
+        if any(path[0] == 103 for path, _ in edits):
+            size = Image(data, strict=False).image_size
+            result[0x21] = (result[0x21] - sum(result[:size])) & 255
         return bytes(result)
     if save_mode != 'atombios':
         raise BiosError('Unknown save mode')
