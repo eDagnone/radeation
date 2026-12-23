@@ -169,6 +169,81 @@ class QtTests(unittest.TestCase):
         self.assertEqual(b.value, before)
         widget.close()
 
+    def test_crt_defaults_and_vesa_records(self):
+        from radeation_qt.display import DisplayPage
+        doc = EditorDocument.load(ROOT / 'bios/ati-radeon-7200-32mb-sdr.BIN')
+        page = DisplayPage(doc)
+        combo = page.table.cellWidget(3, 1)
+        self.assertEqual(combo.currentText(), '43 Hz')
+        self.assertEqual(page.limit, 350)
+        self.assertEqual(page.table.item(3, 5).text(), '—')
+        combo.activated.emit(combo.findText('85 Hz'))
+        self.assertEqual([page.table.item(3, i).text() for i in range(5, 9)],
+                         ['157.5 MHz', 'Progressive', '91.15 kHz', '55.0%'])
+        doc.undo()
+        combo.activated.emit(combo.findText('60 Hz'))
+        self.assertEqual(doc.by_key['display.refresh.1280x1024'].value, 4)
+        self.assertEqual(page.table.item(3, 4).text(), '0x04')
+        doc.undo()
+        self.assertEqual(combo.currentText(), '43 Hz')
+        self.assertFalse(doc.dirty)
+
+        page = DisplayPage(EditorDocument.load(ROOT / 'bios/HD7970.XFX.3072.120715.rom'))
+        self.assertEqual(page.table.item(0, 1).text(), '320 × 200')
+        self.assertEqual(page.table.item(0, 3).text(), '12.59 MHz')
+        self.assertEqual(page.limit, 400)
+        self.assertEqual(page.table.item(0, 8).text(), '31.48 kHz')
+
+    def test_vesa_in_place_across_cards(self):
+        from radeation_qt.display import DisplayPage
+        from radeation_qt.vesa_editor import ModeEditor
+
+        for name in ('HD7970.XFX.3072.120715.rom', 'R9290X.Asus.4096.140805.rom',
+                     'RX480.MSI.8192.161128_1.rom', 'RX580.Asus.8192.170328.rom'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                path = ROOT / 'bios' / name
+                raw = path.read_bytes()
+                doc = EditorDocument.load(path)
+                page = DisplayPage(doc)
+                row = next(i for i, r in enumerate(page.records.values()) if r['h_active'].value == 800)
+                page.table.setCurrentCell(row, 0)
+                record = page.selected_record()
+                self.assertFalse(record['mode_num'].editable)
+                dialog = ModeEditor(doc, record, page.limit)
+                dialog.inputs['h_sync_width'].setValue(999)
+                dialog.accept()
+                self.assertIn('blanking', dialog.error.text())
+                self.assertFalse(doc.dirty)
+                # VESA DMT 800 x 600 at 75 Hz
+                values = dict(h_blanking_time=256, v_blanking_time=25, h_sync_offset=16,
+                              v_sync_offset=1, h_sync_width=80, v_syncwidth=3, refresh_rate=75)
+                for key, value in values.items():
+                    dialog.inputs[key].setValue(value)
+                dialog.calculate.click()
+                self.assertEqual(dialog.inputs['pixclk'].value(), 49.5)
+                dialog.accept()
+                self.assertTrue(dialog.result(), dialog.error.text())
+                self.assertEqual(page.table.item(row, 2).text(), '75 Hz')
+                doc.undo()
+                self.assertFalse(doc.dirty)
+                doc.redo()
+                output = Path(folder) / name
+                doc.save(output, rom=True)
+                edited = output.read_bytes()
+                self.assertEqual(len(raw), len(edited))
+                allowed = {0x21}
+                for key, value in dict(values, pixclk=4950).items():
+                    field = record[key].entry
+                    start = field['offset']
+                    end = start + field['size']
+                    allowed.update(range(start, end))
+                    self.assertEqual(int.from_bytes(edited[start:end], 'little'), value)
+                self.assertFalse({i for i, (a, b) in enumerate(zip(raw, edited)) if a != b} - allowed)
+                self.assertEqual(sum(edited[:doc.data['pci_images'][0]['size']]) % 256, 0)
+                reopened = EditorDocument.load(output)
+                self.assertEqual(reopened.by_key[record['refresh_rate'].key].value, 75)
+                self.assertEqual(reopened.by_key[record['pixclk'].key].value, 4950)
+
     def test_window_tabs_legacy_and_modern(self):
         window = MainWindow()
         window.show()
@@ -176,7 +251,7 @@ class QtTests(unittest.TestCase):
         self.application.processEvents()
         self.assertEqual(
             [window.tabs.tabText(i) for i in range(window.tabs.count())],
-            ['Curves', 'Registers', 'BIOS details / help'],
+            ['Curves', 'Registers', 'Display Timings', 'BIOS details / help'],
         )
         self.assertIs(window.tabs.widget(1), window.register_tabs)
         self.assertEqual(

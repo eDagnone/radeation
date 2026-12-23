@@ -14,6 +14,14 @@ ROMS = sorted((ROOT / 'bios' / name for name in ('HD7770.Asus.2048.130410.rom', 
 
 
 class FullBiosTests(unittest.TestCase):
+    def test_older_vesa_refresh_metadata_roundtrips(self):
+        raw = ROMS[0].read_bytes()
+        document = engine.export_document(raw)
+        field = next(f for f in document['fields'] if f['path'] == 'board/tables/3/timings/0/refresh_rate')
+        self.assertTrue(field['editable'])
+        field.update(editable=False, reason='Layout metadata or graph reference; structural replacement is required')
+        self.assertEqual(engine.import_document(document), raw)
+
     def test_all_images_roundtrip_and_combined_edits_preserve_unrelated_bytes(self):
         self.assertEqual(len(ROMS), 10)
         for rom in ROMS:
@@ -89,7 +97,7 @@ class FullBiosTests(unittest.TestCase):
             source, output = Path(directory) / 'edit.json', Path(directory) / 'out.rom'
             source.write_text(json.dumps(document))
             output.write_bytes(b'unchanged')
-            result = subprocess.run([str(ROOT / 'radeation'), 'import', str(source), str(output), '--force'],
+            result = subprocess.run([str(ROOT / 'radeation-cli'), 'import', str(source), str(output), '--force'],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn('read-only', result.stderr)

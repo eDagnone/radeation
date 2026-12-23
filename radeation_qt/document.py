@@ -162,6 +162,8 @@ class EditorDocument:
             metadata = {k: v for k, v in auth.items() if k != 'value'}
             for constraint in ('allowed_values', 'choices'):
                 field.pop(constraint, None)
+            if path.startswith('board/tables/3/timings/') and auth.get('editable'):
+                field.pop('reason', None)
             field.update(metadata)
             self.bindings.append(FieldBinding(key, field, name, group, category,
                                               bool(auth.get('editable')), copy.deepcopy(field['value'])))
@@ -263,7 +265,8 @@ class EditorDocument:
         value_changed = any(value != self.by_key[key].value
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
-        automatic = self._automatic_values(direct) if value_changed else {}
+        display_only = all(key.startswith(('board/tables/3/timings/', 'display.refresh.')) for key in direct)
+        automatic = self._automatic_values(direct) if value_changed and not display_only else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
                   for key, value in automatic.items() if key not in direct}
         states.update({key: ValueState(value, False) for key, value in direct.items()})

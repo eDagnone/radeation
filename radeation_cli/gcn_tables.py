@@ -290,12 +290,14 @@ def _record(t, prefix, p, kind, size):
         t.unknown(p + 2, size - 2, prefix + 'unparsed')
 
 
-def _dtd(t, prefix, p):
+def _dtd(t, prefix, p, *, standard_vesa=False):
     t.check(p, 28)
     t.layout(p, '''2:pixclk 2:h_active 2:h_blanking_time 2:v_active
         2:v_blanking_time 2:h_sync_offset 2:h_sync_width 2:v_sync_offset
         2:v_syncwidth 2:image_h_size 2:image_v_size 1:h_border 1:v_border
-        2:!miscinfo 1:!mode_num 1:!refresh_rate''', prefix)
+        2:!miscinfo 1:!mode_num''', prefix)
+    add_refresh = t.add if standard_vesa else t.readonly
+    add_refresh(prefix + 'refresh_rate', 'refresh_rate', p + 27, 1)
     t.flags(prefix + 'miscinfo', p + 24, 2,
             [(name, bit, 1) for bit, name in enumerate(('HORIZONTAL_CUTOFF',
              'HSYNC_POLARITY', 'VSYNC_POLARITY', 'VERTICAL_CUTOFF',
@@ -353,7 +355,7 @@ def _small(t, index, version):
         if (size - 4) % 28:
             raise BiosError('VESA timing array has an incomplete DTD')
         for i in range((size - 4) // 28):
-            _dtd(t, f'timings/{i}/', 4 + i*28)
+            _dtd(t, f'timings/{i}/', 4 + i*28, standard_vesa=True)
     elif index == 10 and version == (1, 1):
         _gpio_i2c(t)
     elif index == 11 and version == (1, 5):

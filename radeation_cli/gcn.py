@@ -7,6 +7,7 @@ import json
 
 from .binary import BiosError, Image
 from .gcn_fields import Fields
+from .gcn_tables import STRUCTURAL
 from . import powerplay, vbe7
 
 SCHEMA = 'atombios-bios-v2'
@@ -184,6 +185,12 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
             else:
                 assign(start, encoded, masks)
         candidate['value'] = field['value']
+        # Earlier exports marked the VESA refresh byte as structural.
+        if (field['path'].startswith('board/tables/3/timings/')
+                and field['name'] == 'refresh_rate' and field['editable']
+                and candidate.get('editable') is False and candidate.get('reason') == STRUCTURAL):
+            candidate['editable'] = True
+            del candidate['reason']
         if (field['path'].startswith('board/strings/')
                 and field['path'].rsplit('/', 1)[1] not in ('0', '4', '8')
                 and candidate.get('editable') is False and field['editable']):

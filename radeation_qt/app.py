@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
     QMessageBox, QScrollArea, QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .document import EditorDocument, curves
+from .display import DisplayPage
 from .timing_matrix import timing_page
 from .clock_editor import ClockContextPanel
 from .clock_context import supported as combined_clocks_supported
@@ -73,10 +74,11 @@ class MainWindow(QMainWindow):
             bindings = [b for b in document.bindings if b.category == category]
             self.register_tabs.addTab(self.table_page(bindings, category), category)
         self.tabs.addTab(self.register_tabs, 'Registers')
+        self.tabs.addTab(DisplayPage(document), 'Display Timings')
         self.tabs.setCurrentIndex(0)
         info = QTextEdit()
         info.setReadOnly(True)
-        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nAll numbers in the tables use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Graph axes use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern signed BIOSes remain read-only where the backend requires it. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nSuccessful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Orange cells show automatic changes. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
+        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nAll numbers in the tables use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Graph axes use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern signed BIOSes remain read-only where the backend requires it. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display-only edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Orange cells show automatic changes. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
         self.tabs.addTab(info, 'BIOS details / help')
         document.listeners.append(self.refresh)
         self.refresh()
