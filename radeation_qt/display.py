@@ -1,10 +1,11 @@
 """Display mode defaults and standard VESA timing descriptors."""
 from pathlib import Path
 
+from .tv_hardware import hardware_report
 from .vesa_editor import ModeEditor, regular_totals, totals
 from .display_limits import DMT, legacy_limit, monitor_range
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QPushButton, QHeaderView, QLabel, QMessageBox,
+from PySide6.QtWidgets import (QScrollArea, QCheckBox, QGridLayout, QComboBox, QFileDialog, QHBoxLayout, QPushButton, QHeaderView, QLabel, QMessageBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 
@@ -18,7 +19,18 @@ class DisplayPage(QWidget):
     def __init__(self, document):
         super().__init__()
         self.document = document
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QScrollArea.NoFrame)
+        self.scroll.setStyleSheet('QScrollArea { background: transparent }')
+        content = QWidget()
+        self.scroll.setWidget(content)
+        content.setAutoFillBackground(False)
+        self.scroll.viewport().setAutoFillBackground(False)
+        outer.addWidget(self.scroll)
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(12)
         self.defaults = [b for b in document.bindings if b.key.startswith('display.refresh.')]
@@ -42,6 +54,8 @@ class DisplayPage(QWidget):
         layout.addWidget(heading)
         if document.source_path:
             layout.addWidget(QLabel(document.source_path.name))
+        if document.data.get('bios', {}).get('display_only'):
+            layout.addWidget(QLabel('Only display settings are decoded for this BIOS revision.'))
         self.output_defaults = []
         for key, binding in document.by_key.items():
             if '/DCE_Info/' not in key or not key.endswith('hardcode_mode_num'):
@@ -74,6 +88,7 @@ class DisplayPage(QWidget):
         else:
             heading.setText('Display Timings')
             layout.addWidget(QLabel('No supported refresh defaults or standard VESA timings decoded for this BIOS.'))
+            self.add_tv_controls(layout)
             layout.addStretch()
             return
         controls = QHBoxLayout()
@@ -99,18 +114,7 @@ class DisplayPage(QWidget):
         if self.defaults:
             headers.insert(5, 'Pixel clock')
         self.table = table = QTableWidget(len(self.defaults or self.records), len(headers))
-        table.setHorizontalHeaderLabels(headers)
-        table.setEditTriggers(QTableWidget.NoEditTriggers)
-        table.setSelectionBehavior(QTableWidget.SelectRows)
-        table.setAlternatingRowColors(True)
-        table.verticalHeader().hide()
-        table.verticalHeader().setDefaultSectionSize(46 if self.defaults else 32)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        table.horizontalHeader().setMinimumSectionSize(100)
-        table.horizontalHeader().setFixedHeight(36)
-        table.setStyleSheet('QTableWidget { background: #192b3c; alternate-background-color: #203548; '
-                            'color: #edf5fc; gridline-color: #354b60 } '
-                            'QHeaderView::section { background: #304b63; color: white; border: none }')
+        self.style_table(table, headers, 46 if self.defaults else 32)
         layout.addWidget(table)
         if self.defaults:
             table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
@@ -123,6 +127,7 @@ class DisplayPage(QWidget):
                 combo.activated.connect(lambda i, b=binding, c=combo: self.change(b, c.itemData(i)))
                 table.setCellWidget(row, 1, combo)
         else:
+            table.setMinimumHeight(200)
             table.setSelectionMode(QTableWidget.SingleSelection)
             table.cellDoubleClicked.connect(lambda row, column: self.edit_mode())
             table.currentCellChanged.connect(self.update_edit_button)
@@ -132,12 +137,171 @@ class DisplayPage(QWidget):
             'within the limits of the GPU, connection and monitor.\n' + note)
         description.setWordWrap(True)
         layout.addWidget(description)
+        self.add_tv_controls(layout)
         if self.defaults:
             layout.addStretch()
         self.set_monitor(None)
         if self.records:
             table.setCurrentCell(0, 0)
         document.listeners.append(self.refresh)
+
+    @staticmethod
+    def style_table(table, headers, height):
+        table.setHorizontalHeaderLabels(headers)
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectRows)
+        table.setAlternatingRowColors(True)
+        table.verticalHeader().hide()
+        table.verticalHeader().setDefaultSectionSize(height)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.horizontalHeader().setMinimumSectionSize(100)
+        table.horizontalHeader().setFixedHeight(36)
+        table.setStyleSheet('QTableWidget { background: #192b3c; alternate-background-color: #203548; '
+                            'color: #edf5fc; gridline-color: #354b60 } '
+                            'QHeaderView::section { background: #304b63; color: white; border: none }')
+
+    def add_tv_controls(self, layout):
+        fields = self.document.by_key
+        rows = []
+        def add(key, name):
+            b = fields.get(key)
+            if b and b.value is not None and b.entry.get('choices'):
+                rows.append((name, b))
+
+        add('tv.standard', 'Default standard')
+        add('displays/tv/standard', 'Default standard')
+        add('other/tv_standard/bootup_tv_standard', 'Default standard')
+        add('features.tv_enabled', 'TV output')
+        add('displays/support/tv1_support', 'TV1 output')
+        add('displays/support/tv2_support', 'TV2 output')
+        vivo = fields.get('features.vivo_enabled')
+        if vivo and (vivo.editable or vivo.value):
+            add(vivo.key, 'Video in / video out (VIVO)')
+        prefix = 'other/multimedia_config_info_table/'
+        inputs = ['tuner_type', 'video_decoder_type'] + [f'video_input{i}_type' for i in range(4)]
+        has_input = any(fields[prefix + key].value for key in inputs if prefix + key in fields)
+        if has_input:
+            for key, name in [('tuner_type', 'Tuner'), ('video_input_for_tuner', 'Tuner input'),
+                              ('video_decoder_type', 'Video decoder'), ('video_standard_crystal', 'Decoder crystal')]:
+                add(prefix + key, name)
+            for i in range(4):
+                add(prefix + f'video_input{i}_type', f'Video input {i}')
+        flags = [b for b in fields.values() if b.key.startswith(('tv.supported.', 'displays/tv/support_'))]
+        if not rows and not flags:
+            return
+        title = QLabel('TV output and video input' if has_input or (vivo and vivo.value) else 'TV output')
+        title.setStyleSheet('font-size: 21px; font-weight: bold')
+        layout.addWidget(title)
+        self.tv_table = table = QTableWidget(len(rows) + bool(flags), 3)
+        self.style_table(table, ['Setting', 'BIOS value', 'Original'], 40)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        for col in (0, 2):
+            table.horizontalHeader().setSectionResizeMode(col, QHeaderView.Interactive)
+            table.setColumnWidth(col, 230)
+        table.setFixedHeight(38 + min(table.rowCount(), 5) * 40)
+        layout.addWidget(table)
+        controls = []
+        for row, (name, b) in enumerate(rows):
+            table.setItem(row, 0, QTableWidgetItem(name))
+            combo = QComboBox()
+            for choice in b.entry['choices']:
+                combo.addItem(choice['label'], choice['value'])
+            if combo.findData(b.original) < 0:
+                combo.addItem(f'Unknown ({b.original})', b.original)
+            table.setItem(row, 2, QTableWidgetItem(combo.itemText(combo.findData(b.original))))
+            combo.setEnabled(b.editable)
+            combo.activated.connect(lambda i, c=combo, field=b: self.change(field, c.itemData(i), 'TV settings'))
+            table.setCellWidget(row, 1, combo)
+            controls.append((b, combo))
+        if flags:
+            row = len(rows)
+            table.setItem(row, 0, QTableWidgetItem('Supported standards'))
+            panel = QWidget()
+            boxes = QGridLayout(panel)
+            table.setRowHeight(row, 64)
+            table.setFixedHeight(table.height() + 24)
+            boxes.setContentsMargins(6, 0, 6, 0)
+            original = []
+            for index, b in enumerate(flags):
+                label = b.name.removeprefix('Support ')
+                box = QCheckBox(label)
+                box.setEnabled(b.editable)
+                box.setToolTip(f'Toggle {label} support independently of the default standard.')
+                box.clicked.connect(lambda checked, field=b: self.change(field, int(checked), 'TV settings'))
+                boxes.addWidget(box, index // 4, index % 4)
+                controls.append((b, box))
+                if b.original:
+                    original.append(label)
+            table.setCellWidget(row, 1, panel)
+            table.setItem(row, 2, QTableWidgetItem(', '.join(original) or 'None'))
+            hint = QLabel('Check or clear a standard to change what the BIOS advertises. '
+                          'The default standard is set separately.')
+            hint.setWordWrap(True)
+            layout.addWidget(hint)
+
+        heading = QLabel('TV hardware capabilities')
+        heading.setStyleSheet('font-size: 18px; font-weight: bold')
+        layout.addWidget(heading)
+        details, groups, _ = hardware_report(fields, flags, self.document.legacy_tv)
+        capture = [(k, v) for k, v in details if k in ('Tuner', 'Video decoder', 'Decoder crystal')
+                   or k.startswith('Input ')]
+        output = [(k, v) for k, v in details if (k, v) not in capture]
+        self.hardware = self.hardware_table(output)
+        layout.addWidget(self.hardware)
+        if capture:
+            inputs = [(k, v) for k, v in capture if k.startswith('Input ')]
+            if inputs:
+                capture = [(k, v) for k, v in capture if not k.startswith('Input ')]
+                capture.append(('Capture inputs', ' · '.join(f'{k[6:]} {v}' for k, v in inputs)))
+            self.capture_hardware = self.hardware_table(capture)
+            layout.addWidget(self.capture_hardware)
+        if groups:
+            summary = QGridLayout()
+            summary.setHorizontalSpacing(24)
+            summary.setColumnStretch(1, 1)
+            for row, (status, names) in enumerate(groups.items()):
+                label = QLabel(status)
+                label.setStyleSheet('color: #91d9ef; font-weight: bold')
+                summary.addWidget(label, row, 0)
+                values = QLabel(', '.join(names))
+                values.setWordWrap(True)
+                summary.addWidget(values, row, 1)
+            layout.addLayout(summary)
+        self.tv_warning = QLabel()
+        self.tv_warning.setWordWrap(True)
+        self.tv_warning.setTextFormat(Qt.PlainText)
+        self.tv_warning.setStyleSheet('color: #ffcc80; font-weight: bold')
+        layout.addWidget(self.tv_warning)
+        explanation = QLabel('Factory support reflects the opened BIOS. Potential support means the BIOS lists '
+                             'a programmable output path. Neither confirms that the board can produce the signal.')
+        explanation.setWordWrap(True)
+        layout.addWidget(explanation)
+
+        def refresh_tv():
+            _, _, warnings = hardware_report(fields, flags, self.document.legacy_tv)
+            self.tv_warning.setText('  '.join(warnings))
+            self.tv_warning.setVisible(bool(warnings))
+            for b, control in controls:
+                if isinstance(control, QComboBox):
+                    control.setCurrentIndex(control.findData(b.value))
+                else:
+                    control.setChecked(bool(b.value))
+                control.setStyleSheet('background: #185b38; color: white' if b.value != b.original else
+                                      'color: #edf5fc' if isinstance(control, QCheckBox) else '')
+        self.document.listeners.append(refresh_tv)
+        refresh_tv()
+
+    def hardware_table(self, details):
+        table = QTableWidget(1, len(details))
+        self.style_table(table, [title for title, _ in details], 44)
+        table.setFixedHeight(82 + table.horizontalScrollBar().sizeHint().height())
+        for column, (_, value) in enumerate(details):
+            item = QTableWidgetItem(value)
+            item.setTextAlignment(Qt.AlignCenter)
+            item.setToolTip(value)
+            table.setItem(0, column, item)
+        table.horizontalHeader().setMinimumSectionSize(150)
+        return table
 
     def selected_record(self):
         row = self.table.currentRow()
@@ -180,12 +344,12 @@ class DisplayPage(QWidget):
         return [scan, f'{horizontal:.2f} kHz' if horizontal else '—',
                 f'{margin:.1f}%' if margin is not None else '—', status]
 
-    def change(self, binding, value):
+    def change(self, binding, value, label="CRT refresh"):
         try:
-            self.document.set_values({binding.key: value}, 'CRT refresh')
+            self.document.set_values({binding.key: value}, label)
         except Exception as error:
-            self.refresh()
-            QMessageBox.warning(self, 'Refresh change failed', str(error))
+            self.document.notify()
+            QMessageBox.warning(self, label + ' change failed', str(error))
 
     def fill(self, row, values):
         for column, value in enumerate(values):

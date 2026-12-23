@@ -13,11 +13,6 @@ from radeation_qt.document import EditorDocument, curves
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/RX580.Asus.8192.170328.rom'
 UNSUPPORTED_ROMS = {
-    '6288.rom': 'Unsupported FirmwareInfo revision',
-    'ATI Radeon X700__x700_sapphire_398-500mhz_128mb.rom': 'Unsupported FirmwareInfo revision',
-    'ATI Radeon X800 GTO__R480_sapphire_gto2limitededition.rom': 'Unsupported FirmwareInfo revision',
-    'ATI Radeon X800 GT__powercolor.rom': 'Unsupported FirmwareInfo revision',
-    'ATI Radeon X550__ATI Radeon X550.rom': 'Expected an ATI legacy ROM with consistent image sizes',
     'video__mach32__intelopt_00000.rom': 'Invalid early ATI ROM header pointer',
 }
 
@@ -168,6 +163,78 @@ class QtTests(unittest.TestCase):
         doc.undo()
         self.assertEqual(b.value, before)
         widget.close()
+
+    def test_tv_hardware_and_live_warnings(self):
+        from PySide6.QtWidgets import QCheckBox
+        from radeation_qt.display import DisplayPage
+        from radeation_qt.tv_hardware import hardware_report
+        doc = EditorDocument.load(ROOT / 'bios/HD3450.Dell.256.081105.rom')
+        page = DisplayPage(doc)
+        flags = [b for b in doc.bindings if b.key.startswith('displays/tv/support_')]
+        details, groups, warnings = hardware_report(doc.by_key, flags)
+        self.assertIn(('Connector', '7PIN DIN'), details)
+        self.assertIn('PAL-60', groups['Potentially supported'])
+        self.assertFalse(warnings)
+        next(c for c in page.tv_table.findChildren(QCheckBox) if c.text() == 'PAL-60').click()
+        self.assertIn('PAL-60', page.tv_warning.text())
+        self.assertEqual(hardware_report(doc.by_key, flags)[:2], (details, groups))
+        doc.undo()
+        self.assertFalse(page.tv_warning.text())
+        disabled = DisplayPage(EditorDocument.load(ROOT / 'bios/HD5870.Asus.1024.090914.rom'))
+        self.assertIn('disabled', disabled.tv_warning.text())
+
+    def test_tv_support_is_independent_of_default(self):
+        from PySide6.QtWidgets import QCheckBox
+        from radeation_qt.display import DisplayPage
+        for filename, label, bit in [('6288.rom', 'PAL-M', 3),
+                                     ('HD3450.Dell.256.081105.rom', 'PAL-M', 3),
+                                     ('ATI Radeon X550__ATI Radeon X550.rom', 'PAL-M', 2),
+                                     ('video__ati_rage128__Rage128progl_zerostate.VBI', 'PAL-M', 2)]:
+            with self.subTest(filename=filename):
+                path = ROOT / 'bios' / filename
+                raw = path.read_bytes()
+                doc = EditorDocument.load(path)
+                page = DisplayPage(doc)
+                box = next(c for c in page.tv_table.findChildren(QCheckBox) if c.text() == label)
+                before = box.isChecked()
+                box.click()
+                self.assertEqual(box.isChecked(), not before)
+                def word(offset):
+                    return int.from_bytes(raw[offset:offset + 2], 'little')
+                header = word(0x48)
+                if raw[header + 4:header + 8] == b'ATOM':
+                    table = word(word(header + 32) + 20)
+                    support, default = table + 4, table + 5
+                else:
+                    table = word(header + 0x32)
+                    support, default = table + 10, table + 7
+                out = engine.import_document(doc.data)
+                self.assertEqual(out[support], raw[support] ^ (1 << bit))
+                self.assertEqual(out[default], raw[default])
+                self.assertEqual(sum(out[:out[2] * 512]) % 256, 0)
+                doc.undo()
+                self.assertEqual(box.isChecked(), before)
+                self.assertEqual(engine.import_document(doc.data), raw)
+
+    def test_tv_standard_roundtrip_and_undo(self):
+        from radeation_qt.display import DisplayPage
+        for filename, code in [('13832.rom', 2), ('HD3450.Dell.256.081105.rom', 3),
+                               ('ATI Radeon X1300 PRO__X1300PRO_DELL.VBI', 3)]:
+            with self.subTest(filename=filename):
+                path = ROOT / 'bios' / filename
+                doc = EditorDocument.load(path)
+                page = DisplayPage(doc)
+                combo = page.tv_table.cellWidget(0, 1)
+                original = combo.currentText()
+                combo.activated.emit(combo.findText('PAL'))
+                self.assertEqual(combo.currentData(), code)
+                self.assertEqual(len(doc.undo_stack[-1].changes), 1)
+                output = engine.import_document(doc.data)
+                reopened = DisplayPage(EditorDocument(engine.export_document(output)))
+                self.assertEqual(reopened.tv_table.cellWidget(0, 1).currentText(), 'PAL')
+                doc.undo()
+                self.assertEqual(combo.currentText(), original)
+                self.assertEqual(engine.import_document(doc.data), path.read_bytes())
 
     def test_crt_defaults_and_vesa_records(self):
         from radeation_qt.display import DisplayPage

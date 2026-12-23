@@ -10,6 +10,7 @@ FLAGS = ('HORIZONTAL_CUTOFF', 'HSYNC_POLARITY', 'VSYNC_POLARITY', 'VERTICAL_CUTO
 def append_fields(data, schema):
     image = Image(data, strict=False)
     tables = {t['index']: t for t in image.tables if t['kind'] == 'data'}
+    append_tv(image, tables, schema)
     table = tables.get(3)
     if not table or (table['format'], table['revision']) != (1, 1):
         return schema
@@ -48,9 +49,38 @@ def append_fields(data, schema):
 def append_rabit(data, fields):
     """Share the same record offsets with the early ATOM exporter."""
     for field in append_fields(data, {'fields': []})['fields']:
+        if field['function'] == 'TV':
+            key = 'displays/tv/' + field['name'].lower().replace(' ', '_').replace('-', '_')
+            entry = fields.add(key, 'TV', field['name'], field['offset'], 1,
+                               bits=field['bits'], low=field['low_bit'] or 0)
+            entry['choices'] = field['choices']
+            if 'allowed_values' in field:
+                entry['allowed_values'] = field['allowed_values']
+            continue
         row = field['path'][1]
         name = field['name']
         group = f'VESA {row}' if row >= 0 else 'Limits'
         fields.add(f'displays/{group.lower().replace(" ", "_")}/{name.lower()}',
                    group, name, field['offset'], 2 if field['bits'] != 8 else 1,
                    bits=field['bits'], low=field['low_bit'] or 0, editable=not field['read_only'])
+
+
+def append_tv(image, tables, schema):
+    # ATOM_ANALOG_TV_INFO v1.1/v1.2 share a header. Later ROMs reuse slot 8.
+    tv = tables.get(8)
+    if not tv or (tv['format'], tv['revision'], tv['size']) not in ((1, 1, 72), (1, 2, 92)):
+        return
+    start = tv['offset']
+    if start + tv['size'] > image.image_size:
+        return
+    names = ('GPIO pin detection', 'NTSC', 'NTSC-J', 'PAL', 'PAL-M', 'PAL-CN', 'PAL-N', 'PAL-60', 'SECAM')
+    if not any(f.get('offset') == start + 5 and f['supported'] for f in schema['fields']):
+        schema['fields'].append(dict(path=[104, 0, 0], tab='Displays', function='TV',
+            name='Standard', kind='u8', bits=8, offset=start + 5, low_bit=None, high_bit=None,
+            supported=True, read_only=False, optional=True, ext_flags=0,
+            allowed_values=list(range(len(names))), choices=[dict(value=i, label=n) for i, n in enumerate(names)]))
+    for bit, name in enumerate(names[1:]):
+        schema['fields'].append(dict(path=[104, 1, bit], tab='Displays', function='TV',
+            name='Support ' + name, kind='bits', bits=1, offset=start + 4, low_bit=bit, high_bit=bit,
+            supported=True, read_only=False, optional=True, ext_flags=0,
+            choices=[dict(value=0, label='Disabled'), dict(value=1, label='Enabled')]))

@@ -63,7 +63,7 @@ class FeaturesTests(unittest.TestCase):
         source[0x18a:0x18c] = b'\x55\xa6'
         source = bytes(source)
         fields, _, _ = parse(source)
-        self.assertNotIn('choices', fields['tv.standard'])
+        self.assertEqual(fields['tv.standard']['choices'][1], {'value': 1, 'label': 'NTSC'})
         self.assertIn('0=None, 1=NTSC, 2=PAL', fields['tv.standard']['description'])
         self.assertNotIn('tv.supported_standards', fields)
         self.assertEqual(fields['tv.support_reserved']['value'], 0xa6)

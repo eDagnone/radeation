@@ -326,7 +326,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
         if graph_edits or table_edits:
             length=max(len(data),((schema['used_length']+511)//512)*512)
             return bytes(result[:length])
-        if any(path[0] == 103 for path, _ in edits):
+        if any(path[0] in (103, 104) or by_path[tuple(path)]['function'] == 'TV Standard'
+               for path, _ in edits):
             size = Image(data, strict=False).image_size
             result[0x21] = (result[0x21] - sum(result[:size])) & 255
         return bytes(result)

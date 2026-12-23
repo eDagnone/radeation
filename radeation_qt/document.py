@@ -122,6 +122,10 @@ class EditorDocument:
                 or isinstance(baseline.get('powerplay'), list)
                 or ('powerplay' not in document and 'powerplay' in baseline)):
             document = baseline
+        self.legacy_tv = {}
+        if baseline.get('format') == 'atombios-rabit-v1':
+            from radeation_cli.legacy_tv import legacy_hardware
+            self.legacy_tv = legacy_hardware(rom, baseline['bios'])
         self.data = copy.deepcopy(document)
         present = {str(field['path']) for field in self.data.get('fields', [])}
         self.data.setdefault('fields', []).extend(copy.deepcopy(field) for field in baseline.get('fields', [])
@@ -265,7 +269,10 @@ class EditorDocument:
         value_changed = any(value != self.by_key[key].value
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
-        display_only = all(key.startswith(('board/tables/3/timings/', 'displays/vesa_', 'display.refresh.')) for key in direct)
+        display_only = all(key.startswith(('board/tables/3/timings/', 'displays/vesa_', 'display.refresh.',
+                                          'tv.', 'displays/tv/', 'other/tv_standard/', 'displays/support/tv',
+                                          'other/multimedia_config_info_table/', 'features.tv_enabled',
+                                          'features.vivo_enabled')) for key in direct)
         automatic = self._automatic_values(direct) if value_changed and not display_only else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
                   for key, value in automatic.items() if key not in direct}
@@ -505,6 +512,8 @@ def _modern_curves(document):
 
 
 def curves(document):
+    if document.data.get('bios', {}).get('display_only'):
+        return []
     if document.data.get('format') == 'atombios-rabit-v1':
         lookup = document.by_key
         records = []

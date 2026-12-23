@@ -8,6 +8,27 @@ TV_SUPPORT_KEYS = ('ntsc', 'pal', 'pal_m', 'pal_60', 'ntsc_j',
                    'scart_rgb', 'pal_cn', 'pal_n')
 
 
+def add_combios_tv(data, tv, add):
+    def flag(path, name, offset, low):
+        item = add(path, 'Features', name, offset, 1, low=low, bits=1)
+        item['choices'] = [dict(value=0, label='Disabled'), dict(value=1, label='Enabled')]
+
+    if data[tv:tv + 3] != b'$TV':
+        raise BiosError('Invalid COMBIOS TV table signature')
+    flag('features.tv_enabled', 'TV output', tv + 9, low=1)
+    standard = add('tv.standard', 'Features', 'TV standard', tv + 7, 1, bits=4,
+                   unit='standard encoding',
+                   description=', '.join(f'{value}={label}' for value, label in enumerate(TV_STANDARDS)))
+    standard['maximum'] = 8
+    standard['choices'] = [dict(value=i, label=name) for i, name in enumerate(TV_STANDARDS)]
+    # Native 0x4058b0 tests TV_Info+10 bit (standard - 1).
+    for low, (key, name) in enumerate(zip(TV_SUPPORT_KEYS, TV_STANDARDS[1:])):
+        flag('tv.supported.' + key, 'Support ' + name, tv + 10, low=low)
+    add('tv.support_reserved', 'Features', 'TV support reserved bits', tv + 11, 1,
+        unit='reserved byte',
+        description='Reserved TV support flags.')
+
+
 def parse_features(data, *, atom, header, device_class, add, table):
     """Add bounded fields and return the offsets needed by coupled edits."""
     size = data[2] * 512
@@ -54,19 +75,7 @@ def parse_features(data, *, atom, header, device_class, add, table):
         tv = word(header + 0x32)
         if tv:
             table('TV_Info', tv, 12)
-            if span(tv, 3) != b'$TV':
-                raise BiosError('Invalid COMBIOS TV table signature')
-            flag('features.tv_enabled', 'TV output', tv + 9, low=1)
-            standard = add('tv.standard', 'Features', 'TV standard', tv + 7, 1, bits=4,
-                           unit='standard encoding',
-                           description=', '.join(f'{value}={label}' for value, label in enumerate(TV_STANDARDS)))
-            standard['maximum'] = 8
-            # Native 0x4058b0 tests TV_Info+10 bit (standard - 1).
-            for low, (key, name) in enumerate(zip(TV_SUPPORT_KEYS, TV_STANDARDS[1:])):
-                flag('tv.supported.' + key, 'Support ' + name, tv + 10, low=low)
-            add('tv.support_reserved', 'Features', 'TV support reserved bits', tv + 11, 1,
-                unit='reserved byte',
-                description='Reserved TV support flags.')
+            add_combios_tv(data, tv, add)
             metadata['tv'] = tv
         if header_size >= 0x52:
             dvi = word(header + 0x50)

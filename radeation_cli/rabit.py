@@ -30,6 +30,19 @@ def _device_class(device_id):
     return None
 
 
+def _early_tv_image(image):
+    """Recognize early display tables independently of the clock and power layouts."""
+    tables = {t['index']: t for t in image.tables if t['kind'] == 'data'}
+    tv, fw, pp = (tables.get(i, {}) for i in (8, 4, 15))
+    if (tv.get('format'), tv.get('revision'), tv.get('size')) != (1, 1, 72):
+        return False
+    if fw.get('format') != 1 or fw.get('size', 0) < 80:
+        return False
+    return (fw['revision'] in (1, 2) or
+            (fw['revision'] == 3 and image.data[2] * 512 > image.image_size) or
+            (fw['revision'] in (3, 4) and (pp.get('format'), pp.get('revision')) == (3, 1)))
+
+
 def supports(data):
     if len(data) < 0x4a:
         return False
@@ -38,7 +51,7 @@ def supports(data):
         image = Image(data, strict=False)
         firmware = next((table for table in image.tables
                          if (table['kind'], table['index']) == ('data', 4)), {})
-        return (firmware.get('format'), firmware.get('revision')) == (1, 3)
+        return _early_tv_image(image) or (firmware.get('format'), firmware.get('revision')) == (1, 3)
     return data[0x30:0x3a] == b' 761295520'
 
 
@@ -58,8 +71,6 @@ def _parse(data, *, radedit_controls=True):
     def u16(offset):
         return int.from_bytes(span(offset, 2), 'little')
 
-    if data[2] * 512 != size:
-        raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
     header = u16(0x48)
     if header < 0x50:
         raise BiosError('Invalid early ATI ROM header pointer')
@@ -80,6 +91,51 @@ def _parse(data, *, radedit_controls=True):
     def add(path, group, name, offset, width, **kwargs):
         span(offset, width)
         return fields.add(path, group, name, offset, width, **kwargs)
+
+    # Some padded dumps include the padding in the legacy checksum but not PCIR.
+    # Keep all decoded pointers inside the smaller PCI image.
+    declared = data[2] * 512
+    padded = size < declared == len(data) and not sum(data) % 256
+    if declared != size and not padded:
+        raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
+    image = Image(data, strict=False) if atom else None
+    limited = (_early_tv_image(image) if atom else
+               span(header, 2) == b'\x02\xa0' or (padded and span(header, 2) == b'\x08\xa0'))
+    if declared != size and not limited:
+        raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
+    if limited:
+        if u16(pcir + 4) != 0x1002:
+            raise BiosError('Expected an ATI PCI image')
+        header_size = u16(header) if atom else data[header + 6]
+        span(header, header_size)
+        protected.append((header, header_size))
+        integrity = table('Integrity', u16(header + 14), 28 if atom else 64)
+        if atom:
+            for slot in (30, 32):
+                master = u16(header + slot)
+                if master:
+                    protected.append((master, u16(master)))
+            tv = image.table('data', 8)
+            table('AnalogTV_Info', tv['offset'], tv['size'])
+            for item in image.tables:
+                if (item['kind'], item['index']) not in (('data', 0), ('data', 8)):
+                    for offset, width in protected[-1:] + [(integrity, 28)]:
+                        if max(offset, item['offset']) < min(offset + width, item['offset'] + item['size']):
+                            raise BiosError('Display or integrity table overlaps another ATOM table')
+        else:
+            if header_size < 0x34 or span(0x30, 10) != b' 761295520':
+                raise BiosError('Invalid early COMBIOS header')
+            from .rabit_features import add_combios_tv
+            tv = table('TV_Info', u16(header + 0x32), 12)
+            add_combios_tv(data, tv, add)
+        for i, (offset, width) in enumerate(protected):
+            if any(max(offset, other) < min(offset + width, other + length)
+                   for other, length in protected[:i]):
+                raise BiosError('Early BIOS headers or decoded tables overlap')
+        layout = dict(kind='ATOM' if atom else 'COMBIOS', header=header, header_size=header_size,
+                      integrity=integrity, pci_images=images, tables=tables, display_only=True,
+                      features={}, clock_control=None, radedit=None)
+        return layout, fields.items, []
 
     add('pci.vendor_id', 'PCI identity', 'Vendor ID', pcir + 4, 2, editable=False)
     device_class = _device_class(u16(pcir + 6))
@@ -227,10 +283,11 @@ def export_document(data, *, _radedit_controls=True):
         recovered = Fields(data)
         recovered.items = fields
         recovered.paths = {field['path'] for field in fields}
-        decompiler = append_fields(data, recovered)
+        if not layout.get('display_only'):
+            decompiler = append_fields(data, recovered)
         from .vesa import append_rabit
         append_rabit(data, recovered)
-    if layout['kind'] == 'COMBIOS':
+    if layout['kind'] == 'COMBIOS' and not layout.get('display_only'):
         from .combios_decompile import add_fields
         recovered = Fields(data)
         pcir = layout['pci_images'][0]['pcir']
@@ -451,7 +508,15 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
     fields = document.get('fields')
     if (baseline['bios']['kind'] == 'ATOM' and isinstance(fields, list)
             and not any(isinstance(f, dict) and str(f.get('path')).startswith('displays/vesa_') for f in fields)):
-        baseline = dict(full, fields=[f for f in full['fields'] if not f['path'].startswith('displays/')])
+        baseline = dict(full, fields=[f for f in full['fields'] if not f['path'].startswith(('displays/vesa_', 'displays/limits/'))])
+    if isinstance(fields, list) and not any(isinstance(f, dict) and str(f.get('path')).startswith('displays/tv/') for f in fields):
+        baseline = dict(baseline, fields=[f for f in baseline['fields'] if not f['path'].startswith('displays/tv/')])
+    if isinstance(fields, list) and any(isinstance(f, dict) and f.get('path') == 'tv.standard'
+                                        and 'choices' not in f for f in fields):
+        baseline = copy.deepcopy(baseline)
+        for field in baseline['fields']:
+            if field['path'] == 'tv.standard':
+                field.pop('choices', None)
     document = _upgrade_historical_atom(document, baseline)
     document = _upgrade_access_metadata(document, baseline)
     document = _upgrade_radedit(document, baseline, data)
@@ -528,7 +593,11 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
             raise BiosError('Edit RadEdit timing selections and clocks in separate imports')
         from .combios_controls import normalize as normalize_radedit
         normalize_radedit(result, data, layout['radedit'], changed_paths)
-    _normalize_identity(result, data, layout)
+    if layout.get('display_only'):
+        if save_mode != 'lossless':
+            raise BiosError('Display-only layouts require lossless saves')
+    else:
+        _normalize_identity(result, data, layout)
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':
         from .combios_controls import normalize_clocks
         normalize_clocks(result, data, layout, changed_paths)
