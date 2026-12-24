@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from .binary import BiosError, Image
 
@@ -24,12 +25,18 @@ _LOW = (0, 0, 8, 16, 0, 8, 16, 24)
 _DST_ALIGN = ((0, 0, 0, 0), (1, 2, 3, 0), (1, 2, 3, 0), (1, 2, 3, 0),
               (4, 5, 6, 7), (4, 5, 6, 7), (4, 5, 6, 7), (4, 5, 6, 7))
 _SPACES = ('REG', 'PS', 'WS', 'FB', 'ID', 'IMM', 'PLL', 'MC')
+# Name, encoded size, bits and low bit of an operand by [space][alignment].
+_OPERANDS = tuple(tuple((name, width if name == 'IMM' else 2 if name in ('REG', 'ID') else 1,
+                         8 * width, 0 if name == 'IMM' else low) for width, low in zip(_WIDTH, _LOW))
+                  for name in _SPACES)
 _DESTINATIONS = (0, 1, 2, 3, 6, 7)
 _GROUPS = {
     1: 'MOVE', 7: 'AND', 13: 'OR', 19: 'SHIFT_LEFT', 25: 'SHIFT_RIGHT',
     31: 'MUL', 37: 'DIV', 43: 'ADD', 49: 'SUB', 60: 'COMPARE',
     74: 'TEST', 84: 'CLEAR', 92: 'MASK', 103: 'XOR', 109: 'SHL', 115: 'SHR',
 }
+_GROUPED = {base + n: (name, destination) for base, name in _GROUPS.items()
+            for n, destination in enumerate(_DESTINATIONS)}
 _CONDITIONS = ('ALWAYS', 'EQUAL', 'BELOW', 'ABOVE', 'BELOW_OR_EQUAL',
                'ABOVE_OR_EQUAL', 'NOT_EQUAL')
 _SPECIAL = {55: 'SET_PORT_ATI', 56: 'SET_PORT_PCI', 57: 'SET_PORT_SYSIO',
@@ -124,31 +131,30 @@ _TABLE_NAMES = dict(enumerate((
 
 def decode_instruction(data: bytes, offset: int) -> dict:
     """Decode one instruction; no register state or execution is inferred."""
-    cursor = offset
+    if offset < 6 or offset >= len(data):
+        raise BiosError('truncated command operand')
+    opcode, cursor = data[offset], offset + 1
 
     def read(size: int) -> int:
         nonlocal cursor
-        if cursor < 6 or cursor + size > len(data):
+        if cursor + size > len(data):
             raise BiosError('truncated command operand')
         value = int.from_bytes(data[cursor:cursor + size], 'little')
         cursor += size
         return value
 
     def operand(space: int, alignment: int) -> dict:
-        size = _WIDTH[alignment] if space == 5 else 2 if space in (0, 4) else 1
+        name, size, bits, low = _OPERANDS[space][alignment]
         start = cursor
-        value = read(size)
-        return dict(space=_SPACES[space], value=value, encoded_offset=start,
-                    encoded_size=size, bits=8 * _WIDTH[alignment],
-                    low=0 if space == 5 else _LOW[alignment])
+        return {'space': name, 'value': read(size), 'encoded_offset': start,
+                'encoded_size': size, 'bits': bits, 'low': low}
 
-    opcode = read(1)
     record = dict(offset=offset, opcode=opcode, operands=[])
     args = record['operands']
-    group = next((base for base in _GROUPS if base <= opcode < base + 6), None)
-    if group is not None or 123 <= opcode <= 126:
-        if group is not None:
-            name, destination = _GROUPS[group], _DESTINATIONS[opcode - group]
+    grouped = _GROUPED.get(opcode)
+    if grouped is not None or 123 <= opcode <= 126:
+        if grouped is not None:
+            name, destination = grouped
         else:
             name = 'MUL32' if opcode < 125 else 'DIV32'
             destination = 1 + (opcode - 123) % 2
@@ -209,7 +215,7 @@ def decode_instruction(data: bytes, offset: int) -> dict:
         successors = [case['target'] for case in record['cases']] + [cursor]
     else:
         successors = [cursor]
-    record['successors'] = list(dict.fromkeys(successors))
+    record['successors'] = list(dict.fromkeys(successors)) if len(successors) > 1 else successors
     return record
 
 
@@ -217,7 +223,8 @@ def disassemble_table(data: bytes) -> dict:
     """Follow local control flow from entry; preserve holes and decoding failures."""
     if len(data) < 6 or int.from_bytes(data[:2], 'little') != len(data):
         raise BiosError('invalid command table size')
-    instructions, errors, owners = {}, [], {}
+    # One mark per byte: 0 unclaimed, 1 inside an instruction, 2 its first byte.
+    instructions, errors, owners = {}, [], bytearray(len(data))
     pending, visited = [6], set()
     while pending:
         offset = pending.pop()
@@ -227,35 +234,27 @@ def disassemble_table(data: bytes) -> dict:
         if offset < 6 or offset >= len(data):
             errors.append(dict(offset=offset, reason='control flow outside command body'))
             continue
-        if offset in owners and owners[offset] != offset:
+        if owners[offset] == 1:
             errors.append(dict(offset=offset, reason='control flow into an instruction operand'))
             continue
         try:
             instruction = decode_instruction(data, offset)
-            span = range(offset, offset + instruction['size'])
-            if any(byte in owners for byte in span):
+            size = instruction['size']
+            if any(owners[offset:offset + size]):
                 raise BiosError('overlapping instruction ranges')
         except BiosError as error:
             errors.append(dict(offset=offset, reason=str(error)))
             continue
         instructions[offset] = instruction
-        owners.update((byte, offset) for byte in span)
+        owners[offset:offset + size] = b'\2'.ljust(size, b'\1')
         pending.extend(instruction['successors'])
 
-    uncovered = []
-    cursor = 6
-    while cursor < len(data):
-        if cursor in owners:
-            cursor += 1
-            continue
-        start = cursor
-        while cursor < len(data) and cursor not in owners:
-            cursor += 1
-        uncovered.append(dict(offset=start, size=cursor - start, raw=data[start:cursor].hex()))
+    uncovered = [dict(offset=run.start(), size=len(run[0]), raw=data[run.start():run.end()].hex())
+                 for run in re.compile(b'\0+').finditer(owners, 6)]
     return dict(instructions=[instructions[key] for key in sorted(instructions)],
                 errors=errors, uncovered_ranges=uncovered,
                 reachable_decode_complete=not errors,
-                decoded_bytes=len(owners), body_bytes=len(data) - 6)
+                decoded_bytes=len(owners) - owners.count(0), body_bytes=len(data) - 6)
 
 
 def disassemble_rom(data: bytes, table_index: int | None = None) -> dict:

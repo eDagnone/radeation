@@ -5,49 +5,37 @@ from functools import lru_cache
 from .gcn_fields import Fields
 from .binary import BiosError, Image
 from . import atom_decompile, codec
-from .atom_disasm import decode_instruction
 
 
-# MOVE and DELAY_MS/DELAY_US: the only instructions whose literals are listed.
-_LITERAL_OPCODES = {*range(1, 7), 80, 81}
-
-
-# Exports, imports and edits revisit the same few images; decompiling dominates each visit.
+# Exports, imports and edits revisit the same few images.
 @lru_cache(maxsize=4)
 def _literals(data: bytes) -> tuple[dict, tuple[dict, ...]]:
     """Return decompiler status and every literal operand worth listing. Callers must copy both."""
-    program = atom_decompile.decompile_rom(data)
-    rows = []
-    for function in program.functions:
-        if not function.complete or function.alias_of is not None:
-            continue
-        table = function.table
-        raw = data[table['offset']:table['offset'] + table['size']]
-        for source in function.instructions:
-            if raw[source.table_offset] not in _LITERAL_OPCODES:
+    survey = atom_decompile.survey_rom(data)
+    rows, seen = [], set()
+    for table, function, details in survey.tables:
+        if details.decode_errors or table['offset'] in seen:
+            continue  # Incomplete, or an alias of an earlier directory entry.
+        seen.add(table['offset'])
+        for relative, name, destination, operand, size in details.literals:
+            delay = destination is None
+            if not delay and destination[0] not in ('REG', 'PLL', 'MC', 'PS'):
                 continue
-            instruction = decode_instruction(raw, source.table_offset)
-            name, operands = instruction['name'], instruction['operands']
-            delay = name in ('DELAY_MS', 'DELAY_US')
-            if not delay and not (name == 'MOVE' and operands[-1]['space'] == 'IMM'
-                                  and operands[0]['space'] in ('REG', 'PLL', 'MC', 'PS')):
-                continue
-            operand = operands[-1]
-            offset, size = table['offset'] + operand['encoded_offset'], operand['encoded_size']
-            label = ('Delay' if delay else f"MOVE {operands[0]['space']}[{operands[0]['value']:#x}] immediate")
+            offset = table['offset'] + operand
+            label = 'Delay' if delay else f'MOVE {destination[0]}[{destination[1]:#x}] immediate'
             row = dict(offset=offset, size=size, bits=size * 8, table_index=table['index'],
-                       relative=source.table_offset, name=f'{label} at +{source.table_offset:#x}',
-                       group=f'Decompiled / {function.name}', editable=delay,
+                       relative=relative, name=f'{label} at +{relative:#x}',
+                       group=f'Decompiled / {function}', editable=delay,
                        description='Literal operand of a reachable, fully lifted ATOM instruction.',
-                       source=dict(kind='command', index=table['index'], relative=operand['encoded_offset'],
-                                   offset=offset, size=size, instruction_offset=source.rom_offset))
+                       source=dict(kind='command', index=table['index'], relative=operand,
+                                   offset=offset, size=size, instruction_offset=table['offset'] + relative))
             if delay:
                 row['unit'] = 'ms' if name == 'DELAY_MS' else 'us'
             else:
                 row['reason'] = 'Literal is identified; its hardware domain or parameter meaning is not established.'
             rows.append(row)
-    return dict(available=True, bytecode_complete=program.complete, coverage=program.coverage,
-                functions=len(program.functions)), tuple(rows)
+    return dict(available=True, bytecode_complete=survey.complete, coverage=survey.coverage,
+                functions=len(survey.tables)), tuple(rows)
 
 
 def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
