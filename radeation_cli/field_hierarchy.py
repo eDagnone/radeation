@@ -87,14 +87,18 @@ def export_fields(fields: list[dict]) -> list[dict]:
     return result
 
 
-def resolve_fields(fields: list[dict], schema_fields: Sequence[dict]) -> list[dict]:
+def field_paths(schema_fields: Sequence[dict]) -> dict[str, list[int]]:
+    """Map every exported path of the source ROM to its internal identity."""
+    return {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
+
+
+def resolve_fields(fields: list[dict], paths: dict[str, list[int]]) -> list[dict]:
     """Resolve exported paths to internal identities from the source ROM.
 
     The input fields are untouched, but nested metadata is shared with them.
     """
     if not isinstance(fields, list):
         raise BiosError('fields must be an array')
-    paths = {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
     result = []
     for field in fields:
         if not isinstance(field, dict) or not isinstance(field.get('path'), str):

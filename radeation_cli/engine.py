@@ -7,6 +7,7 @@ import datetime as dt
 from functools import lru_cache
 import hashlib
 import json
+import marshal
 from pathlib import Path
 
 from .binary import BiosError, Image, normalize_save
@@ -47,9 +48,9 @@ def _refresh_schema(data: bytes, image: Image, schema: dict) -> dict:
     return schema
 
 
-def _schema_files() -> tuple[tuple[Path, int], ...]:
+def _schema_files() -> tuple[tuple, ...]:
     paths = sorted([*SCHEMAS.glob('*.rom.json'), *SCHEMAS.glob('*.bin.json')])
-    return tuple((path, path.stat().st_mtime_ns) for path in paths)
+    return tuple((path, (stat := path.stat()).st_mtime_ns, stat.st_ctime_ns, stat.st_size) for path in paths)
 
 
 def _read_schema(path: Path, variant: int | None) -> dict:
@@ -58,17 +59,31 @@ def _read_schema(path: Path, variant: int | None) -> dict:
     return schema if variant is None else dict(schema, **variants[variant])
 
 
+def _identify(path: Path) -> dict:
+    """Read a captured schema without its fields, which are nearly all of the file."""
+    raw = path.read_bytes()
+    if b'"variants"' not in raw:
+        try:
+            # Only a complete set of leading keys parses. Any other order needs the whole file.
+            schema = json.loads(raw.partition(b'"fields"')[0].rstrip().rstrip(b',') + b'}')
+            if {'layout', 'sample', 'header', 'pcir', 'tables'} <= schema.keys():
+                return schema
+        except ValueError:
+            pass
+    return json.loads(raw)
+
+
 def _shape(tables: list[dict]) -> frozenset[tuple]:
     return frozenset((t['kind'],t['index'],t['size'],t['format'],t['revision']) for t in tables
                      if (t['kind'],t['index']) not in (('data',15),('data',22)))
 
 
 @lru_cache(maxsize=2)
-def _schema_index(files: tuple[tuple[Path, int], ...]) -> tuple[dict, ...]:
+def _schema_index(files: tuple[tuple, ...]) -> tuple[dict, ...]:
     """Identify every captured schema, so a ROM only parses the one it uses."""
     index = []
-    for path, _ in files:
-        captured = json.loads(path.read_text())
+    for path, *_ in files:
+        captured = _identify(path)
         variants = captured.pop('variants', [])
         for variant in (None, *range(len(variants))):
             schema = captured if variant is None else dict(captured, **variants[variant])
@@ -77,10 +92,10 @@ def _schema_index(files: tuple[tuple[Path, int], ...]) -> tuple[dict, ...]:
     return tuple(index)
 
 
-def _schema_for(data: bytes) -> dict:
+def _schema_for(data: bytes, files: tuple[tuple, ...]) -> dict:
     image = Image(data, strict=False)
     layout = image.layout()
-    index = _schema_index(_schema_files())
+    index = _schema_index(files)
     for entry in index:
         if entry['layout']==layout:
             return _refresh_schema(data,image,_read_schema(*entry['source']))
@@ -131,11 +146,18 @@ def _schema_for(data: bytes) -> dict:
     return _refresh_schema(data,image,schema)
 
 
-def schema_for(data: bytes) -> dict:
+# Exports, imports and edits revisit the same few images. Bytes cannot be modified by a caller.
+@lru_cache(maxsize=4)
+def _packed_schema(data: bytes, files: tuple[tuple, ...]) -> bytes:
     from .atom_command_fields import append_legacy
     from .identification import refresh_fields as refresh_identification
     from .vesa import append_fields
-    return append_fields(data, append_legacy(data, refresh_identification(data, _schema_for(data))))
+    schema = refresh_identification(data, _schema_for(data, files))
+    return marshal.dumps(append_fields(data, append_legacy(data, schema)))
+
+
+def schema_for(data: bytes) -> dict:
+    return marshal.loads(_packed_schema(bytes(data), _schema_files()))
 
 
 def _powerplay_document(data: bytes) -> dict | None:
@@ -229,6 +251,14 @@ def changes(document: dict, baseline: dict) -> list[tuple[list[int], object]]:
     return edits
 
 
+def _changed_offsets(before: bytes, after: bytes | bytearray) -> set[int]:
+    """Compare whole blocks first. An edit changes a few bytes of the image."""
+    return {offset for start in range(0, len(before), 512)
+            if before[start:start + 512] != after[start:start + 512]
+            for offset in range(start, min(start + 512, len(before)))
+            if before[offset] != after[offset]}
+
+
 def import_document(document: dict, *, save_mode: str = 'lossless',
                     timestamp: dt.datetime | None = None, baseline: dict | None = None) -> bytes:
     """Apply a document's edits to its embedded ROM.
@@ -247,9 +277,10 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     schema = schema_for(data)
     if baseline is None:
         baseline = _export_legacy(data, schema)
-    from .field_hierarchy import resolve_fields
-    document = dict(document, fields=resolve_fields(document.get('fields'), schema['fields']))
-    baseline = dict(baseline, fields=resolve_fields(baseline['fields'], schema['fields']))
+    from .field_hierarchy import field_paths, resolve_fields
+    paths = field_paths(schema['fields'])
+    document = dict(document, fields=resolve_fields(document.get('fields'), paths))
+    baseline = dict(baseline, fields=resolve_fields(baseline['fields'], paths))
     edits = changes(document, baseline)
     by_path = {tuple(field['path']): field for field in schema['fields']}
     mirrored = {}
@@ -320,7 +351,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             width = codec.WIDTHS[field['kind']]
             mask = ((1 << (field['high_bit'] - field['low_bit'] + 1)) - 1) << field['low_bit'] if field['kind'] == 'bits' else (1 << (8 * width)) - 1
             masks = {field['offset'] + i: (mask >> (8 * i)) & 255 for i in range(width)}
-        for offset, (old, new) in enumerate(zip(before, result)):
+        for offset in sorted(masks.keys() | _changed_offsets(before, result)):
+            old, new = before[offset], result[offset]
             if field.get('required_prefix') and not field['offset']<=offset<field['offset']+len(value.encode('latin1'))+1:
                 continue
             mask = masks.get(offset, old ^ new)

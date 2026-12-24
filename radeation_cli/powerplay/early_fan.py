@@ -103,16 +103,17 @@ def refresh_fields(image, fields, expected_tables):
                     field.update(supported=False, unsupported_reason='Unrecognized early fan command program')
         return fields
     table = image.table('command', 57)
+    by_offset = {}
+    for field in fields:
+        by_offset.setdefault(field.get('offset'), []).append(field)
     for index, spec in enumerate(specs):
         offset = table['offset'] + spec.relative
         mask = ((1 << spec.bits) - 1) << spec.low
         def same(field):
-            if field.get('offset') != offset:
-                return False
             if field['kind'] == 'bits':
                 return field['low_bit'] == spec.low and field['high_bit'] + 1 == spec.low + spec.bits
             return field['kind'] == 'u8' and mask == 255
-        matches = [field for field in fields if same(field)]
+        matches = [field for field in by_offset.get(offset, []) if same(field)]
         if matches:
             field = matches[0]
         else:
