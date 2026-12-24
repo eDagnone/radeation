@@ -53,6 +53,14 @@ class DescriptionWrapTests(unittest.TestCase):
                 self.sized_rows.append(row)
                 super().resizeRowToContents(row)
 
+        def settle() -> None:
+            """Rows are measured in several passes, which take longer on a busy machine."""
+            for _ in range(500):
+                QTest.qWait(20)
+                if not table._row_size_timer.isActive():
+                    return
+            self.fail('The table never finished measuring rows')
+
         model = Model()
         proxy = Filter()
         proxy.setSourceModel(model)
@@ -62,10 +70,10 @@ class DescriptionWrapTests(unittest.TestCase):
         table.resize(500, 350)
         table.setColumnWidth(0, 100)
         table.setColumnWidth(1, 250)
-        QTest.qWait(20)
+        settle()
         self.assertEqual(table.sized_rows, [], 'Hidden tabs must not measure rows')
         table.show()
-        QTest.qWait(20)
+        settle()
         self.assertLess(len(model.read_rows), 100)
         self.assertGreater(len(table.sized_rows), 0)
         self.assertLess(len(table.sized_rows), 100)
@@ -74,9 +82,9 @@ class DescriptionWrapTests(unittest.TestCase):
         model.description = 'A description that wraps onto several lines. ' * 3
         table.resize(600, 600)
         table.setColumnWidth(1, 100)
-        QTest.qWait(20)
+        settle()
         table.setColumnWidth(1, 400)
-        QTest.qWait(100)
+        settle()
         last = table.rowAt(table.viewport().height() - 1)
         for row in range(table.rowAt(0), last + 1):
             self.assertEqual(table.rowHeight(row), table.sizeHintForRow(row))
@@ -84,7 +92,7 @@ class DescriptionWrapTests(unittest.TestCase):
         table.sized_rows.clear()
         model.read_rows.clear()
         table.scrollTo(proxy.index(5000, 1), Spreadsheet.PositionAtTop)
-        QTest.qWait(20)
+        settle()
         self.assertIn(5000, table.sized_rows)
         self.assertLess(len(table.sized_rows), 100)
         self.assertLess(len(model.read_rows), 100)
@@ -92,7 +100,7 @@ class DescriptionWrapTests(unittest.TestCase):
 
         proxy.odd_only = True
         proxy.invalidateFilter()
-        QTest.qWait(20)
+        settle()
         row = table.rowAt(0)
         self.assertEqual(int(proxy.index(row, 0).data()) % 2, 1)
         self.assertGreaterEqual(table.rowHeight(row), table.sizeHintForRow(row))
@@ -101,7 +109,7 @@ class DescriptionWrapTests(unittest.TestCase):
         model.description *= 2
         source_row = proxy.mapToSource(proxy.index(row, 1)).row()
         model.dataChanged.emit(model.index(source_row, 1), model.index(source_row, 1))
-        QTest.qWait(20)
+        settle()
         self.assertGreater(table.rowHeight(row), original_height)
 
         table.sized_rows.clear()
@@ -109,7 +117,7 @@ class DescriptionWrapTests(unittest.TestCase):
         model.beginResetModel()
         model.endResetModel()
         table.resize(450, 400)
-        QTest.qWait(20)
+        settle()
         self.assertLess(len(table.sized_rows), 100)
         self.assertLess(len(model.read_rows), 100)
         row = table.rowAt(0)
@@ -117,7 +125,7 @@ class DescriptionWrapTests(unittest.TestCase):
 
         last_row = proxy.rowCount() - 1
         table.scrollTo(proxy.index(last_row, 1), Spreadsheet.PositionAtBottom)
-        QTest.qWait(20)
+        settle()
         self.assertGreaterEqual(table.rowHeight(last_row), table.sizeHintForRow(last_row))
         self.assertGreater(table.visualRect(proxy.index(last_row, 1)).bottom(), 0)
 
@@ -125,10 +133,10 @@ class DescriptionWrapTests(unittest.TestCase):
         table.sized_rows.clear()
         for width in range(200, 220):
             table.setColumnWidth(1, width)
-        QTest.qWait(20)
+        settle()
         self.assertEqual(table.sized_rows, [])
         table.show()
-        QTest.qWait(20)
+        settle()
         self.assertGreater(len(table.sized_rows), 0)
         self.assertLess(len(table.sized_rows), 100)
 
