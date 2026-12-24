@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from functools import cached_property
 import hashlib
 import struct
 
@@ -34,11 +35,9 @@ class Image:
         if self.span(self.pcir, 4) != b'PCIR':
             raise BiosError('missing PCIR signature')
         self.image_size = self.u16(self.pcir + 0x10) * 512
-        self.diagnostics = []
         if not self.image_size:
             raise BiosError('declared PCI image size is zero')
         if self.image_size > len(data):
-            self.diagnostics.append(f'declared PCI image size {self.image_size:#x} exceeds ROM length {len(data):#x}')
             self.image_size = len(data)
         self.span(self.pcir, 0x16)
         self.header = self.u16(0x48)
@@ -49,9 +48,6 @@ class Image:
         if data[self.header + 4:self.header + 8] not in (b'ATOM', b'MOTA'):
             raise BiosError('missing ATOM ROM header')
         self.invalid_tables = []
-        checksum = sum(data[:self.image_size]) & 255
-        if checksum:
-            self.diagnostics.append(f'option ROM checksum mismatch: {checksum:#04x}')
         self.tables = []
         for kind, slot in (('command', 30), ('data', 32)):
             master = self.u16(self.header + slot)
@@ -77,11 +73,22 @@ class Image:
                         raise BiosError(reason) from exc
                     self.invalid_tables.append(dict(kind=kind, index=index, offset=offset,
                                                     size=length, reason=reason))
-                    self.diagnostics.append(reason)
                     continue
                 self.tables.append(dict(kind=kind, index=index, offset=offset,
                     size=length, format=data[offset + 2], revision=data[offset + 3],
                     name=DATA_TABLE_NAMES[index] if kind == 'data' and index < len(DATA_TABLE_NAMES) else f'{kind}_{index}'))
+
+    @cached_property
+    def diagnostics(self) -> list[str]:
+        """Found on demand, since summing the ROM costs more than reading its directories."""
+        result = []
+        declared = self.u16(self.pcir + 0x10) * 512
+        if declared > len(self.data):
+            result.append(f'declared PCI image size {declared:#x} exceeds ROM length {len(self.data):#x}')
+        checksum = sum(self.data[:self.image_size]) & 255
+        if checksum:
+            result.append(f'option ROM checksum mismatch: {checksum:#04x}')
+        return result + [table['reason'] for table in self.invalid_tables]
 
     def span(self, offset: int, size: int) -> bytes:
         if offset < 0 or size < 0 or offset + size > self.image_size:

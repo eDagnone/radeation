@@ -373,3 +373,15 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     return normalize_save(bytes(result), timestamp or dt.datetime.now(),
                           output_size=output_size or ((schema['used_length']+511)//512)*512, firmware_revision=schema['firmware_revision'],
                           used_length=schema['used_length'])
+
+
+def apply_document(document: dict, *, baseline: dict | None = None) -> tuple[bytes, dict]:
+    """Import a document losslessly and export the result, for callers that need both.
+
+    The export is read-only: it can share data with the baseline, or be the baseline itself.
+    """
+    from . import gcn
+    if isinstance(document, dict) and document.get('format') == gcn.SCHEMA:
+        return gcn.apply_document(document, baseline=baseline)
+    output = import_document(document, baseline=baseline)
+    return output, export_document(output)

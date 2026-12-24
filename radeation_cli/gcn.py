@@ -1,10 +1,11 @@
 """Independent full-image JSON and fixed-width edits for GCN ATOM BIOSes."""
 import base64
 import binascii
-import copy
 from datetime import datetime
 import hashlib
+from itertools import repeat
 import json
+from types import NoneType
 
 from .binary import BiosError, Image
 from .gcn_fields import Fields
@@ -44,6 +45,11 @@ def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
 
 
 def export_document(data: bytes) -> dict:
+    return _export(data)
+
+
+def _export(data: bytes, previous: tuple[bytes, dict] | None = None) -> dict:
+    """Export a ROM. previous is another ROM and its export, which then shares its VRAM fields if they are the same."""
     from . import gcn_commands, gcn_tables, gcn_vram, atom_command_fields
     if not supports(data):
         raise BiosError('Unsupported GCN PowerPlay/VRAM table revisions')
@@ -62,12 +68,15 @@ def export_document(data: bytes) -> dict:
         raise BiosError('ATOM table or directory extends outside the legacy PCI image')
     fields = Fields(data)
     gcn_tables.parse(image, fields)
-    vbe7.append_fields(data, fields)
-    gcn_vram.parse(image, fields)
+    pp = vbe7.append_fields(data, fields)
+    if previous and gcn_vram.inputs(image) == gcn_vram.inputs(Image(previous[0])):
+        fields.reuse([field for field in previous[1]['fields'] if field['path'].startswith('vram/')])
+    else:
+        gcn_vram.parse(image, fields)
     gcn_commands.parse(image, fields)
     decompiler = atom_command_fields.append_fields(data, fields)
     atom_command_fields.constrain_fields(data, fields.items)
-    if any(field['offset'] + field['size'] > legacy_end for field in fields.items):
+    if max([field['offset'] + field['size'] for field in fields.items]) > legacy_end:
         raise BiosError('Decoded field extends outside the legacy PCI image')
     tables = [dict(table, name=gcn_tables.table_name(table), raw_hex=image.span(table['offset'], table['size']).hex())
               for table in image.tables]
@@ -75,7 +84,7 @@ def export_document(data: bytes) -> dict:
                 source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
                             image_base64=base64.b64encode(data).decode()),
                 pci_images=images, tables=tables, fields=fields.items, decompiler=decompiler,
-                powerplay=powerplay.read_document(data))
+                powerplay=pp or powerplay.read_document(data))
 
 
 def source_bytes(document: dict) -> bytes:
@@ -138,32 +147,66 @@ def checksum(data: bytes | bytearray, images: list[dict[str, int | bool]]) -> by
     return bytes(result)
 
 
+# The exported field keys that hold neither strings nor value, choices and allowed_values.
+_KEY_TYPES = dict(offset=int, size=int, low=int, bits=int, editable=bool, signed=bool)
+
+
+def _identical(proposed: dict, baseline: dict, edited: list[int]) -> bool:
+    """Compare documents as JSON, given the indices of the fields that did not already equal the baseline's.
+
+    == takes True and 1.0 for 1, so the numbers in every field also need the type that exports give them.
+    Documents can differ here and still be the same JSON, so JSON has the last word on any difference.
+    """
+    fields, expected = proposed['fields'], baseline['fields']
+    if (proposed.keys() == baseline.keys() and all(fields[index] == expected[index] for index in edited)
+            and all(powerplay.identical(proposed[key], baseline[key]) for key in baseline if key != 'fields')
+            and all({kind, NoneType}.issuperset(map(type, map(dict.get, fields, repeat(key))))
+                    for key, kind in _KEY_TYPES.items())
+            and powerplay.identical([field['source'] for field in fields if 'source' in field],
+                                    [field['source'] for field in expected if 'source' in field])):
+        return True
+    return json.dumps(proposed, sort_keys=True) == json.dumps(baseline, sort_keys=True)
+
+
 def import_document(document: dict, *, save_mode: str = 'lossless',
                     timestamp: datetime | None = None, baseline: dict | None = None) -> bytes:
+    return apply_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)[0]
+
+
+def apply_document(document: dict, *, save_mode: str = 'lossless', timestamp: datetime | None = None,
+                   baseline: dict | None = None) -> tuple[bytes, dict]:
+    """Import a document and also return export_document() of the output, which the import checks anyway.
+
+    The export is read-only, because it can share fields with the baseline, or be the baseline itself.
+    """
     if save_mode not in ('lossless', 'vbe7') or timestamp is not None:
         raise BiosError('GCN BIOS imports support lossless or vbe7 saves without timestamps')
     data = source_bytes(document)
     if baseline is None:
         baseline = export_document(data)
-    proposed = copy.deepcopy(document)
+    # Neither the document nor the baseline may change: copy each field before modifying it.
+    proposed = dict(document)
     incoming = proposed.get('fields')
+    if isinstance(incoming, list):
+        incoming = proposed['fields'] = list(incoming)
     older_document = 'decompiler' not in proposed
     proposed.setdefault('decompiler', baseline['decompiler'])
     if older_document and isinstance(incoming, list):
         supplied_paths = {field.get('path') for field in incoming if isinstance(field, dict)}
-        incoming.extend(copy.deepcopy(field) for field in baseline['fields']
+        incoming.extend(field for field in baseline['fields']
                         if field['path'].startswith('command_constants/') and field['path'] not in supplied_paths)
     if isinstance(incoming, list):
         supplied = {field.get('path') for field in incoming if isinstance(field, dict)}
-        for index, field in enumerate(baseline['fields']):
-            if field['path'] in vbe7.PATHS and field['path'] not in supplied:
-                incoming.insert(index, copy.deepcopy(field))
+        absent = [path for path in vbe7.PATHS if path not in supplied]
+        for index, field in enumerate(baseline['fields'] if absent else ()):
+            if field['path'] in absent:
+                incoming.insert(index, field)
     if not isinstance(incoming, list) or len(incoming) != len(baseline['fields']):
         raise BiosError('Edit values in a complete exported fields array')
     result = bytearray(data)
     assigned = {}
     requested_voltage = {}
-    shape = vbe7.layout(data, required=save_mode == 'vbe7')
+    shape = vbe7.layout(data, required=save_mode == 'vbe7', document=baseline['powerplay'])
 
     def assign(offset, encoded, masks) -> None:
         for index, (value, mask) in enumerate(zip(encoded, masks)):
@@ -174,7 +217,10 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             result[position] = (result[position] & ~mask) | (value & mask)
             assigned[position] = (old_mask | mask, (old_value & ~mask) | (value & mask))
 
-    for field, candidate in zip(baseline['fields'], incoming):
+    edited = [index for index, (field, candidate) in enumerate(zip(baseline['fields'], incoming))
+              if candidate != field or type(candidate['value']) is not type(field['value'])]
+    for index in edited:
+        field, candidate = baseline['fields'][index], incoming[index]
         if not isinstance(candidate, dict) or 'value' not in candidate:
             raise BiosError('Every field requires its original metadata and a value')
         value = candidate['value']
@@ -187,7 +233,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
                 requested_voltage[field['path']] = value
             else:
                 assign(start, encoded, masks)
-        candidate['value'] = field['value']
+        candidate = incoming[index] = dict(candidate, value=field['value'])
         # Earlier exports marked the VESA refresh byte as structural.
         if (field['path'].startswith('board/tables/3/timings/')
                 and field['name'] == 'refresh_rate' and field['editable']
@@ -205,15 +251,14 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
                 candidate[key] = field[key]
             else:
                 candidate.pop(key, None)
-    pp = proposed.get('powerplay')
-    payload = powerplay.write_table(data, pp, voltage_data=bytes(result))
-    table = Image(data).table('data', 15)
-    start = table['offset']
-    for index, (old, new) in enumerate(zip(data[start:start + table['size']], payload)):
+    payload = powerplay.write_table(data, proposed.get('powerplay'), voltage_data=bytes(result),
+                                    original=baseline['powerplay'])
+    start = baseline['powerplay']['source']['table_offset']
+    for index, (old, new) in enumerate(zip(data[start:start + len(payload)], payload)):
         if old != new:
             assign(start + index, bytes([new]), bytes([old ^ new]))
     proposed['powerplay'] = baseline['powerplay']
-    if json.dumps(proposed, sort_keys=True) != json.dumps(baseline, sort_keys=True):
+    if not _identical(proposed, baseline, edited):
         raise BiosError('BIOS source or field metadata changed; edit values only')
     if shape is not None:
         vbe7.finish(data, result, shape, assign, compatibility=save_mode == 'vbe7')
@@ -221,27 +266,30 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
         for at, encoded in vbe7.voltage_patches(data, shape, requested_voltage, clock_data=result, normalize=save_mode == 'vbe7'):
             assign(at, encoded, b'\xff' * len(encoded))
     if bytes(result) == data and save_mode == 'lossless':
-        return data
+        return data, baseline
     if save_mode == 'vbe7':
         result[0x21] = (result[0x21] - sum(result[:data[2] * 512])) & 255
         output = bytes(result)
     else:
         output = checksum(result, baseline['pci_images'])
-    refreshed = export_document(output)
-    from .gcn_tables import validate_edits
-    validate_edits(baseline['fields'], refreshed['fields'])
+    refreshed = _export(output, (data, baseline))
+    from .gcn_tables import has_references, validate_edits
+    resized = len(baseline['fields']) != len(refreshed['fields'])
+    changed = [pair for pair in zip(baseline['fields'], refreshed['fields']) if pair[0] != pair[1]]
+    if resized or any(has_references(fields) for fields in zip(*changed)):
+        validate_edits(baseline['fields'], refreshed['fields'])
     from .atom_command_fields import constrain_fields
-    constraints = copy.deepcopy(baseline['fields'])
+    constraints = [dict(original) for original, _ in changed]
     constrain_fields(output, constraints)
-    for field, original, constraint in zip(refreshed['fields'], baseline['fields'], constraints):
+    for (original, field), constraint in zip(changed, constraints):
         if (field['value'] != original['value'] and 'allowed_values' in constraint
                 and field['value'] not in constraint['allowed_values']):
             raise BiosError(f"{field['path']} must be one of {constraint['allowed_values']}")
-    before = [{k: v for k, v in field.items() if k not in ('value', 'choices', 'allowed_values')} for field in baseline['fields']]
-    after = [{k: v for k, v in field.items() if k not in ('value', 'choices', 'allowed_values')} for field in refreshed['fields']]
+    before, after = [[{k: v for k, v in field.items() if k not in ('value', 'choices', 'allowed_values')}
+                      for field in fields] for fields in zip(*changed)] or ([], [])
     expected_images = baseline['pci_images']
     if save_mode == 'vbe7' and result[expected_images[0]['pcir'] + 21] & 128:
         expected_images = [dict(expected_images[0], last=True)]
-    if before != after or expected_images != refreshed['pci_images']:
+    if resized or before != after or expected_images != refreshed['pci_images']:
         raise BiosError('Edits change the discovered BIOS layout')
-    return output
+    return output, refreshed

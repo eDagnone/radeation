@@ -4,13 +4,32 @@ Layout references are AMD's ATOM BIOS structures (atombios.h). Counts, table
 pointers and object identities stay immutable because they determine the graph.
 """
 from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from typing import Any
 
 from .binary import BiosError, Image
-from .gcn_fields import Fields
+from .gcn_fields import Fields, bit_layout
 
 STRUCTURAL = 'Layout metadata or graph reference; structural replacement is required'
 UNKNOWN = 'Unrecognized layout or reserved storage is preserved without interpretation'
+
+
+@lru_cache(maxsize=512)
+def _declarations(specs: str) -> tuple[tuple[int, str, bool, bool], ...]:
+    """Parse Table.layout declarations into size, name, reserved and immutable."""
+    result = []
+    for token in specs.split():
+        size, name = token.split(':', 1)
+        bare = name.lstrip('!')
+        result.append((int(size), bare, bare.lower().startswith(('reserved', 'reserverd', 'padding')),
+                       name.startswith('!')))
+    return tuple(result)
+
+
+@lru_cache(maxsize=512)
+def _flags(specs: tuple[tuple[str, int, int], ...], size: int, editable: bool) -> tuple:
+    return tuple(bit_layout(name, name, size, low=low, bits=bits, editable=editable,
+                            reason=None if editable else STRUCTURAL) for name, low, bits in specs)
 
 
 class Table:
@@ -39,12 +58,7 @@ class Table:
     def layout(self, relative: int, specs: str, prefix: str = '', *,
                descriptions: Mapping[str, str] | None = None) -> int:
         """Read sequential scalar declarations. ! marks immutable metadata."""
-        for token in specs.split():
-            size, name = token.split(':', 1)
-            size = int(size)
-            reserved = name.lstrip('!').lower().startswith(('reserved', 'reserverd', 'padding'))
-            immutable = name.startswith('!')
-            name = name.lstrip('!')
+        for size, name, reserved, immutable in _declarations(specs):
             path = prefix + name
             description = (descriptions or {}).get(name)
             if reserved:
@@ -59,9 +73,9 @@ class Table:
 
     def flags(self, prefix: str, relative: int, size: int,
               specs: Iterable[tuple[str, int, int]], editable: bool = True) -> None:
-        for name, low, bits in specs:
-            self.add(prefix + '/' + name, name, relative, size, low=low, bits=bits,
-                     editable=editable, **({} if editable else {'reason': STRUCTURAL}))
+        self.check(relative, size)
+        self.fields.add_bits(f'{self.prefix}/{prefix}', self.group, self.base + relative, size,
+                             _flags(tuple(specs), size, editable))
 
     def unknown(self, relative: int, size: int, path: str = 'unparsed') -> None:
         if size:
@@ -454,6 +468,11 @@ def _reference_state(fields) -> tuple:
         elif path.startswith('display/') and name in gpio_names:
             references['GPIO'][path] = value
     return targets, references
+
+
+def has_references(fields: Iterable[dict]) -> bool:
+    """Whether any field can affect the outcome of validate_edits."""
+    return any(entries for families in _reference_state(fields) for entries in families.values())
 
 
 def _reference_errors(targets, references):
