@@ -13,6 +13,7 @@ class DecompiledControlTests(unittest.TestCase):
     def setUp(self) -> None:
         # Some tests observe or replace the decompiler, so none may start from a cached result.
         atom_command_fields._literals.cache_clear()
+        engine._schema.cache_clear()
 
     def load(self, name: str = 'RX580.Asus.8192.170328.rom') -> tuple[bytes, dict]:
         data = (ROOT / 'bios' / name).read_bytes()

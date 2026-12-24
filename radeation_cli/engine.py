@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable, Iterable
 import copy
 import binascii
 import datetime as dt
 from functools import lru_cache
 import hashlib
+from itertools import chain
 import json
+import os
 from pathlib import Path
 
 from .binary import BiosError, Image, normalize_save
@@ -47,15 +50,95 @@ def _refresh_schema(data: bytes, image: Image, schema: dict) -> dict:
     return schema
 
 
-def _schema_files() -> tuple[tuple[Path, int], ...]:
-    paths = sorted([*SCHEMAS.glob('*.rom.json'), *SCHEMAS.glob('*.bin.json')])
-    return tuple((path, path.stat().st_mtime_ns) for path in paths)
+def _schema_files() -> tuple[tuple, ...]:
+    """List captured schemas with everything that shows a file was replaced or rewritten."""
+    try:
+        with os.scandir(SCHEMAS) as entries:
+            files = [entry for entry in entries if entry.name.endswith(('.rom.json', '.bin.json'))]
+    except OSError:
+        return ()
+    stats = [(entry.path, entry.stat()) for entry in files]
+    return tuple(sorted((path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
+                        for path, stat in stats))
 
 
-def _read_schema(path: Path, variant: int | None) -> dict:
-    schema = json.loads(path.read_text())
+_CONTAINERS = {dict, list}
+
+
+def _copy_json(value: object) -> object:
+    if type(value) is dict:
+        return {key: _copy_json(item) for key, item in value.items()}
+    if type(value) is list:
+        return [_copy_json(item) for item in value]
+    return value
+
+
+def _copy_records(value: list[dict]) -> list[dict]:
+    return [item.copy() for item in value]
+
+
+def _flat(items: Iterable) -> bool:
+    return _CONTAINERS.isdisjoint(map(type, items))
+
+
+def _copier(value: dict | list) -> Callable:
+    """Choose the cheapest full copy of a JSON container."""
+    if type(value) is dict:
+        return dict.copy if _flat(value.values()) else _copy_json
+    if _flat(value):
+        return list.copy
+    if {*map(type, value)} == {dict} and _flat(chain.from_iterable(map(dict.values, value))):
+        return _copy_records
+    return _copy_json
+
+
+class _Template:
+    """A schema that hands out independent copies.
+
+    Choosing how to copy each value once makes a copy many times faster than
+    copy.deepcopy, which repeats that work for every value.
+    """
+
+    def __init__(self, schema: dict) -> None:
+        self._schema = schema
+        self._containers = [[(key, _copier(value)) for key, value in field.items() if type(value) in _CONTAINERS]
+                            for field in schema['fields']]
+
+    def copy(self) -> dict:
+        fields = []
+        for original, containers in zip(self._schema['fields'], self._containers):
+            field = original.copy()
+            for key, copier in containers:
+                field[key] = copier(field[key])
+            fields.append(field)
+        return {key: fields if key == 'fields' else _copy_json(value) for key, value in self._schema.items()}
+
+
+@lru_cache(maxsize=2)
+def _schema_template(file: tuple, variant: int | None) -> _Template:
+    schema = json.loads(Path(file[0]).read_text())
     variants = schema.pop('variants', [])
-    return schema if variant is None else dict(schema, **variants[variant])
+    return _Template(schema if variant is None else dict(schema, **variants[variant]))
+
+
+def _identify(path: str) -> dict:
+    """Read a captured schema without its fields, which are nearly all of the file.
+
+    Each part is accepted only if it parses as a complete object on its own, so
+    an unexpected key order falls back to parsing the whole file.
+    """
+    raw = Path(path).read_bytes()
+    head, _, tail = raw.partition(b'"fields"')
+    try:
+        schema = json.loads(head.rstrip().rstrip(b',') + b'}')
+        _, variants, last = tail.rpartition(b'"variants"')
+        if variants:
+            schema.update(json.loads(b'{' + variants + last))
+        if {'layout', 'sample', 'header', 'pcir', 'tables'} <= schema.keys():
+            return schema
+    except ValueError:
+        pass
+    return json.loads(raw)
 
 
 def _shape(tables: list[dict]) -> frozenset[tuple]:
@@ -64,26 +147,26 @@ def _shape(tables: list[dict]) -> frozenset[tuple]:
 
 
 @lru_cache(maxsize=2)
-def _schema_index(files: tuple[tuple[Path, int], ...]) -> tuple[dict, ...]:
+def _schema_index(files: tuple[tuple, ...]) -> tuple[dict, ...]:
     """Identify every captured schema, so a ROM only parses the one it uses."""
     index = []
-    for path, _ in files:
-        captured = json.loads(path.read_text())
+    for file in files:
+        captured = _identify(file[0])
         variants = captured.pop('variants', [])
         for variant in (None, *range(len(variants))):
             schema = captured if variant is None else dict(captured, **variants[variant])
-            index.append(dict(source=(path, variant), layout=schema['layout'], sample=schema['sample'],
+            index.append(dict(source=(file, variant), layout=schema['layout'], sample=schema['sample'],
                               header=schema['header'], pcir=schema.get('pcir'), shape=_shape(schema['tables'])))
     return tuple(index)
 
 
-def _schema_for(data: bytes) -> dict:
+def _schema_for(data: bytes, files: tuple[tuple, ...]) -> dict:
     image = Image(data, strict=False)
     layout = image.layout()
-    index = _schema_index(_schema_files())
+    index = _schema_index(files)
     for entry in index:
         if entry['layout']==layout:
-            return _refresh_schema(data,image,_read_schema(*entry['source']))
+            return _refresh_schema(data,image,_schema_template(*entry['source']).copy())
 
     current_shape=_shape(image.tables)
     candidates=[(len(entry['shape']-current_shape),entry) for entry in index
@@ -97,7 +180,7 @@ def _schema_for(data: bytes) -> dict:
         source = next((entry['source'] for entry in index if entry['sample']==sample), None)
         if source is None:
             raise BiosError('Unsupported FirmwareInfo revision')
-        schema = firmware_schema(image, _read_schema(*source))
+        schema = firmware_schema(image, _schema_template(*source).copy())
         refresh_fan(image, schema['fields'], schema['tables'])
         refresh_firmware_fields(image, schema['fields'])
         if image.invalid_tables:
@@ -109,7 +192,7 @@ def _schema_for(data: bytes) -> dict:
     closest=[entry for distance,entry in candidates if distance==score]
     if len(closest)!=1:
         raise BiosError('ROM matches multiple supported field layouts')
-    schema=_read_schema(*closest[0]['source'])
+    schema=_schema_template(*closest[0]['source']).copy()
     original={(t['kind'],t['index']):t for t in schema['tables']}
     current={(t['kind'],t['index']):t for t in image.tables}
     for field in schema['fields']:
@@ -131,11 +214,18 @@ def _schema_for(data: bytes) -> dict:
     return _refresh_schema(data,image,schema)
 
 
-def schema_for(data: bytes) -> dict:
+# Exports, imports and edits revisit the same few images.
+@lru_cache(maxsize=4)
+def _schema(data: bytes, files: tuple[tuple, ...]) -> _Template:
     from .atom_command_fields import append_legacy
     from .identification import refresh_fields as refresh_identification
     from .vesa import append_fields
-    return append_fields(data, append_legacy(data, refresh_identification(data, _schema_for(data))))
+    return _Template(append_fields(data, append_legacy(data, refresh_identification(data, _schema_for(data, files)))))
+
+
+def schema_for(data: bytes) -> dict:
+    """Return the fields of a legacy ROM. The caller owns the result."""
+    return _schema(bytes(data), _schema_files()).copy()
 
 
 def _powerplay_document(data: bytes) -> dict | None:
@@ -210,7 +300,7 @@ def changes(document: dict, baseline: dict) -> list[tuple[list[int], object]]:
         if not isinstance(field, dict) or 'value' not in field:
             raise BiosError('Every field needs path and value')
         path = field.get('path')
-        if not isinstance(path, list) or len(path) != 3 or any(type(i) is not int for i in path):
+        if not isinstance(path, list) or [*map(type, path)] != [int, int, int]:
             raise BiosError('Field path must contain three integer indices')
         key = tuple(path)
         if key in seen:
@@ -227,6 +317,15 @@ def changes(document: dict, baseline: dict) -> list[tuple[list[int], object]]:
                                    and not ('decompiler' in document and key[0] == 99)}:
         raise BiosError('Fields are missing; edit values in a complete exported document')
     return edits
+
+
+def _changed_offsets(before: bytes, after: bytes | bytearray) -> set[int]:
+    """Compare whole blocks first. An edit changes a few bytes of the image."""
+    block = 512
+    return {offset for start in range(0, len(before), block)
+            if before[start:start + block] != after[start:start + block]
+            for offset in range(start, min(start + block, len(before)))
+            if before[offset] != after[offset]}
 
 
 def import_document(document: dict, *, save_mode: str = 'lossless',
@@ -247,9 +346,10 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     schema = schema_for(data)
     if baseline is None:
         baseline = _export_legacy(data, schema)
-    from .field_hierarchy import resolve_fields
-    document = dict(document, fields=resolve_fields(document.get('fields'), schema['fields']))
-    baseline = dict(baseline, fields=resolve_fields(baseline['fields'], schema['fields']))
+    from .field_hierarchy import field_paths, resolve_fields
+    paths = field_paths(schema['fields'])
+    document = dict(document, fields=resolve_fields(document.get('fields'), paths))
+    baseline = dict(baseline, fields=resolve_fields(baseline['fields'], paths))
     edits = changes(document, baseline)
     by_path = {tuple(field['path']): field for field in schema['fields']}
     mirrored = {}
@@ -320,7 +420,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             width = codec.WIDTHS[field['kind']]
             mask = ((1 << (field['high_bit'] - field['low_bit'] + 1)) - 1) << field['low_bit'] if field['kind'] == 'bits' else (1 << (8 * width)) - 1
             masks = {field['offset'] + i: (mask >> (8 * i)) & 255 for i in range(width)}
-        for offset, (old, new) in enumerate(zip(before, result)):
+        for offset in sorted(masks.keys() | _changed_offsets(before, result)):
+            old, new = before[offset], result[offset]
             if field.get('required_prefix') and not field['offset']<=offset<field['offset']+len(value.encode('latin1'))+1:
                 continue
             mask = masks.get(offset, old ^ new)

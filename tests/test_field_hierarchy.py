@@ -27,7 +27,7 @@ class HierarchyLayoutTests(unittest.TestCase):
         self.assertTrue(all(f['group'] == 'Memory / Modules / Module 0' for f in fields))
         self.assertTrue(all(f['category'] == 'Memory timings' for f in fields))
         self.assertEqual(field_hierarchy.export_fields(list(reversed(raw))), list(reversed(fields)))
-        restored = field_hierarchy.resolve_fields(fields, raw)
+        restored = field_hierarchy.resolve_fields(fields, field_hierarchy.field_paths(raw))
         self.assertEqual([f['path'] for f in restored], [f['path'] for f in raw])
         self.assertEqual(raw, self.fields())
 
@@ -40,7 +40,7 @@ class HierarchyLayoutTests(unittest.TestCase):
     def test_unrecognized_paths_and_shapes_are_rejected(self) -> None:
         for value in (None, {}, [None], [{'path': [0, 0, 0]}], [{'path': 'unknown'}]):
             with self.subTest(value=value), self.assertRaises(BiosError):
-                field_hierarchy.resolve_fields(value, self.fields())
+                field_hierarchy.resolve_fields(value, field_hierarchy.field_paths(self.fields()))
 
     def test_unsupported_document_versions_are_rejected_before_decoding(self) -> None:
         for version in ('unsupported', None, 1):

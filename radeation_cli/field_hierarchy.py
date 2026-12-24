@@ -1,5 +1,5 @@
 """Semantic paths for BIOS fields."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Sequence
 from functools import lru_cache
 import re
@@ -14,9 +14,8 @@ def _slug(value: str) -> str:
     return re.sub(r'[^a-z0-9]+', '_', value.lower()).strip('_') or 'field'
 
 
-def _group(field: dict) -> tuple[str, ...]:
-    tab = field['tab']
-    section = field['function'].strip()
+def _group(tab: str, section: str) -> tuple[str, ...]:
+    section = section.strip()
     if tab == 'ID':
         return ('Identification', {'BIOS Identifications': 'BIOS', 'Device IDs': 'Device',
                                    'Subsystem IDs': 'Subsystem'}.get(section, section))
@@ -54,26 +53,31 @@ def _group(field: dict) -> tuple[str, ...]:
     return ('Other', section or tab)
 
 
+@lru_cache(maxsize=8192)
+def _semantic(tab: str, function: str, name: str) -> tuple[str, tuple[str, ...]]:
+    group = _group(tab, function)
+    return '/'.join(_slug(part) for part in (*group, name)), group
+
+
 def _layout(fields: Sequence[dict]) -> list[tuple[str, tuple[str, ...]]]:
     """Keep every field, including repeated names and unavailable controls."""
-    groups = [_group(field) for field in fields]
-    bases = ['/'.join(_slug(part) for part in (*group, field['name']))
-             for group, field in zip(groups, fields)]
-    counts = Counter(bases)
+    semantic = [_semantic(field['tab'], field['function'], field['name']) for field in fields]
+    identities = []
     occurrences = defaultdict(list)
-    for field, base in zip(fields, bases):
+    for field, (base, _) in zip(fields, semantic):
         path = field['path']
-        if (not isinstance(path, list) or len(path) != 3
-                or any(type(part) is not int for part in path)):
+        if not isinstance(path, list) or [*map(type, path)] != [int, int, int]:
             raise BiosError('Invalid legacy field identity')
-        occurrences[base].append(tuple(path))
-    ranks = {base: {path: index for index, path in enumerate(sorted(paths), 1)}
-             for base, paths in occurrences.items()}
-    paths = [base if counts[base] == 1 else f'{base}~{ranks[base][tuple(field["path"])]}'
-             for base, field in zip(bases, fields)]
-    if len(set(paths)) != len(paths) or len({tuple(f['path']) for f in fields}) != len(fields):
+        identity = tuple(path)
+        identities.append(identity)
+        occurrences[base].append(identity)
+    ranks = {(base, identity): index for base, repeated in occurrences.items() if len(repeated) > 1
+             for index, identity in enumerate(sorted(repeated), 1)}
+    paths = [f'{base}~{ranks[base, identity]}' if (base, identity) in ranks else base
+             for (base, _), identity in zip(semantic, identities)]
+    if len(set(paths)) != len(paths) or len(set(identities)) != len(fields):
         raise BiosError('Duplicate field identities')
-    return list(zip(paths, groups))
+    return [(path, group) for path, (_, group) in zip(paths, semantic)]
 
 
 def export_fields(fields: list[dict]) -> list[dict]:
@@ -87,14 +91,18 @@ def export_fields(fields: list[dict]) -> list[dict]:
     return result
 
 
-def resolve_fields(fields: list[dict], schema_fields: Sequence[dict]) -> list[dict]:
+def field_paths(schema_fields: Sequence[dict]) -> dict[str, list[int]]:
+    """Map every exported path of the source ROM to its internal identity."""
+    return {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
+
+
+def resolve_fields(fields: list[dict], paths: dict[str, list[int]]) -> list[dict]:
     """Resolve exported paths to internal identities from the source ROM.
 
     The input fields are untouched, but nested metadata is shared with them.
     """
     if not isinstance(fields, list):
         raise BiosError('fields must be an array')
-    paths = {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
     result = []
     for field in fields:
         if not isinstance(field, dict) or not isinstance(field.get('path'), str):
