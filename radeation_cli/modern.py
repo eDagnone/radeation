@@ -6,8 +6,9 @@ Everything is read-only except the Navi 10 fields selected by modern_edit.
 """
 import base64
 import binascii
+from collections import deque
 import copy
-from functools import lru_cache
+from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
@@ -262,33 +263,59 @@ def _decode(image, base, fields) -> None:
                 cursor += length
 
 
-# Every edit exports the unchanged source again, so its analysis is worth keeping.
-@lru_cache(maxsize=4)
-def _analyze(rom: bytes, entry_context: tuple):
+# Edits do not touch the bytes that the command analysis reads, so an edited ROM can share its source's analysis.
+_analyses = deque(maxlen=4)
+
+
+def _dependencies(image, reads) -> list[tuple[int, bytes]]:
+    """Return every byte the analysis read: ROM structure, table headers, command tables and recorded reads.
+
+    Only the checksum diagnostic and the ROM hash use other bytes, and neither is part of the result.
+    """
+    header = image.header
+    masters = [master for slot in (30, 32) if (master := image.u16(header + slot))]
+    spans = [(0, 2), (0x18, 2), (0x48, 2), (image.pcir, 0x16)]
+    spans += [(start, image.u16(start)) for start in (header, *masters)]
+    spans += [(t['offset'], t['size'] if t['kind'] == 'command' else 4) for t in image.tables]
+    spans += [(read.rom_offset, read.size) for read in reads]
+    return [(start, image.data[start:start + size]) for start, size in spans]
+
+
+def _analyze(image, entry_context: dict):
+    rom = image.data
+    for size, dependencies, program, reads in tuple(_analyses):
+        if size == len(rom) and all(rom.startswith(raw, start) for start, raw in dependencies):
+            return program, reads
     from .atom_decompile import decompile_rom
     from .atom_meaning import analyze_meaning
     program = decompile_rom(rom)
-    program.meaning = analyze_meaning(program, rom=rom, max_steps=100, entry_context=dict(entry_context))
-    return program, program.meaning.to_dict()
+    program.meaning = analyze_meaning(program, rom=rom, max_steps=100, entry_context=entry_context)
+    reads = program.meaning.rom_reads()
+    _analyses.append((len(rom), _dependencies(image, reads), program, reads))
+    return program, reads
+
+
+_analyze.cache_clear = _analyses.clear
 
 
 def _decompiler(image, base, fields) -> dict:
     entry_context = dict(data_block=0, reg_block=0, fb_base=0, quotient=0, remainder=0, io_mode=0)
     try:
-        program, meaning = _analyze(bytes(image.data), tuple(entry_context.items()))
+        program, rom_reads = _analyze(image, entry_context)
     except BiosError as error:
         return dict(available=False, reason=str(error))
     reads = []
-    for key, read in meaning['rom_reads'].items():
-        source = meaning['sources'][read['source']]
-        entry = dict(copy.deepcopy(read), id=key, relative_rom_offset=read['rom_offset'],
-                     rom_offset=base+read['rom_offset'], offset=base+read['rom_offset'],
-                     instruction_offset=base+source['rom_offset'], table_index=source['table_index'])
+    digest = hashlib.sha256(image.data).hexdigest()
+    for read in rom_reads:
+        entry = dict(asdict(read), source=read.source_key, source_sha256=digest, containers=list(read.containers),
+                     id=read.key, relative_rom_offset=read.rom_offset,
+                     rom_offset=base+read.rom_offset, offset=base+read.rom_offset,
+                     instruction_offset=base+read.source.rom_offset, table_index=read.source.table_index)
         reads.append(entry)
         start,end=entry['offset'],entry['offset']+entry['size']
         for field in fields.items:
             if base <= field['offset'] < base+len(image.data) and field['offset'] < end and start < field['offset']+field['size']:
-                field.setdefault('command_consumers',[]).append(dict(table_index=entry['table_index'],instruction_offset=entry['instruction_offset'],read_offset=start,read_size=entry['size'],claim=read['claim']))
+                field.setdefault('command_consumers',[]).append(dict(table_index=entry['table_index'],instruction_offset=entry['instruction_offset'],read_offset=start,read_size=entry['size'],claim=read.claim))
     return dict(available=True, bytecode_complete=program.complete, analysis_step_limit=100, coverage=copy.deepcopy(program.coverage),
                 entry_context=entry_context,
                 function_analysis=[dict(table_index=function.table_index, complete=function.complete,
@@ -423,14 +450,14 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     data = source_bytes(document)
     if baseline is None:
         baseline = export_document(data)
-    if _matches_import(document, baseline):
-        return data
     # Exports made before write support have no writable fields and carry no edits.
     if not baseline.get('read_only', True) and document.get('read_only') is False:
         unedited, edits = _take_edits(document, baseline)
         if not _matches_import(unedited, baseline):
             raise BiosError('BIOS source or field metadata changed; edit values only')
-        return _apply(data, baseline, edits)
+        return _apply(data, baseline, edits) if edits else data
+    if _matches_import(document, baseline):
+        return data
     baseline = _locked(baseline)
     if _matches_import(document, baseline):
         return data
@@ -446,6 +473,17 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     if _matches_import(document, baseline):
         return data
     raise BiosError('Modern BIOS document is read-only; fields and metadata must remain unchanged')
+
+
+def _identical(a, b) -> bool:
+    """Compare JSON values quickly. False can also mean that only their text can tell, as for 0.0 and -0.0."""
+    if type(a) is not type(b):
+        return False
+    if type(a) is dict:
+        return a.keys() == b.keys() and all(_identical(a[key], b[key]) for key in a)
+    if type(a) is list:
+        return len(a) == len(b) and all(map(_identical, a, b))
+    return a == b and (type(a) is not float or a != 0)
 
 
 def _matches_import(document, baseline) -> bool:
@@ -467,4 +505,5 @@ def _matches_import(document, baseline) -> bool:
         for supplied, expected in zip(policies, baseline['powerplay']):
             if isinstance(supplied, dict) and 'sections' not in supplied:
                 del expected['sections']
-    return json.dumps(document,sort_keys=True) == json.dumps(baseline,sort_keys=True)
+    return (_identical(document, baseline)
+            or json.dumps(document,sort_keys=True) == json.dumps(baseline,sort_keys=True))

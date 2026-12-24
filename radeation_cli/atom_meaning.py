@@ -23,6 +23,7 @@ _CONTEXT = dict(equal=1, above=1, quotient=32, remainder=32, data_block=16,
                 shift=8, fb_base=32, io_attr=16, reg_block=16, io_mode=32)
 
 
+@lru_cache(maxsize=4096)
 def _sources(*groups: tuple[Source, ...]) -> tuple[Source, ...]:
     """Merge groups that are each already sorted, unique and bounded."""
     groups = tuple(group for group in groups if group)
@@ -38,7 +39,8 @@ def _nodes(expr: Expr) -> int:
     return 1 + sum(_nodes(a) for a in expr.args)
 
 
-@dataclass(frozen=True)
+# Not frozen, because that makes construction much slower. Facts are shared, so never modify one.
+@dataclass(slots=True)
 class ValueFact:
     bits: int = 32
     known_mask: int = 0
@@ -63,7 +65,7 @@ class ValueFact:
 
     def join(self, other: ValueFact) -> ValueFact:
         # Provenance and reads are always stored sorted, so a fact joined with itself is unchanged.
-        if self is other:
+        if self is other or self == other:
             return self
         mask = self.known_mask & other.known_mask & ~(self.known_value ^ other.known_value)
         expr = self.expression if self.expression == other.expression else None
@@ -154,6 +156,17 @@ class Meaning:
     clock_mode3: tuple = ()
     ir_routine_summaries: tuple = ()
 
+    def rom_reads(self) -> tuple[RomRead, ...]:
+        """Return the distinct ROM reads in the order that to_dict() lists them."""
+        reads = {}
+        for f in self.functions:
+            facts = [a.output for a in f.accesses if a.output] + [e.value for e in f.expressions]
+            facts += [value for call in f.calls for _, value in call.inputs + call.outputs]
+            facts += [value for r in f.registers for value in (r.address, r.value)]
+            for group in [fact.rom_reads for fact in facts] + [f.rom_reads]:
+                reads.update(dict.fromkeys(group))
+        return tuple(reads)
+
     def to_dict(self) -> dict:
         sources, reads = {}, {}
 
@@ -161,7 +174,7 @@ class Meaning:
             if value is None or type(value) in (int, str, bool):
                 return value
             if isinstance(value, RomRead):
-                key = f't{value.source.table_index}+{value.source.table_offset:#x}:{value.purpose}:rom{value.rom_offset:#x}+{value.size}'
+                key = value.key
                 reads[key] = {f.name: encode(getattr(value, f.name)) for f in fields(value)}
                 return key
             if isinstance(value, Source):
@@ -206,7 +219,7 @@ class _State:
                 self.may_input.add(name)
             if name not in self.may_write:
                 self.must_input.add(name)
-        return self.values.get(name, ValueFact(bits, expression=variable('entry.' + name, bits)))
+        return self.values.get(name) or _entry(name, bits)
 
     def write(self, name: str, value: ValueFact) -> None:
         self.values[name] = value
@@ -215,14 +228,25 @@ class _State:
             self.must_write.add(name)
 
     def join(self, other: _State) -> _State:
-        names = self.values.keys() | other.values.keys()
-        values = {}
-        for name in names:
+        values = dict(self.values)
+        for name in values.keys() | other.values.keys():
+            if values.get(name) is other.values.get(name):
+                continue
             example = self.values[name] if name in self.values else other.values[name]
             values[name] = self.values.get(name, _entry(name, example.bits)).join(
                 other.values.get(name, _entry(name, example.bits)))
         return _State(values, self.may_input | other.may_input, self.must_input & other.must_input,
                       self.may_write | other.may_write, self.must_write & other.must_write)
+
+
+@lru_cache(maxsize=1024)
+def _unknown(reason: str, bits: int = 32) -> ValueFact:
+    return ValueFact(bits, reason=reason)
+
+
+@lru_cache(maxsize=1024)
+def _literal(value: int, bits: int = 32) -> ValueFact:
+    return ValueFact.literal(value, bits)
 
 
 @lru_cache(maxsize=1024)
@@ -268,12 +292,12 @@ class _Analysis:
         self.notes.add(reason)
         for name in list(state.values):
             if _shared(name):
-                state.values[name] = ValueFact(state.values[name].bits, reason=reason)
+                state.values[name] = _unknown(reason, state.values[name].bits)
         # Future reads of untouched PS/context are unknown too, never fresh inputs.
         for i in range(MAX_PARAMETER_DWORDS):
-            state.values[f'PS[{i}]'] = ValueFact(reason=reason)
+            state.values[f'PS[{i}]'] = _unknown(reason)
         for name, bits in _CONTEXT.items():
-            state.values['ctx.' + name] = ValueFact(bits, reason=reason)
+            state.values['ctx.' + name] = _unknown(reason, bits)
         state.must_input.clear()
         state.must_write.clear()
 
@@ -302,7 +326,7 @@ class _Analysis:
 
     def evaluate(self, e: Expr, state: _State, function: Function, base: int) -> ValueFact:
         if e.kind == 'constant':
-            return ValueFact.literal(int(e.value), e.bits)
+            return _literal(e.value, e.bits)
         if e.kind == 'variable':
             return self.read(state, str(e.value), e.bits)
         if e.kind == 'intrinsic' and e.value in ('ps_read', 'ws_read'):
@@ -439,7 +463,6 @@ class _Analysis:
         if op.source.table_index != self.root:
             return
         key = (op.source.table_index, op.source.table_offset, index, role)
-        value = value.sourced(op.source)
         if key in self.expressions:
             value = self.expressions[key].value.join(value)
         self.expressions[key] = ExpressionFact(op.source, index, role, value)
