@@ -61,6 +61,10 @@ class RomRead:
     purpose: str = 'rom_read32le'
     claim: str = 'conditional-may-read'
 
+    @property
+    def key(self) -> str:
+        return f'{self.source.key}:{self.purpose}:rom{self.rom_offset:#x}+{self.size}'
+
 
 def merge_reads(*groups: tuple[RomRead, ...]) -> tuple[RomRead, ...]:
     if not any(groups):
