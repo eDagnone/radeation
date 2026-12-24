@@ -239,6 +239,14 @@ class RealRomTests(unittest.TestCase):
                 field[metadata] = not field[metadata] if metadata == 'editable' else field[metadata] + 1
                 with self.subTest(name=name, metadata=metadata), self.assertRaises(BiosError):
                     engine.import_document(forged)
+            # Values that compare equal must still have the exported type.
+            for metadata, convert in (('size', float), ('editable', int), ('bits', float)):
+                forged = copy.deepcopy(original)
+                field = next(f for f in forged['fields'] if f['path'].startswith('combios.'))
+                field[metadata] = convert(field[metadata])
+                self.assertEqual(forged, original)
+                with self.subTest(name=name, converted=metadata), self.assertRaises(BiosError):
+                    engine.import_document(forged)
 
     def test_each_new_parameter_save_reopen_changes_only_literal_and_integrity(self) -> None:
         for name in SAMPLES:

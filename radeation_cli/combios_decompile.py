@@ -3,11 +3,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 import hashlib
-import json
-from pathlib import Path
 
 from .binary import BiosError
-from .combios import Instruction, Script, discover, native_profile
+from .combios import Instruction, Script, discover, native_profile, native_profiles
 
 PLL_NAMES = {
     0x01: 'CLK_PIN_CNTL', 0x02: 'PPLL_CNTL', 0x03: 'PPLL_REF_DIV',
@@ -45,11 +43,15 @@ PARAMETERS = (
     ('mmio', 0x180, 'display0_read_latency', 'Display 0 initial memory read latency encoding', 8, 4),
     ('mmio', 0x180, 'display1_read_latency', 'Display 1 initial memory read latency encoding', 12, 4),
 )
+PARAMETER_MASKS = {
+    target: [((1 << bits) - 1) << low for space, address, _, _, low, bits in PARAMETERS
+             if (space, address) == target]
+    for target in {(space, address) for space, address, *_ in PARAMETERS}}
 
 
 def register_name(space: str, address: int) -> str:
     names = PLL_NAMES if space == 'pll' else MMIO_NAMES if space == 'mmio' else {}
-    return f'{space}[{names.get(address, f"0x{address:04x}")}]'
+    return f'{space}[{names.get(address) or f"0x{address:04x}"}]'
 
 
 def _statement(instruction: Instruction) -> str:
@@ -133,13 +135,15 @@ def recover_parameters(scripts: Iterable[Script]) -> list[dict]:
     for script in scripts:
         if not _has_known_effects(script):
             continue
+        writes = {}
+        for i in reversed(script.instructions):
+            if (i.space, i.address) in PARAMETER_MASKS and i.operation in ('write', 'mask'):
+                writes.setdefault((i.space, i.address), []).append(i)
+        if any(i.space == 'io' for i in script.instructions):
+            writes.pop(('mmio', 0x180), None)
         for space, address, key, label, low, bits in PARAMETERS:
-            if space == 'mmio' and any(i.space == 'io' for i in script.instructions):
-                continue
             mask = ((1 << bits) - 1) << low
-            for i in reversed(script.instructions):
-                if (i.space, i.address) != (space, address) or i.operation not in ('write', 'mask'):
-                    continue
+            for i in writes.get((space, address), ()):
                 if i.operation == 'mask' and i.and_mask & mask == mask and i.value & mask == 0:
                     continue
                 if i.operation == 'mask' and i.and_mask & mask:
@@ -157,28 +161,40 @@ def recover_parameters(scripts: Iterable[Script]) -> list[dict]:
     return parameters
 
 
+def _occupied_bits(fields: Iterable[dict], scripts: Sequence[Script]) -> set[int]:
+    """Return the ROM bits that fields store, omitting any outside the scripts."""
+    start = min((script.offset for script in scripts), default=0)
+    end = max((script.end for script in scripts), default=0)
+    occupied = set()
+    for field in fields:
+        for target in (field, *field.get('aliases', []),
+                       *(dict(offset=item['offset'], size=16) for item in field.get('glyph_aliases', []))):
+            if target['offset'] < end and target['offset'] + target['size'] > start:
+                low = target['offset'] * 8 + target.get('low', 0)
+                occupied.update(range(low, low + target.get('bits', target['size'] * 8)))
+    return occupied
+
+
 def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] = (), *,
                      protected_regions: Sequence[dict] = ()) -> list[dict]:
     """Partition PLL stream storage into source-mapped, independent rows."""
-    occupied = set()
-    for field in occupied_fields:
-        for target in (field, *field.get('aliases', []),
-                       *(dict(offset=item['offset'], size=16) for item in field.get('glyph_aliases', []))):
-            start = target['offset'] * 8 + target.get('low', 0)
-            occupied.update(range(start, start + target.get('bits', target['size'] * 8)))
+    scripts = [script for script in scripts
+               if script.name in ('pll_init', 'dyn_clk_1') and _has_known_effects(script)]
+    occupied = _occupied_bits(occupied_fields, scripts)
+    protected_regions = [region for region in protected_regions if any(
+        region['offset'] < script.end and region['offset'] + region['size'] > script.offset
+        for script in scripts)]
     rows = []
     for script in scripts:
-        if script.name not in ('pll_init', 'dyn_clk_1') or not _has_known_effects(script):
-            continue
         for i in script.instructions:
+            relative = i.offset - script.offset
+            target = register_name(i.space, i.address) if i.space else i.operation
             named_mask = 0
             preserve_mask = 0
-            for space, address, _, _, low, bits in PARAMETERS:
-                if (space, address) == (i.space, i.address):
-                    mask = ((1 << bits) - 1) << low
-                    named_mask |= mask
-                    if i.operation == 'mask' and i.and_mask & mask == mask:
-                        preserve_mask |= mask
+            for mask in PARAMETER_MASKS.get((i.space, i.address), ()):
+                named_mask |= mask
+                if i.operation == 'mask' and i.and_mask & mask == mask:
+                    preserve_mask |= mask
             operands = [('opcode', i.offset, 1, 0,
                          'Instruction opcode and register selector determine script structure.')]
             if i.operation == 'mask':
@@ -190,40 +206,43 @@ def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] 
             elif i.operation == 'write':
                 operands.append(('write_literal', i.operand_offset, i.operand_size, 0, None))
             for kind, offset, size, shift, reason in operands:
-                labels = []
-                for bit in range(size * 8):
-                    if offset * 8 + bit in occupied:
-                        labels.append('occupied')
-                        continue
-                    register_bit = shift + bit
-                    blocked = reason
-                    if kind in ('and_mask', 'or_literal', 'write_literal'):
-                        if i.address == 0x0a and register_bit < 8:
-                            blocked = 'PLL reference divider must remain 4 for the Boot clocks backend.'
-                        elif i.address == 0x0a and register_bit < 24:
-                            blocked = 'Stored feedback bytes are coupled to PLL metadata. Edit Boot clocks. The stored operand updates on save and reopen.'
-                        elif i.address in (0x0d, 0x12) and register_bit < 3:
-                            blocked = 'Clock source bits must remain compatible with the Boot clocks backend. Final source encoding is 2.'
-                        elif kind == 'and_mask' and named_mask & (1 << register_bit):
-                            blocked = 'AND mask bits control named parameter recovery and cannot be edited independently.'
-                        elif kind == 'or_literal' and preserve_mask & (1 << register_bit):
-                            blocked = 'OR bits in a preserved named parameter can change its source and cannot be edited independently.'
-                        for region in protected_regions:
-                            if region['offset'] <= offset + bit // 8 < region['offset'] + region['size']:
-                                blocked = region.get('reason', 'Operand storage overlaps verified native interpreter code.')
-                    labels.append(blocked)
+                # Later assignments take precedence. Masks select register bits.
+                labels = [reason] * (size * 8)
+                blocks = []
+                if kind == 'and_mask' and named_mask:
+                    blocks.append((named_mask, 'AND mask bits control named parameter recovery and cannot be edited independently.'))
+                elif kind == 'or_literal' and preserve_mask:
+                    blocks.append((preserve_mask, 'OR bits in a preserved named parameter can change its source and cannot be edited independently.'))
+                if kind in ('and_mask', 'or_literal', 'write_literal'):
+                    if i.address == 0x0a:
+                        blocks.append((0xffff00, 'Stored feedback bytes are coupled to PLL metadata. Edit Boot clocks. The stored operand updates on save and reopen.'))
+                        blocks.append((0xff, 'PLL reference divider must remain 4 for the Boot clocks backend.'))
+                    elif i.address in (0x0d, 0x12):
+                        blocks.append((7, 'Clock source bits must remain compatible with the Boot clocks backend. Final source encoding is 2.'))
+                    for region in protected_regions:
+                        first = max(region['offset'] - offset, 0) * 8
+                        last = min(region['offset'] + region['size'] - offset, size) * 8
+                        if first < last:
+                            blocks.append((((1 << last) - (1 << first)) << shift, region.get(
+                                'reason', 'Operand storage overlaps verified native interpreter code.')))
+                for mask, blocked in blocks:
+                    for bit in range(size * 8):
+                        if mask >> (shift + bit) & 1:
+                            labels[bit] = blocked
+                storage = range(offset * 8, (offset + size) * 8)
+                if not occupied.isdisjoint(storage):
+                    labels = ['occupied' if bit in occupied else label for bit, label in zip(storage, labels)]
                 low = 0
                 while low < len(labels):
-                    high = low + 1
+                    high = low + 1 if blocks or 'occupied' in labels else len(labels)
                     while high < len(labels) and labels[high] == labels[low]:
                         high += 1
                     blocked = labels[low]
                     if blocked != 'occupied':
-                        relative = i.offset - script.offset
                         rows.append(dict(
                             path=f'combios.operands.{script.name}.{relative:04x}.{kind}.{low}',
                             group=f'COMBIOS {script.name} operands',
-                            name=f'+{relative:#06x} {register_name(i.space, i.address) if i.space else i.operation} {kind.replace("_", " ")} [{high - 1}:{low}]',
+                            name=f'+{relative:#06x} {target} {kind.replace("_", " ")} [{high - 1}:{low}]',
                             offset=offset, size=size, low=low, bits=high - low,
                             editable=blocked is None, reason=blocked,
                             script=script.name, instruction_offset=i.offset,
@@ -234,7 +253,20 @@ def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] 
     return rows
 
 
-def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) -> dict:
+def _recover(data: bytes | bytearray, scripts: Sequence[Script], profile: str,
+             fields: Iterable[dict]) -> tuple[list[dict], list[dict]]:
+    parameters = recover_parameters(scripts)
+    protected = list(next(p['regions'] for p in native_profiles() if p['name'] == profile))
+    header = int.from_bytes(data[0x48:0x4a], 'little')
+    integrity = int.from_bytes(data[header + 14:header + 16], 'little')
+    if integrity:
+        protected.append(dict(offset=integrity, size=64,
+                              reason='Operand storage overlaps generated ROM integrity data.'))
+    operands = recover_operands(scripts, (*fields, *parameters), protected_regions=protected)
+    return parameters, operands
+
+
+def decompile(data: bytes | bytearray) -> dict:
     data = bytes(data)
     scripts, diagnostics = discover(data)
     from .rabit import _parse
@@ -248,21 +280,12 @@ def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) 
     profile = native_profile(data)
     if profile is None:
         diagnostics.append('Unverified native interpreter; only bounded editor controls are editable, and native register effects are not established')
-    parameters = [] if diagnostics else recover_parameters(scripts)
-    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
-    protected = list(next((p['regions'] for p in profiles if p['name'] == profile), ()))
-    header = int.from_bytes(data[0x48:0x4a], 'little')
-    integrity = int.from_bytes(data[header + 14:header + 16], 'little')
-    if integrity:
-        protected.append(dict(offset=integrity, size=64,
-                              reason='Operand storage overlaps generated ROM integrity data.'))
-    operands = [] if diagnostics else recover_operands(
-        scripts, (*fields, *existing_fields, *parameters), protected_regions=protected)
+    parameters, operands = ([], []) if diagnostics else _recover(data, scripts, profile, fields)
     for row in operands:
         raw = int.from_bytes(data[row['offset']:row['offset'] + row['size']], 'little')
         row['value'] = (raw >> row['low']) & ((1 << row['bits']) - 1)
     lifted = [lift_script(script) for script in scripts]
-    if data[header] < 8:
+    if data[int.from_bytes(data[0x48:0x4a], 'little')] < 8:
         for script in lifted:
             script['statements'] = [dict(offset=script['offset'], text='opaque_native_stream();')]
             script['registers'] = []
@@ -278,23 +301,24 @@ def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) 
 
 
 def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
-               add: Callable[..., dict], *, device_class: int | None) -> None:
-    # R300 register names also require the native-profile check in decompile().
+               add: Callable[..., dict], *, device_class: int | None,
+               occupied_fields: Sequence[dict] = ()) -> None:
+    """Add script fields. Operands also avoid occupied_fields, which the caller does not export."""
+    # R300 register names also require the native-profile check.
     if device_class not in (5, 6):
         return
-    from .binary import BiosError
+    profile = native_profile(data)
+    if profile is None:
+        return
     try:
-        result = decompile(data, existing_fields=existing_fields)
+        scripts, diagnostics = discover(data)
     except BiosError:
         return
-    occupied = set()
-    for field in existing_fields:
-        for target in (field, *field.get('aliases', []),
-                       *(dict(offset=item['offset'], size=16) for item in field.get('glyph_aliases', []))):
-            low = target.get('low', 0)
-            occupied.update(range(target['offset'] * 8 + low,
-                                  target['offset'] * 8 + low + target.get('bits', target['size'] * 8)))
-    for parameter in result['parameters']:
+    if diagnostics:
+        return
+    parameters, operands = _recover(data, scripts, profile, (*existing_fields, *occupied_fields))
+    occupied = _occupied_bits(existing_fields, scripts)
+    for parameter in parameters:
         start = parameter['offset'] * 8 + parameter['low']
         locations = set(range(start, start + parameter['bits']))
         if locations & occupied:
@@ -305,10 +329,7 @@ def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
                     unit='register encoding', description=parameter['name'] + '.')
         if parameter['bits'] == 1:
             field['choices'] = [dict(value=0, label='Disabled'), dict(value=1, label='Enabled')]
-    for row in result['operands']:
-        start = row['offset'] * 8 + row['low']
-        if occupied.intersection(range(start, start + row['bits'])):
-            continue
+    for row in operands:
         field = add(row['path'], row['group'], row['name'], row['offset'], row['size'],
                     low=row['low'], bits=row['bits'], editable=row['editable'],
                     reason=row['reason'], unit='raw script encoding',

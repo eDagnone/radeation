@@ -1,5 +1,5 @@
 """Memory controls recovered from RaBiT 2.2.1's register getters and setters."""
-from .binary import BiosError, Image
+from .binary import BiosError
 from .memory_timing_names import timing_name
 
 # 0x408250/0x408580, selected by ASIC classes 5 and 6. Labels are the
@@ -38,8 +38,7 @@ _ATOM_PROFILE_PREFIX = bytes.fromhex(
     '3e0d406e004775003e0d40890047c9003e0d409d00471d01437101')
 
 
-def _atom_memory(data, add, table) -> dict:
-    image = Image(data)
+def _atom_memory(data, image, add, table) -> dict:
     commands = {t['index']: t for t in image.tables if t['kind'] == 'command'}
     dynamic = commands.get(63)
     if dynamic and (dynamic['format'], dynamic['revision'], dynamic['size']) == (2, 1, 1493):
@@ -214,9 +213,9 @@ def _timings(data, registers, definitions, add, device_id) -> None:
             field['aliases'] = [dict(offset=offset, size=width, low=4, bits=3)]
 
 
-def parse_memory(data, *, atom, header, device_class, device_id, add, table):
-    if atom:
-        return _atom_memory(data, add, table) if device_class == 10 else {}
+def parse_memory(data, image, *, header, device_class, device_id, add, table):
+    if image:
+        return _atom_memory(data, image, add, table) if device_class == 10 else {}
     registers = _combios_registers(data, header, table)
     if device_class in (5, 6):
         _timings(data, registers, COMBIOS_TIMINGS, add, device_id)

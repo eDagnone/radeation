@@ -110,7 +110,7 @@ class DecompileCorpusTests(unittest.TestCase):
                 digest = hashlib.sha256(original).hexdigest()
                 self.assertNotIn(digest, hashes)
                 hashes.add(digest)
-                module, function = ((combios_decompile, 'decompile') if name.startswith('R9700')
+                module, function = ((combios_decompile, 'recover_operands') if name.startswith('R9700')
                                     else (atom_decompile, 'decompile_rom') if name.startswith('RX7700')
                                     else (atom_decompile, 'survey_rom'))
                 # Earlier tests may have opened this ROM. Drop their results to observe a first load.

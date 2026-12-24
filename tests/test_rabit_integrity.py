@@ -1,10 +1,11 @@
+import random
 import struct
 import os
 import unittest
 from pathlib import Path
 
 from radeation_cli.binary import BiosError
-from radeation_cli.rabit_integrity import _des, _Rom, _sha0, normalize
+from radeation_cli.rabit_integrity import _des, _Rom, _rotate_checksum, _sha0, normalize
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +15,16 @@ SAMPLES = ('X1800XT.PowerColor.256.051123.rom', 'X550.RV370.256.050809.rom', 'R9
 
 
 class CryptoTests(unittest.TestCase):
+    def test_rotate_checksum_matches_native_byte_loop(self) -> None:
+        generator = random.Random(0)
+        for length in (*range(260), 511, 512, 513, 4095, 53248, 65536):
+            for data in (generator.randbytes(length), bytes(length // 2) + b'\xff' * (length - length // 2)):
+                expected = 0
+                for byte in data:
+                    expected = ((expected << 1 | expected >> 31) & 0xffffffff) ^ byte
+                with self.subTest(length=length):
+                    self.assertEqual(_rotate_checksum(data), expected)
+
     def test_sha0_published_vectors(self) -> None:
         for message, expected in (
                 (b'', 'f96cea198ad1dd5617ac084a3d92c6107708c0ef'),

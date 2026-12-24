@@ -79,9 +79,8 @@ def main(argv: Iterable[str] | None = None) -> int:
             data = args.input.read_bytes()
             from . import rabit
             if rabit.supports(data):
-                document = rabit.export_document(data)
-                print(json.dumps(dict(size=len(data), format=document['format'],
-                                      **document['bios']), indent=2))
+                print(json.dumps(dict(size=len(data), format=rabit.SCHEMA,
+                                      **rabit.inspect_layout(data)), indent=2))
                 return 0
             image = Image(data, strict=False)
             print(json.dumps(dict(size=len(image.data), layout=image.layout(), tables=image.tables,
