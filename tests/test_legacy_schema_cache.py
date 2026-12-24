@@ -7,10 +7,11 @@ import unittest
 from unittest.mock import patch
 
 from radeation_cli import engine
+from radeation_cli.legacy import FIRMWARE_SAMPLES
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/HD6970.ATI.2048.101124.rom'
-SCHEMA = ROOT / 'bios/json' / (ROM.name + '.json')
+SCHEMA = engine.SCHEMAS / (ROM.name + '.json')
 
 
 class IdentificationTests(unittest.TestCase):
@@ -45,7 +46,17 @@ class IdentificationTests(unittest.TestCase):
                 self.identify(text)
 
 
-@unittest.skipUnless(ROM.is_file() and SCHEMA.is_file(), 'ROM corpus is not installed')
+class LayoutFileTests(unittest.TestCase):
+    def test_layouts_are_installed_without_values_from_their_roms(self) -> None:
+        paths = [path for path, *_ in engine._schema_files()]
+        self.assertLessEqual({name + '.json' for name in FIRMWARE_SAMPLES.values()}, {path.name for path in paths})
+        for path in paths:
+            with self.subTest(path=path.name):
+                fields = json.loads(path.read_text())['fields']
+                self.assertFalse([field for field in fields if 'original_display' in field])
+
+
+@unittest.skipUnless(ROM.is_file(), 'ROM corpus is not installed')
 class SchemaCacheTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

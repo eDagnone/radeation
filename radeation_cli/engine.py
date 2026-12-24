@@ -15,7 +15,7 @@ from . import codec, object_edit, object_schema, powerplay, table_status
 from .table_edit import replace_table
 from .part_number import refresh_fields as refresh_strings
 
-SCHEMAS = Path(__file__).resolve().parents[1] / 'bios/json'
+SCHEMAS = Path(__file__).with_name('legacy_layouts')
 
 
 def _refresh_schema(data: bytes, image: Image, schema: dict) -> dict:
@@ -49,7 +49,7 @@ def _refresh_schema(data: bytes, image: Image, schema: dict) -> dict:
 
 
 def _schema_files() -> tuple[tuple, ...]:
-    paths = sorted([*SCHEMAS.glob('*.rom.json'), *SCHEMAS.glob('*.bin.json')])
+    paths = sorted(SCHEMAS.glob('*.json'))
     return tuple((path, (stat := path.stat()).st_mtime_ns, stat.st_ctime_ns, stat.st_size) for path in paths)
 
 

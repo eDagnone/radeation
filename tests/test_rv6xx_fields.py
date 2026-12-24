@@ -21,7 +21,7 @@ class RV6xxFieldTests(unittest.TestCase):
         for name, count in SAMPLES.items():
             with self.subTest(rom=name):
                 data = (ROOT / 'bios' / name).read_bytes()
-                captured = json.loads((engine.SCHEMAS / (name + '.json')).read_text())
+                captured = json.loads((ROOT / 'bios/json' / (name + '.json')).read_text())
                 self.assertEqual(captured['capture']['source_sha256'], hashlib.sha256(data).hexdigest())
                 schema = engine.schema_for(data)
                 self.assertEqual(schema['sample'], name)
