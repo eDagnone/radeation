@@ -27,9 +27,7 @@ Requires Bash and Python 3 with `venv` support. From the repository root:
 ./radeation-cli --help            # List CLI commands
 ```
 
-The launchers create `.venv` and install dependencies automatically. `radeation-cli` does not use Qt, so only `radeation` installs it. The first run of each needs internet access.
-
-If your `.venv` predates the switch from `PySide6` to `PySide6_Essentials`, it still holds about 430 MB of unused Qt packages. Run `rm -rf .venv` to have the next launch rebuild it without them. Do not remove them with `pip uninstall`: they share files with `PySide6_Essentials`.
+The launchers create `.venv` and install dependencies automatically. The first run needs internet access.
 
 ## Edit a BIOS
 
