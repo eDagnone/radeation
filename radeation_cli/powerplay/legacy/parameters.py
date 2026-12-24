@@ -1,4 +1,5 @@
 """Parameter values and trusted firmware field descriptions."""
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 import json
@@ -7,11 +8,11 @@ from .binary import PowerPlayError, unsigned
 
 
 @lru_cache(maxsize=1)
-def definitions():
+def definitions() -> dict[str, dict[str, dict]]:
     return json.loads(Path(__file__).with_name('definitions.json').read_text())
 
 
-def description(name, asic):
+def description(name: str, asic: str) -> dict:
     try:
         return definitions()['SI' if asic == 'SI' else 'nonSI'][name]
     except KeyError as error:
@@ -25,15 +26,15 @@ class Parameter:
     value: int
 
     @classmethod
-    def create(cls, name, label, asic):
+    def create(cls, name: str, label: str, asic: str) -> "Parameter":
         return cls(name, label.lstrip('#'), description(name, asic)['default'])
 
-    def describe(self, asic):
+    def describe(self, asic: str) -> dict:
         spec = description(self.name, asic)
         return dict(name=self.name, label=self.label, value=self.value,
                     **{key: spec[key] for key in ('minimum', 'maximum', 'bit_mask', 'units', 'decimals')})
 
-    def edit(self, value, asic):
+    def edit(self, value: int, asic: str) -> None:
         unsigned(value, 64, self.name)
         if value == self.value:
             return
@@ -42,17 +43,17 @@ class Parameter:
             raise PowerPlayError(f'{self.name}: {value} exceeds bounds or bit mask')
         self.value = value
 
-    def extract(self, value, asic):
+    def extract(self, value: int, asic: str) -> None:
         spec = description(self.name, asic)
         self.value = (value >> spec['shift']) & spec['bit_mask']
 
-    def insert(self, value, asic):
+    def insert(self, value: int, asic: str) -> int:
         spec = description(self.name, asic)
         mask = spec['bit_mask'] << spec['shift']
         return (value & ~mask) | ((self.value & spec['bit_mask']) << spec['shift'])
 
 
-def flags_value(parameters, asic):
+def flags_value(parameters: Iterable[Parameter], asic: str) -> int:
     result = 0
     for parameter in parameters:
         result = parameter.insert(result, asic)

@@ -14,10 +14,10 @@ ROMS = sorted(path for path in (ROOT / 'bios').glob('*.rom')
 
 
 class LegacyPowerPlayDocumentTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.data = (ROOT / 'bios/HD5870.Asus.1024.090914.rom').read_bytes()
 
-    def test_old_edited_json_enrichment_preserves_edits_and_allows_new_edits(self):
+    def test_old_edited_json_enrichment_preserves_edits_and_allows_new_edits(self) -> None:
         document = engine.export_document(self.data)
         del document['powerplay']
         field = next(f for f in document['fields'] if f['name'] == 'Subsystem vendor ID' and f['editable'])
@@ -31,7 +31,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
         refreshed = engine.export_document(engine.import_document(opened.data))
         self.assertEqual(next(f['value'] for f in refreshed['fields'] if f['path'] == field['path']), field['value'])
 
-    def test_full_documents_export_and_round_trip_all_six_roms(self):
+    def test_full_documents_export_and_round_trip_all_six_roms(self) -> None:
         self.assertEqual(len(ROMS), 6)
         for path in ROMS:
             with self.subTest(rom=path.name):
@@ -42,7 +42,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
                 del document['powerplay']
                 self.assertEqual(engine.import_document(document), data)
 
-    def test_clock_edits_change_only_the_selected_bytes_and_reread(self):
+    def test_clock_edits_change_only_the_selected_bytes_and_reread(self) -> None:
         for path in ROMS:
             with self.subTest(rom=path.name):
                 data = path.read_bytes()
@@ -60,7 +60,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
                                  ['fields']['EngineClock']['value'], field['value'])
                 self.assertEqual(engine.import_document(refreshed), output)
 
-    def test_invalid_powerplay_metadata_and_references_rejected(self):
+    def test_invalid_powerplay_metadata_and_references_rejected(self) -> None:
         document = engine.export_document(self.data)
         for key in ('source', 'table'):
             with self.subTest(metadata=key):
@@ -72,7 +72,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'missing clocks record'):
             engine.import_document(document)
 
-    def test_structural_table_change_cannot_accompany_powerplay_edit(self):
+    def test_structural_table_change_cannot_accompany_powerplay_edit(self) -> None:
         document = engine.export_document(self.data)
         document['powerplay']['sections']['clocks']['records'][0]['fields']['EngineClock']['value'] += 100
         status = next(field for field in document['fields'] if field['name'] == 'PowerPlayInfo'
@@ -81,7 +81,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'separately from structural'):
             engine.import_document(document)
 
-    def test_unchanged_powerplay_allows_disabling_table(self):
+    def test_unchanged_powerplay_allows_disabling_table(self) -> None:
         document = engine.export_document(self.data)
         status = next(field for field in document['fields'] if field['name'] == 'PowerPlayInfo'
                       and field['kind'] == 'table_status')
@@ -90,7 +90,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
         self.assertIsNone(engine._powerplay_document(output))
         self.assertNotIn('powerplay', engine.export_document(output))
 
-    def test_overlapping_scalar_edit_rejected_without_losing_unrelated_edits(self):
+    def test_overlapping_scalar_edit_rejected_without_losing_unrelated_edits(self) -> None:
         schema = engine.schema_for(self.data)
         pp = powerplay.read_document(self.data)
         fields = pp['sections']['clocks']['records'][0]['fields']
@@ -111,7 +111,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
             self.assertEqual(clocks['EngineClock']['value'], fields['EngineClock']['value'] + 100)
             self.assertEqual(clocks['VDDCI']['value'], fields['VDDCI']['value'] + 200)
 
-    def test_unsupported_and_empty_tables_skipped_but_malformed_supported_table_rejected(self):
+    def test_unsupported_and_empty_tables_skipped_but_malformed_supported_table_rejected(self) -> None:
         table = Image(self.data).table('data', 15)
         start = table['offset']
         unsupported = bytearray(self.data)

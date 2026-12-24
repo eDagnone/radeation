@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NativeCommandRepairTests(unittest.TestCase):
-    def test_damaged_rom_compatibility_save_matches_original(self):
+    def test_damaged_rom_compatibility_save_matches_original(self) -> None:
         data = (ROOT / 'bios/HD6770.172721.rom').read_bytes()
         document = engine.export_document(data)
         saved = engine.import_document(document, save_mode='atombios',

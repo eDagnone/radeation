@@ -13,7 +13,7 @@ class SummaryPriorityTests(TestCase):
     fixture = contracts.SummaryContractTests.fixture
     summary = contracts.SummaryContractTests.summary
     compare = contracts.SummaryContractTests.compare
-    def test_optional_reads_and_writes_reconverge_without_path_fanout(self):
+    def test_optional_reads_and_writes_reconverge_without_path_fanout(self) -> None:
         data, program = self.fixture('4a25940301 441b00 0200019503 0105100009000000 0200029603 5b')
         summary = self.summary(data, program, limits=SummaryLimits(paths=1))
         self.assertTrue(summary.complete)
@@ -36,7 +36,7 @@ class SummaryPriorityTests(TestCase):
                 with self.assertRaises(ValueError):
                     predict(summary, reads[:1] + [extra] + reads[1:], entry_bindings(inputs))
 
-    def test_repeated_diamonds_keep_each_optional_observation_fresh(self):
+    def test_repeated_diamonds_keep_each_optional_observation_fresh(self) -> None:
         body = bytearray()
         for _ in range(6):
             body.extend(bytes.fromhex('4a25940301'))
@@ -51,7 +51,7 @@ class SummaryPriorityTests(TestCase):
                                  dict(domain='MMIO', address=0x395, values=[7, 8, 9, 10, 11, 12])])
             self.compare(data, program, summary, inputs)
 
-    def test_symbolic_unsigned_and_signed_shift_domains(self):
+    def test_symbolic_unsigned_and_signed_shift_domains(self) -> None:
         for name, body, maximum in (
                 ('ws_bit', '03014300 02020144 5b', 31),
                 ('shl32', '02050101000000 6e010100 5b', 32),
@@ -68,7 +68,7 @@ class SummaryPriorityTests(TestCase):
                     with self.assertRaises(ValueError):
                         predict(summary, [], entry_bindings(inputs))
 
-    def test_select_guards_an_undefined_shift_arm(self):
+    def test_select_guards_an_undefined_shift_arm(self) -> None:
         data, program = self.fixture('0305004d000000 5b', workspace=1)
         function = next(f for f in program.functions if f.table['index'] == 49)
         operation = function.blocks[0].operations[0]
@@ -90,7 +90,7 @@ class SummaryPriorityTests(TestCase):
             self.assertEqual(expression_value(summary.returning_paths[0].condition, bindings), int(not condition or count < 31))
             self.assertEqual(expression_value(summary.incomplete_paths[0].condition, bindings), int(bool(condition) and count >= 31))
 
-    def test_calls_and_unknown_scratch_aliases_keep_ordinary_guarded_paths(self):
+    def test_calls_and_unknown_scratch_aliases_keep_ordinary_guarded_paths(self) -> None:
         data, program = self.fixture('4a25940301 441000 523b 5b')
         summary = self.summary(data, program)
         self.assertEqual(len(summary.returning_paths), 2)
@@ -102,7 +102,7 @@ class SummaryPriorityTests(TestCase):
         self.assertTrue(any('invalidated' in r.reason for r in summary.incomplete_paths))
         self.compare(data, program, summary, dict(reads=[dict(domain='MMIO', address=0x394, values=[0])]))
 
-    def test_polling_with_symbolic_shift_keeps_undefined_domain_residual(self):
+    def test_polling_with_symbolic_shift_keeps_undefined_domain_residual(self) -> None:
         data, program = self.fixture('03014300 4a02940344 490a00 5b')
         summary = self.summary(data, program, limits=SummaryLimits(paths=4, steps=100))
         self.assertTrue(any('undefined ws_bit' in r.reason for r in summary.incomplete_paths))

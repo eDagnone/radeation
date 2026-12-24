@@ -16,7 +16,7 @@ SAMPLES = {
 
 
 class RV6xxPowerPlayTests(unittest.TestCase):
-    def test_real_tables_preserve_values_references_and_bytes(self):
+    def test_real_tables_preserve_values_references_and_bytes(self) -> None:
         for name, (states, clocks, engine, memory) in SAMPLES.items():
             with self.subTest(rom=name):
                 data = (ROOT / 'bios' / name).read_bytes()
@@ -48,7 +48,7 @@ class RV6xxPowerPlayTests(unittest.TestCase):
                 self.assertEqual(edited, bytes(expected))
                 self.assertEqual(read_document(edited)['sections']['states'], sections['states'])
 
-    def test_malformed_header_and_array_bounds_remain_rejected(self):
+    def test_malformed_header_and_array_bounds_remain_rejected(self) -> None:
         data = (ROOT / 'bios' / next(iter(SAMPLES))).read_bytes()
         raw, _ = extract_table(data)
         for size in (1, 36, 38, 65535):
@@ -70,7 +70,7 @@ class RV6xxPowerPlayTests(unittest.TestCase):
                 with self.assertRaises(BiosError):
                     read_document(bytes(malformed))
 
-    def test_format6_does_not_accept_zero_header_size(self):
+    def test_format6_does_not_accept_zero_header_size(self) -> None:
         raw, _ = extract_table((ROOT / 'bios' / next(iter(SAMPLES))).read_bytes())
         malformed = bytearray(raw)
         malformed[2] = 6

@@ -22,14 +22,14 @@ ROM = ROOT / 'bios/RX580.Asus.8192.170328.rom'
 
 class LinkedCurvesTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.doc = EditorDocument.load(ROM)
         self.graph = next(g for g in curves(self.doc) if 'Vddc Lookup' in g.title)
 
-    def test_actual_lookup_join_and_virtual_voltage_gap(self):
+    def test_actual_lookup_join_and_virtual_voltage_gap(self) -> None:
         widget = CurveWidget(self.doc, self.graph)
         voltage = self.graph.traces[0]
         core = next(t for t in self.graph.traces if t.label == 'Core frequency')
@@ -56,7 +56,7 @@ class LinkedCurvesTests(unittest.TestCase):
         self.doc.undo()
         self.assertIsNone(widget.trace_points(voltage)[virtual_index])
 
-    def test_real_drag_both_axes_sidebar_undo_and_persistence(self):
+    def test_real_drag_both_axes_sidebar_undo_and_persistence(self) -> None:
         voltage = self.graph.traces[0]
         for p in voltage.points:
             if p.y.value >= 0xff00:
@@ -95,7 +95,7 @@ class LinkedCurvesTests(unittest.TestCase):
                 self.assertEqual(EditorDocument.load(path).by_key[memory.key].value, memory.value)
         widget.close()
 
-    def test_curves_first_and_real_sidebar(self):
+    def test_curves_first_and_real_sidebar(self) -> None:
         window = MainWindow()
         self.assertTrue(window.open_path(str(ROM)))
         self.assertEqual(window.tabs.tabText(0), 'Curves')
@@ -107,7 +107,7 @@ class LinkedCurvesTests(unittest.TestCase):
         window.document.saved_values = window.document.values()
         window.close()
 
-    def test_tonga_rail_selection_rebuilds_and_undoes(self):
+    def test_tonga_rail_selection_rebuilds_and_undoes(self) -> None:
         window = MainWindow()
         self.assertTrue(window.open_path(str(ROOT / 'bios/R9380X.Asus.4096.151105.rom')))
         def core_graph():
@@ -121,7 +121,7 @@ class LinkedCurvesTests(unittest.TestCase):
         self.assertIn('Vddgfx', core_graph().series.title)
         window.close()
 
-    def test_independent_pp6_tables_only_overlay_verified_alignment(self):
+    def test_independent_pp6_tables_only_overlay_verified_alignment(self) -> None:
         samples = ('HD7770.Asus.2048.130410.rom', 'HD7870.Sapphire.2048.original.rom',
                    'HD7970.XFX.3072.120715.rom', 'R7260X.Asus.2048.140611.rom',
                    'R9280X.Sapphire.3072.140727.rom', 'R9290X.Asus.4096.140805.rom')

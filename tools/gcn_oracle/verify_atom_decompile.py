@@ -5,6 +5,7 @@ padding. Failed reference runs stay inconclusive even if another input succeeds.
 """
 import argparse
 import copy
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 import hashlib
 import json
@@ -18,12 +19,12 @@ from radeation_cli.atom_descriptors import assess_inputs, decode_descriptors, st
 SCHEMA = 'atombios-execution-v1'
 
 
-def parse_trace(text):
+def parse_trace(text: str) -> list[tuple[int, int, str, int, int]]:
     return [tuple([int(t), int(o), d, int(a, 16), int(v, 16)])
             for t, o, d, a, v in (line.split() for line in text.splitlines() if not line.startswith('@'))]
 
 
-def parse_execution(text, returncode=0, diagnostic=''):
+def parse_execution(text: str, returncode: int = 0, diagnostic: str = '') -> ExecutionResult:
     result = ExecutionResult(writes=parse_trace(text))
     schemas = []
     write_index = 0
@@ -101,7 +102,7 @@ def parse_execution(text, returncode=0, diagnostic=''):
     return result
 
 
-def execute(data, program, table, seed, inputs=None):
+def execute(data: bytes, program: dict, table: int, seed: int, inputs: dict | None = None) -> ExecutionResult:
     machine = Machine(data, program, seed, inputs=inputs)
     try:
         machine.call(table)
@@ -110,14 +111,14 @@ def execute(data, program, table, seed, inputs=None):
         return machine.result(f'{type(error).__name__}: {error}')
 
 
-def input_arguments(inputs):
+def input_arguments(inputs: dict) -> list[str]:
     args = [f'{int(index)}={value}' for index, value in inputs.get('parameters', {}).items()]
     args.extend(f'--read={r["domain"]}:{r["address"]}=' + ','.join(map(str, r['values']))
                 for r in inputs.get('reads', []))
     return args
 
 
-def run_binary(executable, rom, table, seed, inputs):
+def run_binary(executable: Path, rom: Path, table: int, seed: int, inputs: dict) -> tuple[ExecutionResult, dict]:
     command = [str(executable.resolve()), str(rom.resolve()), str(table), str(seed), '--state', *input_arguments(inputs)]
     try:
         process = subprocess.run(command, capture_output=True, text=True, timeout=10)
@@ -132,7 +133,7 @@ def run_binary(executable, rom, table, seed, inputs):
     return result, metadata
 
 
-def difference(expected, actual, path=''):
+def difference(expected: object, actual: object, path: str = '') -> dict | None:
     """First semantic difference, including absent values and length changes."""
     if isinstance(expected, dict) and isinstance(actual, dict):
         for key in sorted(expected.keys() | actual.keys()):
@@ -154,11 +155,12 @@ def difference(expected, actual, path=''):
     return None
 
 
-def read_capable(result):
+def read_capable(result: ExecutionResult) -> bool:
     return RAW_HARDWARE_CAPABILITY in result.capabilities
 
 
-def execution_difference(expected, actual, require_reads=False):
+def execution_difference(expected: ExecutionResult, actual: ExecutionResult,
+                         require_reads: bool = False) -> dict | None:
     """Compare legacy semantic state plus independently observed physical IO.
 
     A v1 oracle without the capability still supports legacy state verification;
@@ -175,7 +177,7 @@ def execution_difference(expected, actual, require_reads=False):
     return None
 
 
-def edges(result):
+def edges(result: ExecutionResult) -> set[tuple[int, int, int]]:
     previous, found = {}, set()
     for visit in result.visits:
         call, table, offset = visit['call'], visit['table'], visit['offset']
@@ -185,7 +187,7 @@ def edges(result):
     return found
 
 
-def control_checks(result):
+def control_checks(result: ExecutionResult) -> list[dict]:
     controls = []
     if result.final is None:
         return controls
@@ -205,7 +207,8 @@ def control_checks(result):
     return controls
 
 
-def executed_state_control(data, program, table, seed, inputs, reference):
+def executed_state_control(data: bytes, program: dict, table: int, seed: int,
+                           inputs: dict, reference: ExecutionResult) -> dict | None:
     """Run a corrupted semantic program whose hardware writes remain identical."""
     changed = copy.deepcopy(program)
     function = next(f for f in changed['functions'] if f['table']['index'] == table)
@@ -223,7 +226,9 @@ def executed_state_control(data, program, table, seed, inputs, reference):
     return None
 
 
-def verify(rom, oracle, program, tables, seeds, compiled=None, cases=None, artifacts=None, require_reads=False):
+def verify(rom: Path, oracle: Path, program: dict, tables: Sequence[int], seeds: Iterable[int],
+           compiled: Path | None = None, cases: Iterable[dict] | None = None,
+           artifacts: Path | None = None, require_reads: bool = False) -> dict:
     data = rom.read_bytes()
     descriptors = decode_descriptors(data)
     runs, controls, executed_control = [], [], None
@@ -341,7 +346,7 @@ def verify(rom, oracle, program, tables, seeds, compiled=None, cases=None, artif
                        'Undefined behavior and bounded execution remain inconclusive. Native firmware and real hardware are not verified.')
 
 
-def main():
+def main() -> int:
     from radeation_cli.atom_decompile import decompile_rom
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)

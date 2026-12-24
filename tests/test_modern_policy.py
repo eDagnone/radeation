@@ -14,7 +14,7 @@ NAMES=('RXVega64.AMD.8192.170320','RX5700XT.Dicasver.8192.230213',
 
 class ModernPolicyTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.samples=[]
         for name in NAMES:
             data=(ROOT/'bios'/(name+'.rom')).read_bytes()
@@ -26,7 +26,7 @@ class ModernPolicyTests(unittest.TestCase):
             policies=modern_policy.decode(data,descriptors,fields)
             cls.samples.append((data,descriptors,policies,fields.items))
 
-    def test_proven_policy_values_and_read_only_ranges(self):
+    def test_proven_policy_values_and_read_only_ranges(self) -> None:
         expectations=[('PowerTuneTable/usSocketPowerLimit',300),('smc_pptable/FanMaximumRpm',3500),
                       ('smc_pptable/FanMaximumRpm',3400),('table_size',832),
                       ('smc_pptable/CustomSkuTable/FanMaximumRpm',3650)]
@@ -43,13 +43,13 @@ class ModernPolicyTests(unittest.TestCase):
                             self.assertGreaterEqual(f['offset'],policy['offset'])
                             self.assertLessEqual(f['offset']+f['size'],policy['offset']+policy['size'])
 
-    def test_unknown_smu_does_not_borrow_neighbor_layout(self):
+    def test_unknown_smu_does_not_borrow_neighbor_layout(self) -> None:
         _,_,policies,fields=self.samples[3]
         self.assertEqual(policies[0]['smu_version'],44)
         self.assertEqual(policies[0]['decoded_sections'],['wrapper'])
         self.assertFalse(any(f['name'].startswith('smc_pptable/') for f in fields))
 
-    def test_records_preserve_every_field_and_its_metadata(self):
+    def test_records_preserve_every_field_and_its_metadata(self) -> None:
         for sample_name, (_, _, policies, fields) in zip(NAMES, self.samples):
             with self.subTest(sample=sample_name):
                 normalized = {}
@@ -63,7 +63,7 @@ class ModernPolicyTests(unittest.TestCase):
                 for field in fields:
                     self.assertIs(normalized[field['path']], field)
 
-    def test_record_identity_for_dependencies_arrays_and_nested_structures(self):
+    def test_record_identity_for_dependencies_arrays_and_nested_structures(self) -> None:
         vega = self.samples[0][2][0]['sections']
         clock = vega['GfxclkDependencyTable.entries']['records'][1]['fields']['ulClk']
         self.assertEqual(clock['name'], 'GfxclkDependencyTable/entries/1/ulClk')
@@ -82,18 +82,18 @@ class ModernPolicyTests(unittest.TestCase):
         self.assertIn('table_revision', navi48['wrapper']['records'][0]['fields'])
         self.assertIn('structuresize', navi48['header']['records'][0]['fields'])
 
-    def test_normalization_rejects_collisions(self):
+    def test_normalization_rejects_collisions(self) -> None:
         sections = {}
         modern_policy._record_field(sections, {'name': 'wrapper/value'})
         with self.assertRaises(BiosError):
             modern_policy._record_field(sections, {'name': 'value'})
 
-    def test_psp_instances_decode_both_physical_copies(self):
+    def test_psp_instances_decode_both_physical_copies(self) -> None:
         for data,descriptors,policies,fields in self.samples[3:]:
             self.assertEqual(len(policies),2)
             self.assertEqual(policies[1]['offset']-policies[0]['offset'],0xe0000)
 
-    def test_unknown_table_and_nested_versions_stay_raw(self):
+    def test_unknown_table_and_nested_versions_stay_raw(self) -> None:
         data,descriptors,_,_=self.samples[1]
         descriptor=descriptors[0]
         for where in (2,4,482):
@@ -105,7 +105,7 @@ class ModernPolicyTests(unittest.TestCase):
                 if where in (2, 4):
                     self.assertEqual(policies[0]['sections'], {})
 
-    def test_unknown_overdrive_revision_does_not_decode_limits(self):
+    def test_unknown_overdrive_revision_does_not_decode_limits(self) -> None:
         data,descriptors,_,_=self.samples[1]
         layout=modern_policy.LAYOUTS['navi10']
         revision=next(m for m in layout['fields'] if m['name']=='overdrive_table/revision')
@@ -115,13 +115,13 @@ class ModernPolicyTests(unittest.TestCase):
         self.assertTrue(any(f['name'].startswith('smc_pptable/') for f in fields.items))
         self.assertTrue(policies[0]['limitations'])
 
-    def test_generated_layout_fields_stay_inside_compiled_structure(self):
+    def test_generated_layout_fields_stay_inside_compiled_structure(self) -> None:
         for layout in modern_policy.LAYOUTS.values():
             for member in layout['fields']:
                 with self.subTest(family=layout['family'],member=member['name']):
                     self.assertLessEqual(member['offset']+member['size'],layout['size'])
 
-    def test_header_and_field_truncations_rejected(self):
+    def test_header_and_field_truncations_rejected(self) -> None:
         data,descriptors,_,_=self.samples[1]
         start=descriptors[0]['offset']
         for size in (3,32,484):
@@ -129,7 +129,7 @@ class ModernPolicyTests(unittest.TestCase):
             with self.subTest(size=size),self.assertRaises(BiosError):
                 modern_policy.decode(bad,[dict(offset=start,size=size)],Fields(bad))
 
-    def test_vega_offset_count_and_unknown_revision(self):
+    def test_vega_offset_count_and_unknown_revision(self) -> None:
         data,descriptors,_,_=self.samples[0];start=descriptors[0]['offset']
         for case in ('offset','count','revision'):
             bad=bytearray(data)

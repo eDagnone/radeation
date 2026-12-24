@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/R7260X.Asus.2048.140611.rom'
 
 
-def vddc_graphs(document):
+def vddc_graphs(document) -> list:
     return [series for series in curves(document)
             if any(point.y and point.y.key.startswith(('pp/vddc_sclk_dependency/', 'pp/vddc_mclk_dependency/'))
                    for trace in series.traces or [] for point in trace.points)]
@@ -31,10 +31,10 @@ def vddc_graphs(document):
 
 class AlignedDependencyTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_r7260x_combines_matching_rail_and_voltage_sequence(self):
+    def test_r7260x_combines_matching_rail_and_voltage_sequence(self) -> None:
         document = EditorDocument.load(ROM)
         self.assertEqual(engine.import_document(document.data), ROM.read_bytes())
         graphs = vddc_graphs(document)
@@ -57,7 +57,7 @@ class AlignedDependencyTests(unittest.TestCase):
         for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
             self.assertTrue({f'pp/{section}/{i}/Voltage' for i in range(8)} <= sidebar)
 
-    def test_mismatched_sequences_do_not_merge(self):
+    def test_mismatched_sequences_do_not_merge(self) -> None:
         for change in ('value', 'order', 'length', 'rail'):
             with self.subTest(change=change):
                 document = EditorDocument.load(ROM)
@@ -82,13 +82,13 @@ class AlignedDependencyTests(unittest.TestCase):
                 if change != 'rail':
                     self.assertEqual(len(vddc_graphs(document)), 2)
 
-    def test_hd7770_combines_matching_vddc_but_keeps_vddci_separate(self):
+    def test_hd7770_combines_matching_vddc_but_keeps_vddci_separate(self) -> None:
         document = EditorDocument.load(ROOT / 'bios/HD7770.Asus.2048.130410.rom')
         self.assertEqual(len(vddc_graphs(document)), 1)
         self.assertTrue(any(g.title == 'Vddci Mclk Dependency' for g in curves(document)))
         self.assertTrue(curves(document)[0].clock_record_axis)
 
-    def test_drag_preserves_other_table_and_roundtrips(self):
+    def test_drag_preserves_other_table_and_roundtrips(self) -> None:
         for label, section in (('Core frequency', 'vddc_sclk_dependency'),
                                ('Memory frequency', 'vddc_mclk_dependency')):
             with self.subTest(trace=label), tempfile.TemporaryDirectory() as folder:
@@ -128,7 +128,7 @@ class AlignedDependencyTests(unittest.TestCase):
                     self.assertEqual(len(vddc_graphs(reopened)), 1)
                 graph.close()
 
-    def test_overlapping_physical_voltages_keep_both_fields_editable(self):
+    def test_overlapping_physical_voltages_keep_both_fields_editable(self) -> None:
         document = EditorDocument.load(ROOT / 'bios/HD7770.Asus.2048.130410.rom')
         before = document.values()
         graph = CurveWidget(document, vddc_graphs(document)[0])
@@ -156,7 +156,7 @@ class AlignedDependencyTests(unittest.TestCase):
         for key in (core_key, memory_key):
             self.assertEqual(reopened.by_key[key].value, document.by_key[key].value)
 
-    def test_overlaid_voltage_fields_remain_independent_after_edit(self):
+    def test_overlaid_voltage_fields_remain_independent_after_edit(self) -> None:
         document = EditorDocument.load(ROM)
         series = vddc_graphs(document)[0]
         before = document.values()

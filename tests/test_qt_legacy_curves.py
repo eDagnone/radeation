@@ -26,10 +26,10 @@ ROMS = ('HD3450.Asus.512.080905.rom', 'HD3450.Dell.256.081105.rom',
 
 class LegacyCurvesTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_all_legacy_roms_draw_and_drag_save_reopen(self):
+    def test_all_legacy_roms_draw_and_drag_save_reopen(self) -> None:
         for filename in ROMS:
             with self.subTest(rom=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
@@ -70,7 +70,7 @@ class LegacyCurvesTests(unittest.TestCase):
                 window.close()
                 self.app.processEvents()
 
-    def test_existing_json_gets_curves_without_becoming_dirty(self):
+    def test_existing_json_gets_curves_without_becoming_dirty(self) -> None:
         for filename in ROMS:
             document = EditorDocument.load(ROOT / 'bios/json' / filename.replace('.rom', '.json'))
             self.assertIn('pp/clocks/0/EngineClock', document.by_key)

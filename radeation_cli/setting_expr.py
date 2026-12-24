@@ -3,29 +3,37 @@
 This evaluator has no command operations, execution context, or hardware IO.
 The supplied binding map is the only source of parameter or volatile-read values.
 """
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
 from .atom_ir import Expr, binary, constant, intrinsic
+
+if TYPE_CHECKING:
+    from .atom_descriptors import RawRange
 
 MASK = 0xffffffff
 
 
-def op(operator, left, right):
+def op(operator: str, left: Expr, right: Expr | int) -> Expr:
     return binary(operator, left, right if isinstance(right, Expr) else constant(right))
 
 
-def low(expression, mask=0xffffff):
+def low(expression: Expr, mask: int = 0xffffff) -> Expr:
     return op('&', expression, mask)
 
 
-def choose(condition, yes, no):
+def choose(condition: Expr, yes: Expr, no: Expr) -> Expr:
     return Expr('select', '', (condition, yes, no))
 
 
-def rom_word(source):
+def rom_word(source: RawRange) -> Expr:
     return intrinsic('rom_u32', constant(source.rom_offset),
                      constant(int.from_bytes(bytes.fromhex(source.raw), 'little')))
 
 
-def evaluate(expression, bindings=None):
+def evaluate(expression: Expr, bindings: Mapping[str, int] | None = None) -> tuple[int, int]:
     """Return (known mask, known value); never fill an unknown bit with evidence."""
     bindings = {} if bindings is None else bindings
     width = (1 << expression.bits) - 1
@@ -76,7 +84,7 @@ def evaluate(expression, bindings=None):
     return known & width, value & known & width
 
 
-def render(expression):
+def render(expression: Expr) -> str:
     if expression.kind == 'constant': return hex(expression.value)
     if expression.kind == 'variable': return str(expression.value)
     if expression.kind == 'intrinsic' and expression.value == 'rom_u32':
@@ -86,6 +94,6 @@ def render(expression):
     return '(' + render(expression.args[0]) + ' ' + str(expression.value) + ' ' + render(expression.args[1]) + ')'
 
 
-def variables(expression):
+def variables(expression: Expr) -> tuple[str, ...]:
     if expression.kind == 'variable': return (str(expression.value),)
     return tuple(dict.fromkeys(name for arg in expression.args for name in variables(arg)))

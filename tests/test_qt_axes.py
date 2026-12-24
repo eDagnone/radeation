@@ -20,11 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class AxisTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
         cls.doc = EditorDocument.load(ROOT / 'bios/RX580.Asus.8192.170328.rom')
 
-    def test_drawable_axes_with_frequency_only_real_pp6(self):
+    def test_drawable_axes_with_frequency_only_real_pp6(self) -> None:
         doc = EditorDocument.load(ROOT / 'bios/R9290X.Asus.4096.140805.rom')
         graph = next(g for g in curves(doc) if g.title == 'Core / memory clock records')
         widget = CurveWidget(doc, graph)
@@ -32,7 +32,7 @@ class AxisTests(unittest.TestCase):
         self.assertEqual(graph.x_label, 'Clock record index')
         self.assertTrue(all(t.axis == 'left' for t in graph.traces))
 
-    def test_virtual_voltage_empty_and_fan_axes(self):
+    def test_virtual_voltage_empty_and_fan_axes(self) -> None:
         graph = next(g for g in curves(self.doc) if 'Vddc Lookup' in g.title)
         voltage = graph.traces[0]
         physical = next(p for p in voltage.points if p.y.value < 0xff00)
@@ -51,7 +51,7 @@ class AxisTests(unittest.TestCase):
         self.assertEqual(CurveWidget(self.doc, fan).axis_labels(), {'left': 'Fan duty (%)'})
         self.assertEqual(fan.x_label, 'Temperature (°C)')
 
-    def test_integer_tick_positions_and_adaptive_spacing(self):
+    def test_integer_tick_positions_and_adaptive_spacing(self) -> None:
         binding = next(b for b in self.doc.bindings if b.name == 'Mclk')
         graph = CurveSeries('Index', [], 'Dependency record index', '', index_x=True,
                             traces=[PlotTrace('Clock', 'left', [PlotPoint(None, binding, 3)], 100)])
@@ -66,7 +66,7 @@ class AxisTests(unittest.TestCase):
         graph.traces[0].points[0].x = binding
         self.assertTrue(any('.' in label for _, label in widget.x_ticks()))
 
-    def test_shared_dark_green_changed_values_and_selection(self):
+    def test_shared_dark_green_changed_values_and_selection(self) -> None:
         configure_theme(self.app)
         for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
             self.assertEqual(self.app.palette().color(group, QPalette.Highlight), QColor(HIGHLIGHT))

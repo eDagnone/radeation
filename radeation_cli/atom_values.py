@@ -16,7 +16,7 @@ class BitValue:
     known_value: int = 0
     expression: str = 'unknown'
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         object.__setattr__(self, 'known_mask', self.known_mask & MASK)
         object.__setattr__(self, 'known_value', self.known_value & self.known_mask & MASK)
         object.__setattr__(self, 'expression', expression(self.expression))

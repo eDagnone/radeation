@@ -1,5 +1,6 @@
 """Semantic paths for BIOS fields."""
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 import copy
 import re
 
@@ -8,11 +9,11 @@ from .binary import BiosError
 FORMAT = 'atombios-json'
 
 
-def _slug(value):
+def _slug(value: str) -> str:
     return re.sub(r'[^a-z0-9]+', '_', value.lower()).strip('_') or 'field'
 
 
-def _group(field):
+def _group(field: dict) -> tuple[str, ...]:
     tab = field['tab']
     section = field['function'].strip()
     if tab == 'ID':
@@ -52,7 +53,7 @@ def _group(field):
     return ('Other', section or tab)
 
 
-def _layout(fields):
+def _layout(fields: Sequence[dict]) -> list[tuple[str, tuple[str, ...]]]:
     """Keep every field, including repeated names and unavailable controls."""
     groups = [_group(field) for field in fields]
     bases = ['/'.join(_slug(part) for part in (*group, field['name']))
@@ -74,7 +75,7 @@ def _layout(fields):
     return list(zip(paths, groups))
 
 
-def export_fields(fields):
+def export_fields(fields: list[dict]) -> list[dict]:
     result = copy.deepcopy(fields)
     for field, (path, group) in zip(result, _layout(fields)):
         field['path'] = path
@@ -85,7 +86,7 @@ def export_fields(fields):
     return result
 
 
-def resolve_fields(fields, schema_fields):
+def resolve_fields(fields: list[dict], schema_fields: Sequence[dict]) -> list[dict]:
     """Resolve exported paths to internal identities from the source ROM."""
     if not isinstance(fields, list):
         raise BiosError('fields must be an array')

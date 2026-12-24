@@ -114,7 +114,7 @@ _SP = (
 )
 
 @lru_cache(maxsize=510)
-def _des_schedule(key, decrypt=False):
+def _des_schedule(key, decrypt: bool = False) -> tuple:
     bits = [bool(key[position >> 3] & (0x80 >> (position & 7)))
             for position in _PC1]
     rounds = []
@@ -186,7 +186,7 @@ def _des_block(data, keys):
     return struct.pack('>2I', ((swap << 4) ^ right) & _MASK, (swap ^ left) & _MASK)
 
 
-def _des(data, key, encrypt=True):
+def _des(data, key, encrypt: bool = True):
     keys = _des_schedule(key, not encrypt)
     return b''.join(_des_block(data[offset:offset + 8], keys)
                     for offset in range(0, len(data), 8))
@@ -222,7 +222,7 @@ def _sha0(data):
     return struct.pack('<5I', *state)
 
 
-def _key(seed):
+def _key(seed) -> bytes:
     value = (seed + 4) & 255
     return bytes((7, value, 8, (2 * value - 1) & 255,
                   ((value >> 1) + 2 * value - 1) & 255,
@@ -230,7 +230,7 @@ def _key(seed):
 
 
 class _Rom:
-    def __init__(self, data):
+    def __init__(self, data) -> None:
         self.data = data
         if len(data) < 512 or data[:2] != b'\x55\xaa':
             raise BiosError('RaBiT integrity requires a legacy option ROM')

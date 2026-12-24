@@ -4,40 +4,41 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from typing import Any
 
 from radeation_cli.atom_decompile import decompile_rom, lift_table, render_program
-from radeation_cli.atom_ir import Operation, Program
-from radeation_cli.atom_meaning import analyze_meaning
+from radeation_cli.atom_ir import Function, Operation, Program
+from radeation_cli.atom_meaning import AccessFact, FunctionSummary, Meaning, analyze_meaning
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/R9290X.Asus.4096.140805.rom'
 
 
-def function(body, index=0, ps=0, ws=8):
+def function(body: str, index: int = 0, ps: int = 0, ws: int = 8) -> Function:
     code = bytes.fromhex(body)
     raw = (len(code) + 6).to_bytes(2, 'little') + bytes((1, 1, ws, ps)) + code
     return lift_table(raw, dict(index=index, offset=0x1000 + index * 0x100,
         size=len(raw), format=1, revision=1), present_tables={0, 1, 2})
 
 
-def meaning(*functions, **kwargs):
+def meaning(*functions: Function, **kwargs: Any) -> Meaning:
     p = Program('synthetic', list(functions), [], [], [], {})
     return analyze_meaning(p, **kwargs)
 
 
-def access(summary, name):
+def access(summary: FunctionSummary, name: str) -> AccessFact:
     return next(a for a in summary.accesses if a.location == name)
 
 
 class MeaningTests(unittest.TestCase):
-    def test_overlapping_callee_writes_use_the_updated_parameter(self):
+    def test_overlapping_callee_writes_use_the_updated_parameter(self) -> None:
         caller = function('03 05 00 63000000 02 05 01 04000000 02 05 02 08000000 52 01 5b')
         callee = function('02 02 00 00 02 01 01 02 02 01 02 01 5b', index=1)
         summary = meaning(caller, callee).functions[0]
         self.assertEqual([access(summary, f'PS[{i}]').output.integer for i in range(3)], [0, 8, 8])
 
-    def test_output_claim_check_rejects_corruption_and_respects_bounds(self):
+    def test_output_claim_check_rejects_corruption_and_respects_bounds(self) -> None:
         from tools.gcn_oracle.verify_atom_meaning import check_frame
         summary = meaning(function('02 05 00 07000000 5b')).to_dict()['functions'][0]
         frame = dict(parameter_count=1, parameters=[7], shared={})
@@ -49,7 +50,7 @@ class MeaningTests(unittest.TestCase):
         frame['parameter_count'] = 0
         self.assertEqual(check_frame(summary, frame), ([], []))
 
-    def test_caller_constants_callee_output_and_shifted_overlap(self):
+    def test_caller_constants_callee_output_and_shifted_overlap(self) -> None:
         # Caller PS1 is callee PS0, which is incremented and returned in place.
         caller = function('02 05 01 07000000 52 01 02 01 00 01 5b', ps=4)
         callee = function('2c 05 00 03000000 5b', index=1)
@@ -71,7 +72,7 @@ class MeaningTests(unittest.TestCase):
         source_key = serialized['functions'][0]['calls'][0]['source']
         self.assertEqual(serialized['sources'][source_key]['table_index'], 0)
 
-    def test_fresh_workspace_and_shared_context(self):
+    def test_fresh_workspace_and_shared_context(self) -> None:
         caller = function('03 05 00 55000000 03 05 43 02000000 52 01 02 02 01 00 5b')
         callee = function('02 02 00 00 03 05 43 03000000 5b', index=1)
         summary = meaning(caller, callee).functions[0]
@@ -79,7 +80,7 @@ class MeaningTests(unittest.TestCase):
         self.assertEqual(access(summary, 'PS[1]').output.integer, 0x55)
         self.assertEqual(access(summary, 'ctx.shift').output.integer, 3)
 
-    def test_branches_join_and_must_output(self):
+    def test_branches_join_and_must_output(self) -> None:
         # Branch to 19 or 9; both arms write PS0 and jump to 29.
         both = function('44 1300 02 05 00 07000000 43 1d00 02 05 00 07000000 43 1d00 5b')
         summary = meaning(both).functions[0]
@@ -92,14 +93,14 @@ class MeaningTests(unittest.TestCase):
         self.assertIsNone(output.output.integer)
         self.assertFalse(output.must_write_on_return)
 
-    def test_loop_does_not_report_first_iteration_as_final(self):
+    def test_loop_does_not_report_first_iteration_as_final(self) -> None:
         loop = function('2c 05 00 01000000 3d 05 00 03000000 49 0600 5b')
         summary = meaning(loop).functions[0]
         self.assertTrue(summary.complete)
         self.assertIsNone(access(summary, 'PS[0]').output.integer)
         self.assertTrue(access(summary, 'PS[0]').must_write_on_return)
 
-    def test_recursive_call_forgets_shared_values(self):
+    def test_recursive_call_forgets_shared_values(self) -> None:
         recursive = function('02 05 00 07000000 52 00 02 01 01 00 5b')
         summary = meaning(recursive).functions[0]
         self.assertFalse(summary.complete)
@@ -107,7 +108,7 @@ class MeaningTests(unittest.TestCase):
         self.assertIsNone(access(summary, 'PS[1]').output.integer)
         self.assertFalse(access(summary, 'PS[0]').must_write_on_return)
 
-    def test_fresh_volatile_reads_and_partial_known_bits(self):
+    def test_fresh_volatile_reads_and_partial_known_bits(self) -> None:
         # A prior write is no evidence for the following MMIO read value.
         f = function('01 05 1000 07000000 02 00 00 1000 02 00 01 1000 08 05 01 00000000 5b')
         summary = meaning(f).functions[0]
@@ -116,7 +117,7 @@ class MeaningTests(unittest.TestCase):
         read_values = [e.value for e in summary.expressions if e.role.startswith('r_')]
         self.assertTrue(all(v.integer is None for v in read_values[:2]))
 
-    def test_unknown_effect_invalidates_prior_shared_facts(self):
+    def test_unknown_effect_invalidates_prior_shared_facts(self) -> None:
         f = function('02 05 00 07000000 02 01 01 00 5b')
         source = f.blocks[0].operations[0].source
         f.blocks[0].operations.insert(1, Operation('effect', source, name='future_effect'))
@@ -124,20 +125,20 @@ class MeaningTests(unittest.TestCase):
         self.assertFalse(summary.complete)
         self.assertIsNone(access(summary, 'PS[1]').output.integer)
 
-    def test_out_of_range_workspace_and_parameter_precondition(self):
+    def test_out_of_range_workspace_and_parameter_precondition(self) -> None:
         f = function('02 02 00 00 5b', ws=0)
         summary = meaning(f).functions[0]
         self.assertEqual(access(summary, 'PS[0]').output.integer, 0xcdcdcdcd)
         self.assertEqual(summary.required_ps_dwords, 1)
         self.assertIn('PS_count >= required_ps_dwords', summary.assumptions[0])
 
-    def test_bound_returns_unknown_and_never_must_claim(self):
+    def test_bound_returns_unknown_and_never_must_claim(self) -> None:
         f = function('02 05 00 07000000 43 1000 02 05 01 08000000 5b')
         summary = meaning(f, max_steps=1).functions[0]
         self.assertFalse(summary.complete)
         self.assertTrue(all(not a.must_write_on_return for a in summary.accesses))
 
-    def test_profile_names_fields_and_indirect_selector_provenance(self):
+    def test_profile_names_fields_and_indirect_selector_provenance(self) -> None:
         # MMIO selector 0x80 := 0x1234; data 0x81 := 3.
         f = function('37 0000 3a 0000 01 05 8000 34120000 01 05 8100 03000000 5b')
         profile = dict(indirect_pairs=[dict(index=128, data=129, domain='SMC')],
@@ -149,7 +150,7 @@ class MeaningTests(unittest.TestCase):
         self.assertEqual(register.fields[0]['value'], 1)
         self.assertGreaterEqual(len(register.address.provenance), 2)
 
-    def test_unresolved_iio_read_and_write_forget_selector(self):
+    def test_unresolved_iio_read_and_write_forget_selector(self) -> None:
         profile = dict(indirect_pairs=[dict(index=128, data=129, domain='SMC')])
         for middle in ('01 05 9000 00000000', '02 00 00 9000'):
             with self.subTest(middle=middle):
@@ -159,7 +160,7 @@ class MeaningTests(unittest.TestCase):
                 self.assertEqual(summary.registers[-1].domain, 'SMC')
                 self.assertIsNone(summary.registers[-1].address.integer)
 
-    def test_input_on_nonreturning_path_is_still_a_may_input(self):
+    def test_input_on_nonreturning_path_is_still_a_may_input(self) -> None:
         # One arm reads PS0 forever; the other immediately returns.
         f = function('44 1000 02 01 01 00 43 0900 5b')
         summary = meaning(f).functions[0]
@@ -167,13 +168,13 @@ class MeaningTests(unittest.TestCase):
         self.assertTrue(access(summary, 'PS[0]').may_read_input)
         self.assertFalse(access(summary, 'PS[0]').must_read_input_on_return)
 
-    def test_nonreturning_call_does_not_hide_other_returning_arm(self):
+    def test_nonreturning_call_does_not_hide_other_returning_arm(self) -> None:
         caller = function('44 0e00 52 01 43 0e00 5b')
         child = function('43 0600', index=1)
         summary = meaning(caller, child).functions[0]
         self.assertTrue(summary.has_analyzed_return)
 
-    def test_real_register_fields_require_explicit_public_context(self):
+    def test_real_register_fields_require_explicit_public_context(self) -> None:
         p = decompile_rom(ROM.read_bytes(), 71, profile='hawaii', explain_public_entry=True)
         summary = p.meaning.functions[0]
         effect = next(r for r in summary.registers if r.name == 'GENERAL_PWRMGT')
@@ -185,7 +186,7 @@ class MeaningTests(unittest.TestCase):
         self.assertEqual(dict(summary.entry_context)['reg_block'], 0)
         self.assertTrue(any('smu_7_0_1_sh_mask.h' == name for name, _ in effect.definition_sources))
 
-    def test_real_rom_preserves_ir_and_cli_explanations(self):
+    def test_real_rom_preserves_ir_and_cli_explanations(self) -> None:
         raw = ROM.read_bytes()
         plain = decompile_rom(raw, 57)
         explained = decompile_rom(raw, 57, explain=True)

@@ -38,7 +38,7 @@ _ATOM_PROFILE_PREFIX = bytes.fromhex(
     '3e0d406e004775003e0d40890047c9003e0d409d00471d01437101')
 
 
-def _atom_memory(data, add, table):
+def _atom_memory(data, add, table) -> dict:
     image = Image(data)
     commands = {t['index']: t for t in image.tables if t['kind'] == 'command'}
     dynamic = commands.get(63)
@@ -168,7 +168,7 @@ def _combios_registers(data, header, table):
     return registers
 
 
-def _timings(data, registers, definitions, add, device_id):
+def _timings(data, registers, definitions, add, device_id) -> None:
     # Native class 5 also includes RV350 Mobility (0x4e50), so use PCI identity.
     r300 = device_id & 0xfff8 in (0x4140, 0x4e40)
     cycles = {

@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import asdict, dataclass, field, fields, is_dataclass, replace
 import hashlib
-from typing import Literal
+from typing import Literal, cast
 
 from .atom_ir import Expr, Function, Operation, Program, Source, constant, variable
 from .atom_values import BitValue
@@ -46,7 +46,7 @@ class ValueFact:
         return self.known_value if self.known_mask == (1 << self.bits) - 1 else None
 
     @classmethod
-    def literal(cls, value: int, bits: int = 32, provenance=(), rom_reads=()) -> ValueFact:
+    def literal(cls, value: int, bits: int = 32, provenance: tuple[Source, ...] = (), rom_reads: tuple[RomRead, ...] = ()) -> ValueFact:
         value &= (1 << bits) - 1
         return cls(bits, (1 << bits) - 1, value, constant(value, bits), provenance, rom_reads=rom_reads)
 
@@ -147,7 +147,7 @@ class Meaning:
     def to_dict(self) -> dict:
         sources, reads = {}, {}
 
-        def encode(value):
+        def encode(value: object) -> object:
             if isinstance(value, RomRead):
                 key = f't{value.source.table_index}+{value.source.table_offset:#x}:{value.purpose}:rom{value.rom_offset:#x}+{value.size}'
                 reads[key] = {f.name: encode(getattr(value, f.name)) for f in fields(value)}
@@ -167,7 +167,7 @@ class Meaning:
                 return {k: encode(v) for k, v in value.items()}
             return value
 
-        result = encode(self)
+        result = cast(dict, encode(self))
         result['sources'] = sources
         result['rom_reads'] = reads
         result['rom_read_reference_format'] = 'rom_reads entries in values and functions refer to keys in rom_reads.'
@@ -195,7 +195,7 @@ class _State:
                 self.must_input.add(name)
         return self.values.get(name, ValueFact(bits, expression=variable('entry.' + name, bits)))
 
-    def write(self, name: str, value: ValueFact):
+    def write(self, name: str, value: ValueFact) -> None:
         self.values[name] = value
         if name.startswith(('PS[', 'ctx.')):
             self.may_write.add(name)
@@ -222,7 +222,7 @@ def _shared(name: str) -> bool:
 
 class _Analysis:
     def __init__(self, functions: list[Function], profile: dict | None, max_steps: int,
-                 rom: bytes | None, source_sha256: str):
+                 rom: bytes | None, source_sha256: str) -> None:
         self.rom = rom
         self.source_sha256 = source_sha256
         self.containers = [span for f in functions for span in f.classified_spans]
@@ -250,7 +250,7 @@ class _Analysis:
                 scope.add(name)
         return state.read(name, bits)
 
-    def lose_shared(self, state: _State, reason: str):
+    def lose_shared(self, state: _State, reason: str) -> None:
         self.notes.add(reason)
         for name in list(state.values):
             if _shared(name):
@@ -267,7 +267,7 @@ class _Analysis:
         return expression if expression is not None and _nodes(expression) <= MAX_EXPRESSION_NODES else None
 
     def rom_value(self, address: int | None, size: int, purpose: str,
-                  provenance=(), rom_reads=()) -> ValueFact:
+                  provenance: tuple[Source, ...] = (), rom_reads: tuple[RomRead, ...] = ()) -> ValueFact:
         if address is None:
             return ValueFact(size * 8, provenance=provenance, rom_reads=rom_reads,
                              reason='unresolved ROM address')
@@ -421,7 +421,7 @@ class _Analysis:
         expr = self.bounded(Expr('binary', op, (a.expression, b.expression), bits)) if a.expression is not None and b.expression is not None else None
         return ValueFact(bits, known, value, expr, provenance, rom_reads=reads)
 
-    def explain(self, op: Operation, index: int, role: str, value: ValueFact):
+    def explain(self, op: Operation, index: int, role: str, value: ValueFact) -> None:
         if op.source.table_index != self.root:
             return
         key = (op.source.table_index, op.source.table_offset, index, role)
@@ -430,7 +430,7 @@ class _Analysis:
             value = self.expressions[key].value.join(value)
         self.expressions[key] = ExpressionFact(op.source, index, role, value)
 
-    def register(self, op: Operation, args: tuple[ValueFact, ...], state: _State):
+    def register(self, op: Operation, args: tuple[ValueFact, ...], state: _State) -> None:
         domain = {'reg_write': 'MMIO', 'pll_write': 'PLL', 'mc_write': 'MC'}[op.name]
         address, value = (args[1], args[-1]) if op.name == 'reg_write' else (args[0], args[-1])
         if op.name == 'reg_write':
@@ -613,7 +613,7 @@ def _join_facts(a: dict[str, ValueFact], b: dict[str, ValueFact]) -> dict[str, V
 
 
 class _BudgetExceeded(Exception):
-    def __init__(self, state: _State):
+    def __init__(self, state: _State) -> None:
         self.state = state
 
 

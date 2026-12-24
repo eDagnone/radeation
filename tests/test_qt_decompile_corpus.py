@@ -53,7 +53,7 @@ def decompiled(binding):
 @unittest.skipUnless(HAS_QT, 'Install requirements-qt.txt for Qt integration checks')
 class DecompileCorpusTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
 
     def commit_control(self, document, binding, value):
@@ -79,7 +79,7 @@ class DecompileCorpusTests(unittest.TestCase):
         parent.close()
         return model
 
-    def verify_edit(self, document, binding, value):
+    def verify_edit(self, document, binding, value) -> dict:
         before = document.values()
         original = binding.value
         self.commit_control(document, binding, value)
@@ -99,7 +99,7 @@ class DecompileCorpusTests(unittest.TestCase):
         return dict(path=binding.entry.get('path', binding.key), before=original, after=value,
                     control_commit=True, undo_redo=True, json_reopen=True, rom_reopen=True)
 
-    def test_real_bios_corpus(self):
+    def test_real_bios_corpus(self) -> None:
         results = []
         hashes = set()
         for name in (*ATOM_IMAGES, 'R9700.R300.021024.rom', 'RX7700XT.XFX.12288.230801.rom',

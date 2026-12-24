@@ -3,19 +3,21 @@ from .binary import BiosError
 
 
 class Fields:
-    def __init__(self, data):
+    def __init__(self, data: bytes | bytearray) -> None:
         self.data = data
         self.items = []
         self.paths = set()
 
-    def check(self, offset, size):
+    def check(self, offset: int, size: int) -> bytes | bytearray:
         if offset < 0 or size < 0 or offset + size > len(self.data):
             raise BiosError(f'Field range {offset:#x}+{size:#x} exceeds BIOS size')
         return self.data[offset:offset + size]
 
-    def add(self, path, group, name, offset, size, *, kind='int', editable=True,
-            unit=None, signed=False, low=0, bits=None, reason=None, padding='preserve',
-            description=None):
+    def add(self, path: str, group: str, name: str, offset: int, size: int, *,
+            kind: str = 'int', editable: bool = True, unit: str | None = None,
+            signed: bool = False, low: int = 0, bits: int | None = None,
+            reason: str | None = None, padding: str = 'preserve',
+            description: str | None = None) -> dict:
         raw = self.check(offset, size)
         if path in self.paths:
             raise BiosError(f'Duplicate field path {path}')

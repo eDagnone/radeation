@@ -10,7 +10,7 @@ REF = Path(__file__).parent / 'reference'
 
 
 class ParameterTests(unittest.TestCase):
-    def test_all_masks_and_bounds(self):
+    def test_all_masks_and_bounds(self) -> None:
         for group, specs in definitions().items():
             asic = 'SI' if group == 'SI' else 'R600'
             for name, spec in specs.items():
@@ -26,7 +26,7 @@ class ParameterTests(unittest.TestCase):
                         with self.assertRaises(PowerPlayError):
                             p.edit(bad, asic)
 
-    def test_existing_out_of_range_value(self):
+    def test_existing_out_of_range_value(self) -> None:
         maximum = definitions()['nonSI']['SCLK']['maximum']
         p = Parameter('SCLK', 'Clock', maximum + 2)
         p.edit(maximum + 2, 'R600')
@@ -35,7 +35,7 @@ class ParameterTests(unittest.TestCase):
 
 
 class ClockTests(unittest.TestCase):
-    def test_random_raw_records(self):
+    def test_random_raw_records(self) -> None:
         rng = random.Random(823)
         for asic in ('R600', 'RS690', 'RV630', 'RS780', 'Kong', 'Evergreen', 'Sumo', 'NI', 'Cayman', 'SI'):
             for _ in range(80):
@@ -51,7 +51,7 @@ class ClockTests(unittest.TestCase):
                 with self.assertRaises(PowerPlayError):
                     Clock(asic, data=bytes(size))
 
-    def test_reference_defaults(self):
+    def test_reference_defaults(self) -> None:
         layouts = json.loads((REF / 'layouts.json').read_text())
         for asic in ('R600', 'RV630', 'RS780', 'Kong', 'Evergreen', 'Sumo', 'NI', 'Cayman', 'SI'):
             clock = Clock(asic, 1)

@@ -1,22 +1,24 @@
 """Display mode defaults and standard VESA timing descriptors."""
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from .tv_hardware import hardware_report
 from .vesa_editor import ModeEditor, regular_totals, totals
-from .display_limits import DMT, legacy_limit, monitor_range
+from .display_limits import DMT, MonitorRange, legacy_limit, monitor_range
+from .document import EditorDocument, FieldBinding
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QScrollArea, QCheckBox, QGridLayout, QComboBox, QFileDialog, QHBoxLayout, QPushButton, QHeaderView, QLabel, QMessageBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 
-def rate_code(binding):
+def rate_code(binding: FieldBinding) -> int:
     code = binding.value & 0x7f
     # RadEdit treats 0x20 as an alternate 60 Hz encoding for VGA.
     return 0 if binding.key == 'display.refresh.640x480' and code == 32 else code
 
 
 class DisplayPage(QWidget):
-    def __init__(self, document):
+    def __init__(self, document: EditorDocument) -> None:
         super().__init__()
         self.document = document
         outer = QVBoxLayout(self)
@@ -146,7 +148,7 @@ class DisplayPage(QWidget):
         document.listeners.append(self.refresh)
 
     @staticmethod
-    def style_table(table, headers, height):
+    def style_table(table: QTableWidget, headers: Sequence[str], height: int) -> None:
         table.setHorizontalHeaderLabels(headers)
         table.setEditTriggers(QTableWidget.NoEditTriggers)
         table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -160,10 +162,10 @@ class DisplayPage(QWidget):
                             'color: #edf5fc; gridline-color: #354b60 } '
                             'QHeaderView::section { background: #304b63; color: white; border: none }')
 
-    def add_tv_controls(self, layout):
+    def add_tv_controls(self, layout: QVBoxLayout) -> None:
         fields = self.document.by_key
         rows = []
-        def add(key, name):
+        def add(key: str, name: str) -> None:
             b = fields.get(key)
             if b and b.value is not None and b.entry.get('choices'):
                 rows.append((name, b))
@@ -277,7 +279,7 @@ class DisplayPage(QWidget):
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
 
-        def refresh_tv():
+        def refresh_tv() -> None:
             _, _, warnings = hardware_report(fields, flags, self.document.legacy_tv)
             self.tv_warning.setText('  '.join(warnings))
             self.tv_warning.setVisible(bool(warnings))
@@ -291,7 +293,7 @@ class DisplayPage(QWidget):
         self.document.listeners.append(refresh_tv)
         refresh_tv()
 
-    def hardware_table(self, details):
+    def hardware_table(self, details: Sequence[tuple[str, str]]) -> QTableWidget:
         table = QTableWidget(1, len(details))
         self.style_table(table, [title for title, _ in details], 44)
         table.setFixedHeight(82 + table.horizontalScrollBar().sizeHint().height())
@@ -303,18 +305,18 @@ class DisplayPage(QWidget):
         table.horizontalHeader().setMinimumSectionSize(150)
         return table
 
-    def selected_record(self):
+    def selected_record(self) -> dict[str, FieldBinding]:
         row = self.table.currentRow()
         return list(self.records.values())[row] if row >= 0 else {}
 
-    def update_edit_button(self):
+    def update_edit_button(self) -> None:
         self.edit.setEnabled(any(b.editable for b in self.selected_record().values()))
 
-    def edit_mode(self):
+    def edit_mode(self) -> None:
         if self.edit.isEnabled():
             ModeEditor(self.document, self.selected_record(), self.limit, self).exec()
 
-    def load_edid(self):
+    def load_edid(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, 'Load binary monitor EDID', '',
                                               'EDID (*.bin *.edid);;All files (*)')
         if path:
@@ -324,7 +326,7 @@ class DisplayPage(QWidget):
             except (OSError, ValueError) as error:
                 QMessageBox.warning(self, 'Cannot load EDID', str(error))
 
-    def set_monitor(self, monitor):
+    def set_monitor(self, monitor: MonitorRange | None) -> None:
         self.monitor = monitor
         self.clear.setEnabled(bool(monitor))
         if monitor:
@@ -337,28 +339,29 @@ class DisplayPage(QWidget):
         self.monitor_label.setText(text)
         self.refresh()
 
-    def metrics(self, scan, clock, total, vertical):
+    def metrics(self, scan: str, clock: float | None, total: int | None,
+                vertical: float | None) -> list[str]:
         horizontal = clock * 1000 / total if total and clock else None
         margin = 100 * (1 - clock / self.limit) if self.limit and clock else None
         status = self.monitor.check(clock, horizontal, vertical) if self.monitor and horizontal else '—'
         return [scan, f'{horizontal:.2f} kHz' if horizontal else '—',
                 f'{margin:.1f}%' if margin is not None else '—', status]
 
-    def change(self, binding, value, label="CRT refresh"):
+    def change(self, binding: FieldBinding, value: object, label: str = "CRT refresh") -> None:
         try:
             self.document.set_values({binding.key: value}, label)
         except Exception as error:
             self.document.notify()
             QMessageBox.warning(self, label + ' change failed', str(error))
 
-    def fill(self, row, values):
+    def fill(self, row: int, values: Iterable[str | None]) -> None:
         for column, value in enumerate(values):
             if value is not None:
                 item = QTableWidgetItem(value)
                 item.setTextAlignment(Qt.AlignCenter)
                 self.table.setItem(row, column, item)
 
-    def refresh(self):
+    def refresh(self) -> None:
         self.limit = self.clock_field.value / 100 if self.clock_field else self.legacy_max
         label = f'{self.limit:g} MHz' if self.limit else 'unavailable'
         self.limit_label.setText(f'Maximum pixel clock   {label}')

@@ -35,7 +35,7 @@ def expression_claims(program, meaning):
 
 
 class CheckedMachine(Machine):
-    def __init__(self, data, program, meaning, seed=0, inputs=None):
+    def __init__(self, data, program, meaning, seed=0, inputs=None) -> None:
         super().__init__(data, program, seed, inputs=inputs)
         self.claims = expression_claims(program, meaning)
         self.checked = 0
@@ -66,7 +66,7 @@ class CheckedMachine(Machine):
         return actual
 
 
-def verify(rom, report, profile=None):
+def verify(rom, report, profile=None) -> dict:
     data = rom.read_bytes()
     if hashlib.sha256(data).hexdigest() != report['source_sha256']:
         raise ValueError('ROM does not match execution report')
@@ -109,7 +109,7 @@ def verify(rom, report, profile=None):
                 limits=__doc__.strip())
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--execution-report', type=Path, required=True)

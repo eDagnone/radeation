@@ -13,7 +13,7 @@ from tools.gcn_oracle.verify_routine_contract import verify
                      'C compiler and saved Linux reference required')
 class RoutineContractVerificationTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory()
         cls.directory = Path(cls.tmp.name)
         cls.rom = cls.directory / 'poll.rom'
@@ -22,7 +22,7 @@ class RoutineContractVerificationTests(unittest.TestCase):
         build_rendered(cls.rom, cls.directory / 'oracle/atom_oracle.c', cls.directory / 'compiled')
 
     @classmethod
-    def tearDownClass(cls):
+    def tearDownClass(cls) -> None:
         cls.tmp.cleanup()
 
     def check_query(self, cases):
@@ -34,7 +34,7 @@ class RoutineContractVerificationTests(unittest.TestCase):
         return verify(self.rom, query, self.directory / 'oracle/atom_oracle',
                       self.directory / 'compiled/decompiled_atom')[0]
 
-    def test_conditional_returns_and_matching_truncation_stay_distinct(self):
+    def test_conditional_returns_and_matching_truncation_stay_distinct(self) -> None:
         report = self.check_query([('ready', 'complete', [0x107, 7]),
                                    ('never', 'truncated', [0x107])])
         self.assertTrue(report['passed'])
@@ -42,7 +42,7 @@ class RoutineContractVerificationTests(unittest.TestCase):
         self.assertTrue(all(r['completed'] for r in report['runs'][:3]))
         self.assertTrue(all(not r['completed'] and 'prediction_error' in r for r in report['runs'][3:]))
 
-    def test_matching_truncation_cannot_hide_violated_assumptions(self):
+    def test_matching_truncation_cannot_hide_violated_assumptions(self) -> None:
         report = self.check_query([('wrong-read-fact', 'truncated', [0x100])])
         self.assertFalse(report['passed'])
         self.assertTrue(all(r['classification'] == 'truncated' for r in report['runs']))

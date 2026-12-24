@@ -1,9 +1,12 @@
 """ROM relationships and explicit edit plans for PPLib clock records."""
+from collections.abc import Collection
 from dataclasses import dataclass
 import re
 
+from .document import EditorDocument
 
-def state_roles(fields):
+
+def state_roles(fields: dict[str, dict]) -> list[str]:
     values = {name: entry['value'] for name, entry in fields.items()}
     classification = values.get('Classification', 0)
     roles = []
@@ -31,11 +34,11 @@ _CLOCK_LABEL_SHORTENINGS = {
 _CLOCK_LABEL_PATTERN = re.compile('|'.join(_CLOCK_LABEL_SHORTENINGS), re.IGNORECASE)
 
 
-def shorten_clock_label(label):
+def shorten_clock_label(label: str) -> str:
     return _CLOCK_LABEL_PATTERN.sub(lambda match: _CLOCK_LABEL_SHORTENINGS[match[0].lower()], label)
 
 
-def clock_record_labels(document):
+def clock_record_labels(document: EditorDocument) -> dict[int, str]:
     pp = document.data.get('powerplay', {})
     sections = pp.get('sections', {})
     nonclock = sections.get('nonclock', {}).get('records', [])
@@ -82,21 +85,21 @@ DEPENDENCIES = {
 }
 
 
-def records(document, section):
+def records(document: EditorDocument, section: str) -> list[dict]:
     return document.data.get('powerplay', {}).get('sections', {}).get(section, {}).get('records', [])
 
 
-def supported(document):
+def supported(document: EditorDocument) -> bool:
     clocks = records(document, 'clocks')
     return (document.data.get('powerplay', {}).get('table', {}).get('format_revision') in (3, 4, 5, 6)
             and bool(clocks) and all({'EngineClock', 'MemoryClock'} <= row['fields'].keys() for row in clocks))
 
 
-def voltage_text(value):
+def voltage_text(value: int) -> str:
     return f'Virtual ID 0x{value:04X} (unresolved)' if value >= 0xff00 else f'{value} mV stored'
 
 
-def consumers(document, index):
+def consumers(document: EditorDocument, index: int) -> list[str]:
     result = []
     for number, state in enumerate(records(document, 'states')):
         fields = state['fields']
@@ -137,7 +140,7 @@ class ClockContext:
     video_limits: tuple[str, ...]
 
 
-def clock_context(document, index):
+def clock_context(document: EditorDocument, index: int) -> ClockContext:
     if not supported(document):
         raise ValueError('Combined editing is unavailable for this PowerPlay layout; use the raw tables.')
     clock = records(document, 'clocks')[index]['fields']
@@ -199,7 +202,7 @@ class ClockEditPlan:
     snapshot: dict
     changes: tuple[PlannedChange, ...]
 
-    def apply(self, document, selected=()):
+    def apply(self, document: EditorDocument, selected: Collection[str] = ()) -> bool:
         if document.values() != self.snapshot:
             raise ValueError('The document changed after this preview. Create a new preview.')
         allowed = {change.key for change in self.changes if change.optional}
@@ -217,7 +220,8 @@ class ClockEditPlan:
         return document.set_values(proposals, 'Edit clock record and selected dependencies')
 
 
-def plan_clock_edit(document, index, core, memory):
+def plan_clock_edit(document: EditorDocument, index: int, core: int | str,
+                    memory: int | str) -> ClockEditPlan:
     context = clock_context(document, index)
     changes = []
     for name, value in (('EngineClock', core), ('MemoryClock', memory)):

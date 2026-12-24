@@ -59,7 +59,7 @@ def _schema_for(data: bytes) -> dict:
         if schema['layout']==layout:
             return _refresh_schema(data,image,schema)
 
-    def shape(tables):
+    def shape(tables) -> set[tuple]:
         return {(t['kind'],t['index'],t['size'],t['format'],t['revision']) for t in tables
                 if (t['kind'],t['index']) not in (('data',15),('data',22))}
 

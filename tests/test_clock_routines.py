@@ -28,7 +28,7 @@ TAHITI = ROOT / 'bios/R9280X.Sapphire.3072.140727.rom'
 
 class ClockRoutineTests(TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = HAWAII.read_bytes()
         cls.program = decompile_rom(cls.data).to_dict()
         cls.report = decode_descriptors(cls.data)
@@ -38,7 +38,7 @@ class ClockRoutineTests(TestCase):
         return execute(data, decompile_rom(data).to_dict(), 48, 0,
             dict(reads=[dict(domain='MMIO', address=0x83, values=[first, selector << 8])]))
 
-    def test_lookup_thresholds_widths_and_context_are_independent(self):
+    def test_lookup_thresholds_widths_and_context_are_independent(self) -> None:
         summary = routine_return(self.report)
         self.assertEqual([int.from_bytes(bytes.fromhex(r.fields[1].raw), 'little') for r in summary.rows], [0, 7, 63, 95, 127])
         for selector in (0, 1, 7, 8, 63, 64, 95, 96, 127):
@@ -52,7 +52,7 @@ class ClockRoutineTests(TestCase):
         unknown = evaluate(summary.expression, {summary.reads[0].expression.value: 100, summary.reads[1].expression.value: 128 << 8})
         self.assertNotEqual(unknown[0], 0xffffffff)
 
-    def test_row_values_are_decoded_and_zero_divisor_is_zero(self):
+    def test_row_values_are_decoded_and_zero_divisor_is_zero(self) -> None:
         summary = routine_return(self.report)
         changed = bytearray(self.data)
         offset = summary.rows[0].source.rom_offset
@@ -67,7 +67,7 @@ class ClockRoutineTests(TestCase):
         check, = check_routine_returns(decode_descriptors(bytes(changed)), result, result)
         self.assertIsNone(check['difference'])
 
-    def test_tahiti_test_read_and_divisor_read_are_distinct(self):
+    def test_tahiti_test_read_and_divisor_read_are_distinct(self) -> None:
         data = TAHITI.read_bytes()
         report = decode_descriptors(data)
         for test, divisor in ((0, 0x200000), (0x100000, 0), (0x100000, 0x200000)):
@@ -80,7 +80,7 @@ class ClockRoutineTests(TestCase):
             if test and not divisor:
                 self.assertEqual(check['actual'], 0)
 
-    def test_mode3_both_variants_and_branches_have_27_ordered_writes(self):
+    def test_mode3_both_variants_and_branches_have_27_ordered_writes(self) -> None:
         for path in (HAWAII, TONGA):
             data = path.read_bytes()
             report = decode_descriptors(data)
@@ -102,7 +102,7 @@ class ClockRoutineTests(TestCase):
                     self.assertEqual(evaluate(dict(explained.effect_summary.context_effects)[name], bind_reads(explained.effect_summary,
                         [(r['table'], r['offset'], r['address'], r['value']) for r in result.reads]))[1], frame['shared'][name])
 
-    def test_static_summaries_do_not_execute_or_require_table18(self):
+    def test_static_summaries_do_not_execute_or_require_table18(self) -> None:
         image = Image(self.data)
         table = image.table('command', 18)
         changed = bytearray(self.data)
@@ -116,7 +116,7 @@ class ClockRoutineTests(TestCase):
             self.assertIn('Conditional table63 mode3', text)
             self.assertIn('@t59+0x6', text)
 
-    def test_malformed_instruction_row_iio_hash_and_pointer_are_rejected(self):
+    def test_malformed_instruction_row_iio_hash_and_pointer_are_rejected(self) -> None:
         summary = routine_return(self.report)
         mutations = []
         for location in (summary.source.rom_offset + 0x21, summary.rows[1].fields[1].rom_offset):
@@ -140,7 +140,7 @@ class ClockRoutineTests(TestCase):
         with self.assertRaises(ValueError):
             routine_return(report)
 
-    def test_missing_duplicate_and_corrupt_mode3_physical_effects_fail_verification(self):
+    def test_missing_duplicate_and_corrupt_mode3_physical_effects_fail_verification(self) -> None:
         case = dict(name='mode3', table=63, seed=0, inputs=dict(parameters={'0':0x3000000}))
         result = execute(self.data, self.program, 63, 0, case['inputs'])
         explanation, = explain_clock_callers(self.report, result, ())
@@ -157,7 +157,7 @@ class ClockRoutineTests(TestCase):
                 report, _ = verify(HAWAII, HAWAII, HAWAII, cases=[case])
             self.assertFalse(report['all_match'])
 
-    def test_wrong_return_and_conversion_transfer_fail_independent_checks(self):
+    def test_wrong_return_and_conversion_transfer_fail_independent_checks(self) -> None:
         case = dict(name='root11', table=11, seed=0, inputs=dict(parameters={'0': 0x08009c40},
             reads=[dict(domain='MMIO', address=0x83, values=[0xffffff, 0x7f00])]))
         result = execute(self.data, self.program, 11, 0, case['inputs'])
@@ -179,7 +179,7 @@ class ClockRoutineTests(TestCase):
         self.assertFalse(report['all_match'])
         self.assertTrue(any(c['difference'] for c in report['runs'][0]['static_caller_checks']))
 
-    def test_bad_row_and_iio_disable_only_their_capabilities_and_cli_explains(self):
+    def test_bad_row_and_iio_disable_only_their_capabilities_and_cli_explains(self) -> None:
         row = routine_return(self.report).rows[1].fields[1]
         mutations = [('table48-return', row.rom_offset, 48),
                      ('table63-mode3', self.report.indirect_source.rom_offset + 8, 63)]
@@ -204,7 +204,7 @@ class ClockRoutineTests(TestCase):
             self.assertIn(capability_name + ':', result.stdout)
             self.assertNotIn('Traceback', result.stderr)
 
-    def test_mode3_static_contracts_cover_roots_and_reject_omission_corruption_and_transfer(self):
+    def test_mode3_static_contracts_cover_roots_and_reject_omission_corruption_and_transfer(self) -> None:
         command11 = next(c.command for c in self.report.consumers if c.table == 11)
         program = decompile_rom(self.data)
         uses = caller_summaries(self.report, program.call_graph, {0, 11, 63}, command11=command11)
@@ -220,7 +220,7 @@ class ClockRoutineTests(TestCase):
             self.assertTrue(all(check['matching_contracts'] == 1 and check['status'] == 'match' for check in checks))
             mode3 = [use for use in uses if use.get('modes') == (3,) and use['path'][0] == root]
             target = mode3[0]
-            def altered(**values):
+            def altered(**values) -> tuple:
                 return tuple(dict(use, **values) if use is target else use for use in uses)
             summary = target['mode3']
             mutations = [tuple(use for use in uses if use is not target), (*uses, target),
@@ -259,7 +259,7 @@ class ClockRoutineTests(TestCase):
         root63 = execute(self.data, self.program, 63, 0, cases[0][1])
         self.assertEqual(check_mode3_static(no18, independent, root63, command11=command11)[0]['status'], 'match')
 
-    def test_mode3_static_omission_fails_verifier_and_unsupported_return_is_inconclusive(self):
+    def test_mode3_static_omission_fails_verifier_and_unsupported_return_is_inconclusive(self) -> None:
         case = dict(name='mode3-static-contract', table=63, seed=0, inputs=dict(parameters={'0': 0x3000000}))
         result = execute(self.data, self.program, 63, 0, case['inputs'])
         with patch('tools.gcn_oracle.verify_atom_settings.caller_summaries', return_value=()), \

@@ -23,7 +23,7 @@ from tools.gcn_oracle.verify_clock_routines import check_mode3_static
 from tools.gcn_oracle.verify_atom_decompile import difference, execute, run_binary
 
 
-def setting_cases(descriptors, data=None):
+def setting_cases(descriptors, data=None) -> list:
     """Real module callers and clock thresholds on both sides of every record."""
     cases = [c for c in generate_cases(descriptors) if '-caller-' in c['name']]
     block = next((d for d in descriptors.descriptors if d.id == 'memory-clock-patch'), None)
@@ -132,7 +132,7 @@ def prediction_controls(expected, actual):
     return controls
 
 
-def compare_invocations(explanations, observed):
+def compare_invocations(explanations, observed) -> list[dict]:
     if set(observed) != {e.call for e in explanations}:
         raise ValueError('observed and predicted table18 invocation IDs differ')
     return [dict(call=e.call, ancestry=e.ancestry, query=e.prediction.selection.query,
@@ -346,7 +346,7 @@ def check_routine_returns(descriptors, observer, result):
     return checks
 
 
-def verify(rom, oracle, compiled, *, cases=None, profile=None, artifacts=None):
+def verify(rom, oracle, compiled, *, cases=None, profile=None, artifacts=None) -> tuple:
     data = rom.read_bytes()
     descriptors = decode_descriptors(data)
     if not any(supported(descriptors, name) for name in ('table18', 'table48-return', 'table63-mode3')):
@@ -539,7 +539,7 @@ def verify(rom, oracle, compiled, *, cases=None, profile=None, artifacts=None):
     return report, '\n\n'.join(annotation)
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--oracle', type=Path, required=True)

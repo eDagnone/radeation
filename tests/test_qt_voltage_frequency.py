@@ -22,10 +22,10 @@ ROMS = [('RX480.MSI.8192.161128_1.rom', 800), ('RX580.Asus.8192.170328.rom', 750
 
 class VoltageFrequencyTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def load(self, filename):
+    def load(self, filename) -> tuple:
         doc = EditorDocument.load(ROOT / 'bios' / filename)
         graph = next(graph for graph in curves(doc) if graph.voltage_x)
         widget = CurveWidget(doc, graph)
@@ -35,7 +35,7 @@ class VoltageFrequencyTests(unittest.TestCase):
         self.app.processEvents()
         return doc, graph, widget
 
-    def test_literal_initial_point_and_every_unresolved_state(self):
+    def test_literal_initial_point_and_every_unresolved_state(self) -> None:
         for filename, voltage in ROMS:
             with self.subTest(rom=filename):
                 doc, graph, widget = self.load(filename)
@@ -54,7 +54,7 @@ class VoltageFrequencyTests(unittest.TestCase):
                                   widget.unresolved_label.text())
                 self.assertLessEqual(widget.unresolved_label.geometry().bottom(), widget.plot_rect().top())
 
-    def test_sidebar_literal_drag_atomic_undo_redo_and_rom_reopen(self):
+    def test_sidebar_literal_drag_atomic_undo_redo_and_rom_reopen(self) -> None:
         for filename, _ in ROMS:
             with self.subTest(rom=filename):
                 doc, graph, widget = self.load(filename)
@@ -100,7 +100,7 @@ class VoltageFrequencyTests(unittest.TestCase):
                 self.assertIsNone(widget.points()[1])
                 self.assertIn('State 1, lookup 1: 0xff02', widget.unresolved_label.text())
 
-    def test_all_virtual_and_missing_references_remain_visible_as_gaps(self):
+    def test_all_virtual_and_missing_references_remain_visible_as_gaps(self) -> None:
         for filename, _ in ROMS:
             with self.subTest(rom=filename):
                 doc, graph, widget = self.load(filename)
@@ -117,7 +117,7 @@ class VoltageFrequencyTests(unittest.TestCase):
                 self.assertIsNone(widget.points()[0])
                 self.assertIn('State 0, lookup 0: missing entry', widget.unresolved_label.text())
 
-    def test_live_lookup_resolution_shared_consumers_and_protected_core_reference(self):
+    def test_live_lookup_resolution_shared_consumers_and_protected_core_reference(self) -> None:
         doc, graph, widget = self.load(ROMS[1][0])
         core_reference = graph.traces[0].points[0].x_reference
         self.assertFalse(core_reference.editable)

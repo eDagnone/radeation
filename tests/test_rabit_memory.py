@@ -11,12 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 X550 = 'X550.RV370.256.050809.rom'
 
 
-def field(document, path):
+def field(document: dict, path: str) -> dict:
     return next(item for item in document['fields'] if item['path'] == path)
 
 
 class RabitMemoryTests(unittest.TestCase):
-    def test_all_timings_are_numeric_encodings_with_storage_bounds(self):
+    def test_all_timings_are_numeric_encodings_with_storage_bounds(self) -> None:
         for filename in (X550, 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom'):
             document = rabit.export_document((ROOT / 'bios' / filename).read_bytes())
             timings = [item for item in document['fields']
@@ -42,7 +42,7 @@ class RabitMemoryTests(unittest.TestCase):
                 self.assertEqual(twl['bits'], 4)
                 self.assertIn('time_seconds = (value / 2) / MCLK_Hz', twl['description'])
 
-    def test_time_descriptions_follow_hardware_family_not_native_class(self):
+    def test_time_descriptions_follow_hardware_family_not_native_class(self) -> None:
         data = bytearray((ROOT / 'bios' / 'R9700.R300.021024.rom').read_bytes())
         pcir = int.from_bytes(data[0x18:0x1a], 'little')
         for device_id, trcd, tras in ((0x4e44, 1, 4), (0x4e50, 3, 6), (0x5b60, 3, 6)):
@@ -57,7 +57,7 @@ class RabitMemoryTests(unittest.TestCase):
                 self.assertIn('Conversion unverified', field(document, 'memory.timings.trfc')['description'])
                 self.assertIn('(CL + 1 + value / 2)', field(document, 'memory.timings.trbs')['description'])
 
-    def test_every_editable_timing_describes_conversion_to_seconds(self):
+    def test_every_editable_timing_describes_conversion_to_seconds(self) -> None:
         for filename in (X550, 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom'):
             document = rabit.export_document((ROOT / 'bios' / filename).read_bytes())
             for item in document['fields']:
@@ -66,7 +66,7 @@ class RabitMemoryTests(unittest.TestCase):
                         self.assertIn('time_seconds = ', item['description'])
                         self.assertIn('MCLK_Hz', item['description'])
 
-    def test_clusters_reopen_all_timing_and_feature_values_on_every_fixture(self):
+    def test_clusters_reopen_all_timing_and_feature_values_on_every_fixture(self) -> None:
         from radeation_cli.rabit_features import TV_SUPPORT_KEYS
         for filename in (X550, 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom'):
             document = rabit.export_document((ROOT / 'bios' / filename).read_bytes())
@@ -90,7 +90,7 @@ class RabitMemoryTests(unittest.TestCase):
                 with self.subTest(filename=filename, path=item['path']):
                     self.assertEqual(item['value'], edits.get(item['path'], original[item['path']]))
 
-    def test_combios_memory_controls_and_lossless_roundtrip(self):
+    def test_combios_memory_controls_and_lossless_roundtrip(self) -> None:
         for name, size, bus in ((X550, 256, 128), ('R9700.R300.021024.rom', 128, 256)):
             source = (ROOT / 'bios' / name).read_bytes()
             document = rabit.export_document(source)
@@ -102,7 +102,7 @@ class RabitMemoryTests(unittest.TestCase):
             self.assertFalse(field(document, 'memory.bus_width')['editable'])
             self.assertEqual(rabit.import_document(document), source)
 
-    def test_every_x550_timing_matches_an_independent_native_save(self):
+    def test_every_x550_timing_matches_an_independent_native_save(self) -> None:
         examples = (
             ('twl', '4203f3429312ef6828bc608a3a484fa7d0de7a06c98c3b1e28944b349177b0d3'),
             ('tcl', '22106f34c85786f14f9b411e2ffd27fc6193c875ae076f63e4f0246b41a04539'),
@@ -125,7 +125,7 @@ class RabitMemoryTests(unittest.TestCase):
                 output = rabit.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), expected)
 
-    def test_simultaneous_fields_in_one_register_are_all_preserved(self):
+    def test_simultaneous_fields_in_one_register_are_all_preserved(self) -> None:
         document = rabit.export_document((ROOT / 'bios' / X550).read_bytes())
         edits = {'memory.timings.trcdr': 2, 'memory.timings.trcdw': 2,
                  'memory.timings.trp': 2, 'memory.timings.tras': 7,
@@ -141,7 +141,7 @@ class RabitMemoryTests(unittest.TestCase):
         output = rabit.source_bytes(refreshed)
         self.assertEqual((int.from_bytes(output[cas['offset']:cas['offset'] + 4], 'little') >> 4) & 7, 4)
 
-    def test_size_updates_dram_entry_and_config_alias(self):
+    def test_size_updates_dram_entry_and_config_alias(self) -> None:
         document = rabit.export_document((ROOT / 'bios' / X550).read_bytes())
         field(document, 'memory.size_mb')['value'] = 128
         output = rabit.import_document(document, save_mode='rabit')
@@ -154,7 +154,7 @@ class RabitMemoryTests(unittest.TestCase):
             with self.subTest(value=invalid), self.assertRaises(BiosError):
                 rabit.import_document(candidate)
 
-    def test_memory_script_pointer_and_operand_are_bounded(self):
+    def test_memory_script_pointer_and_operand_are_bounded(self) -> None:
         source = (ROOT / 'bios' / X550).read_bytes()
         header = int.from_bytes(source[0x48:0x4a], 'little')
         for start, opcode in ((0xffff, None), (len(source) - 2, 1)):
@@ -165,7 +165,7 @@ class RabitMemoryTests(unittest.TestCase):
             with self.subTest(start=start), self.assertRaises(BiosError):
                 rabit.export_document(bytes(data))
 
-    def test_atom_profiles_and_native_timing_edits(self):
+    def test_atom_profiles_and_native_timing_edits(self) -> None:
         source = (ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes()
         original = rabit.export_document(source)
         self.assertEqual(sum(f['path'].startswith('memory.profiles.') for f in original['fields']), 28)
@@ -191,7 +191,7 @@ class RabitMemoryTests(unittest.TestCase):
                 output = rabit.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), expected)
 
-    def test_every_r9700_timing_matches_native_including_indirect_alias(self):
+    def test_every_r9700_timing_matches_native_including_indirect_alias(self) -> None:
         original = rabit.export_document((ROOT / 'bios/R9700.R300.021024.rom').read_bytes())
         examples = (
             ('twl', '9fb8a5e89c7d4c2bd0bfb7aa4cd5a03250459e0aa0d74919b2cc3245bc5a7ccf'),
@@ -214,7 +214,7 @@ class RabitMemoryTests(unittest.TestCase):
                 output = rabit.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), expected)
 
-    def test_unknown_atom_profile_instructions_are_not_editable_timings(self):
+    def test_unknown_atom_profile_instructions_are_not_editable_timings(self) -> None:
         data = bytearray((ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes())
         document = rabit.export_document(bytes(data))
         target = field(document, 'memory.profiles.2.timings.trcdw')['offset'] - 1
@@ -222,7 +222,7 @@ class RabitMemoryTests(unittest.TestCase):
         document = rabit.export_document(bytes(data))
         self.assertFalse(any(f['path'].startswith('memory.profiles.') for f in document['fields']))
 
-    def test_short_atom_commands_never_expose_operands_past_their_end(self):
+    def test_short_atom_commands_never_expose_operands_past_their_end(self) -> None:
         from radeation_cli.binary import Image
         source = (ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes()
         command = Image(source).table('command', 5)
@@ -244,7 +244,7 @@ class RabitMemoryTests(unittest.TestCase):
                     expected = 70 if length >= 530 else 59
                     self.assertEqual(fields['memory.timings.trr']['value'], expected)
 
-    def test_refresh_calculation_requires_the_validated_pll_arithmetic(self):
+    def test_refresh_calculation_requires_the_validated_pll_arithmetic(self) -> None:
         from radeation_cli.binary import Image
         source = (ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes()
         command = Image(source).table('command', 60)

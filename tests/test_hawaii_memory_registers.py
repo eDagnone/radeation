@@ -9,10 +9,10 @@ PROFILE = ROOT / 'radeation_cli/hawaii_memory_registers.json'
 
 class HawaiiMemoryRegistersTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.profile = json.loads(PROFILE.read_text())
 
-    def test_profile_identity_and_address_units(self):
+    def test_profile_identity_and_address_units(self) -> None:
         self.assertEqual(self.profile['schema'], 'atombios-register-profile-v1')
         self.assertEqual(self.profile['chip'], 'hawaii')
         self.assertEqual(self.profile['pci_vendor_id'], 0x1002)
@@ -22,7 +22,7 @@ class HawaiiMemoryRegistersTests(unittest.TestCase):
         self.assertIn('Copyright (C) 2014', self.profile['license'])
         self.assertIn('Permission is hereby granted', self.profile['license'])
 
-    def test_direct_memory_register_names_and_fields(self):
+    def test_direct_memory_register_names_and_fields(self) -> None:
         mmio = self.profile['registers']['MMIO']
         self.assertEqual(mmio[str(0xab7)]['name'], 'MC_SEQ_IO_RESERVE_D0')
         self.assertEqual(mmio[str(0xa2f)]['name'], 'MC_SEQ_WR_CTL_D0')
@@ -31,7 +31,7 @@ class HawaiiMemoryRegistersTests(unittest.TestCase):
         self.assertEqual(fields['ODT_EXT'], {'name': 'ODT_EXT', 'mask': 0x10000000, 'shift': 28})
         self.assertNotIn(str(0xab7 << 2), mmio)
 
-    def test_io_debug_selectors_do_not_merge_tsm_or_mmio_names(self):
+    def test_io_debug_selectors_do_not_merge_tsm_or_mmio_names(self) -> None:
         self.assertEqual(self.profile['indirect_pairs'],
                          [{'index': 0xa91, 'data': 0xa92, 'domain': 'MC_SEQ'}])
         mmio = self.profile['registers']['MMIO']
@@ -48,7 +48,7 @@ class HawaiiMemoryRegistersTests(unittest.TestCase):
             self.assertLessEqual(int(address), 0x1ff)
             self.assertTrue(all(name.startswith('MC_IO_DEBUG_') for name in register['aliases']))
 
-    def test_all_fields_fit_a_dword_and_preserve_named_aliases(self):
+    def test_all_fields_fit_a_dword_and_preserve_named_aliases(self) -> None:
         for registers in self.profile['registers'].values():
             for register in registers.values():
                 self.assertIn(register['name'], register['aliases'])

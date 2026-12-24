@@ -4,14 +4,20 @@ Local instruction layout remains exact because prediction events cite those site
 Branch targets are also normalized by instruction identity. Only unreachable
 trailing bytes and the command table ROM location may vary.
 """
+from __future__ import annotations
+
 from dataclasses import dataclass
 from pathlib import Path
 from functools import lru_cache
 from hashlib import sha256
 import json
+from typing import TYPE_CHECKING
 
 from .atom_disasm import disassemble_table
 from .binary import BiosError
+
+if TYPE_CHECKING:
+    from .atom_descriptors import DescriptorReport
 
 
 @dataclass(frozen=True)
@@ -43,13 +49,13 @@ class Capability:
     schema_evidence: tuple[SchemaEvidence, ...] = ()
 
 
-def semantic_template(raw):
+def semantic_template(raw: bytes) -> tuple[dict, tuple[int, ...]]:
     decoded = disassemble_table(raw)
     if decoded['errors']:
         raise BiosError('reachable command decoding failed')
     instructions = decoded['instructions']
     identities = {i['offset']: n for n, i in enumerate(instructions)}
-    def target(offset):
+    def target(offset: int) -> int:
         if offset not in identities:
             raise BiosError('branch does not name an instruction boundary')
         return identities[offset]
@@ -72,12 +78,12 @@ def semantic_template(raw):
 
 
 @lru_cache(maxsize=1)
-def templates():
+def templates() -> dict[str, list[dict]]:
     return json.loads(Path(__file__).with_name("atom_consumer_templates.json").read_text())
 
 
 @lru_cache(maxsize=256)
-def recognize(table, raw):
+def recognize(table: int, raw: bytes) -> ConsumerMatch:
     try:
         actual, offsets = semantic_template(raw)
     except BiosError as error:
@@ -89,16 +95,16 @@ def recognize(table, raw):
     return ConsumerMatch(table, 'unsupported', None, offsets, 'no audited semantic template matches')
 
 
-def capability(report, name):
+def capability(report: DescriptorReport, name: str) -> Capability | None:
     return next((c for c in report.capabilities if c.name == name), None)
 
 
-def supported(report, name):
+def supported(report: DescriptorReport, name: str) -> bool:
     item = capability(report, name)
     return item is not None and item.status == 'supported'
 
 
-def require(report, name):
+def require(report: DescriptorReport, name: str) -> Capability:
     item = capability(report, name)
     if item is None or item.status != 'supported':
         raise ValueError(f'{name} capability is unavailable: {item.reason if item else "absent"}')

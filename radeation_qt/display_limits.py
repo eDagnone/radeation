@@ -3,6 +3,8 @@ from dataclasses import dataclass
 
 from radeation_cli import rabit
 
+from .document import EditorDocument
+
 # VESA DMT (drm_edid.c): clock in kHz, horizontal and vertical totals.
 # Keys are the native refresh bytes, not indices into the drop-down.
 DMT = {
@@ -17,7 +19,7 @@ DMT = {
 }
 
 
-def legacy_limit(document):
+def legacy_limit(document: EditorDocument) -> float | None:
     bios = document.data.get('bios', {})
     if bios.get('kind') == 'COMBIOS':
         for table in bios['tables']:
@@ -35,7 +37,7 @@ class MonitorRange:
     max_h: int
     max_clock: float | None
 
-    def check(self, clock, horizontal, vertical):
+    def check(self, clock: float, horizontal: float, vertical: float | None) -> str:
         failures = []
         if self.max_clock and clock > self.max_clock:
             failures.append('Clock')
@@ -48,7 +50,7 @@ class MonitorRange:
         return 'In range' if self.max_clock and vertical else 'Partial'
 
 
-def monitor_range(data):
+def monitor_range(data: bytes | bytearray) -> MonitorRange:
     if (len(data) < 128 or data[:8] != bytes.fromhex('00ffffffffffff00')
             or len(data) != 128 * (1 + data[126])
             or any(sum(data[i:i + 128]) % 256 for i in range(0, len(data), 128))):

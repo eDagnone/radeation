@@ -1,6 +1,7 @@
 """COMBIOS initialization stream decoder; all offsets are ROM file offsets."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 import argparse
 from dataclasses import asdict, dataclass
 import hashlib
@@ -31,7 +32,7 @@ SCRIPT_KINDS = {
 }
 
 
-def native_profile(data):
+def native_profile(data: bytes | bytearray) -> str | None:
     profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
     for profile in profiles:
         normalized = bytearray(data)
@@ -69,7 +70,8 @@ class Script:
     diagnostic: str | None = None
 
 
-def decode_script(data, offset, kind, *, end=None, name='script'):
+def decode_script(data: bytes | bytearray, offset: int, kind: str, *,
+                  end: int | None = None, name: str = 'script') -> Script:
     """Decode one bounded stream. A truncated instruction is never returned."""
     if kind not in ('mmio', 'pll', 'ram'):
         raise ValueError(f'Unknown COMBIOS stream kind {kind}')
@@ -77,7 +79,7 @@ def decode_script(data, offset, kind, *, end=None, name='script'):
     position = offset
     instructions = []
 
-    def read(at, width):
+    def read(at: int, width: int) -> int:
         if at < 0 or at + width > limit:
             raise BiosError(f'Truncated {kind} instruction at {position:#x}, bound {limit:#x}')
         return int.from_bytes(data[at:at + width], 'little')
@@ -136,14 +138,14 @@ def decode_script(data, offset, kind, *, end=None, name='script'):
         return Script(name, kind, offset, position, tuple(instructions), False, str(error))
 
 
-def discover(data):
+def discover(data: bytes) -> tuple[list[Script], list[str]]:
     """Find directory-referenced streams without scanning arbitrary ROM bytes."""
     images = pci_images(data)
     if len(images) != 1 or images[0]['code_type'] != 0:
         raise BiosError('COMBIOS analysis requires a single legacy PCI image')
     size = images[0]['size']
 
-    def read(at, width):
+    def read(at: int, width: int) -> int:
         if at < 0 or at + width > size:
             raise BiosError(f'COMBIOS directory range {at:#x}+{width} exceeds PCI image')
         return int.from_bytes(data[at:at + width], 'little')
@@ -217,7 +219,7 @@ def discover(data):
     return scripts, diagnostics
 
 
-def disassemble(data):
+def disassemble(data: bytes) -> dict:
     scripts, diagnostics = discover(data)
     decoded = []
     for script in scripts:
@@ -233,7 +235,7 @@ def disassemble(data):
                 scripts=decoded, diagnostics=diagnostics)
 
 
-def cli(argv=None):
+def cli(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('disasm', 'decompile'))
     parser.add_argument('input', type=Path)

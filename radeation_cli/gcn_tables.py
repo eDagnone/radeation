@@ -3,35 +3,41 @@
 Layout references are AMD's ATOM BIOS structures (atombios.h). Counts, table
 pointers and object identities stay immutable because they determine the graph.
 """
-from .binary import BiosError
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from .binary import BiosError, Image
+from .gcn_fields import Fields
 
 STRUCTURAL = 'Layout metadata or graph reference; structural replacement is required'
 UNKNOWN = 'Unrecognized layout or reserved storage is preserved without interpretation'
 
 
 class Table:
-    def __init__(self, image, fields, table, prefix, group):
+    def __init__(self, image: Image, fields: Fields, table: dict, prefix: str, group: str) -> None:
         self.image, self.fields = image, fields
         self.base, self.end = table['offset'], table['offset'] + table['size']
         self.prefix, self.group = prefix, group
 
-    def check(self, relative, size):
+    def check(self, relative: int, size: int) -> bytes:
         if relative < 0 or size < 0 or self.base + relative + size > self.end:
             raise BiosError(f'{self.prefix}: field exceeds containing table')
         return self.image.span(self.base + relative, size)
 
-    def num(self, relative, size=1):
+    def num(self, relative: int, size: int = 1) -> int:
         return int.from_bytes(self.check(relative, size), 'little')
 
-    def add(self, path, name, relative, size, **kwargs):
+    def add(self, path: str, name: str, relative: int, size: int, **kwargs: Any) -> dict:
         self.check(relative, size)
         return self.fields.add(f'{self.prefix}/{path}', self.group, name,
                                self.base + relative, size, **kwargs)
 
-    def readonly(self, path, name, relative, size, reason=STRUCTURAL, **kwargs):
+    def readonly(self, path: str, name: str, relative: int, size: int,
+                 reason: str = STRUCTURAL, **kwargs: Any) -> dict:
         return self.add(path, name, relative, size, editable=False, reason=reason, **kwargs)
 
-    def layout(self, relative, specs, prefix='', *, descriptions=None):
+    def layout(self, relative: int, specs: str, prefix: str = '', *,
+               descriptions: Mapping[str, str] | None = None) -> int:
         """Read sequential scalar declarations. ! marks immutable metadata."""
         for token in specs.split():
             size, name = token.split(':', 1)
@@ -51,17 +57,18 @@ class Table:
             relative += size
         return relative
 
-    def flags(self, prefix, relative, size, specs, editable=True):
+    def flags(self, prefix: str, relative: int, size: int,
+              specs: Iterable[tuple[str, int, int]], editable: bool = True) -> None:
         for name, low, bits in specs:
             self.add(prefix + '/' + name, name, relative, size, low=low, bits=bits,
                      editable=editable, **({} if editable else {'reason': STRUCTURAL}))
 
-    def unknown(self, relative, size, path='unparsed'):
+    def unknown(self, relative: int, size: int, path: str = 'unparsed') -> None:
         if size:
             self.readonly(path, 'Unparsed bytes', relative, size, UNKNOWN, kind='bytes')
 
 
-def _board(image, fields):
+def _board(image: Image, fields: Fields) -> None:
     data = image.data
     h, pcir = image.header, image.pcir
     for path, name, offset, size, editable in (
@@ -96,7 +103,7 @@ def _board(image, fields):
         cursor = end + 1
 
 
-def _firmware(t):
+def _firmware(t: Table) -> None:
     t.check(0, 108)
     t.layout(4, '''4:FirmwareRevision 4:DefaultEngineClock 4:DefaultMemoryClock
         4:SPLL_OutputFreq 4:GPUPLL_OutputFreq 4:Reserved1 4:Reserved2
@@ -125,13 +132,13 @@ def _firmware(t):
                 field['unit'] = 'MHz' if name.startswith(('LcdMin', 'LcdMax')) else '10 kHz'
 
 
-def _i2c(t, prefix, offset):
+def _i2c(t: Table, prefix: str, offset: int) -> None:
     t.readonly(prefix + '/i2c_id', 'i2c_id', offset, 1)
     t.flags(prefix + '/i2c_id', offset, 1,
             [('i2c_line_mux', 0, 4), ('hw_engine_id', 4, 3), ('hw_capable', 7, 1)])
 
 
-def _voltage(t):
+def _voltage(t: Table) -> None:
     p, index = 4, 0
     while p < t.end - t.base:
         size = t.num(p + 2, 2)
@@ -192,7 +199,7 @@ _DEVICE_FLAGS = [('CRT1_INDEX', 0, 1), ('LCD1_SUPPORT', 1, 1), ('TV1_INDEX', 2, 
     ('DFP3_SUPPORT', 9, 1), ('DFP4_SUPPORT', 10, 1), ('DFP5_SUPPORT', 11, 1)]
 
 
-def _display(t):
+def _display(t: Table) -> None:
     t.check(0, 18)
     t.readonly('device_tag', 'device_tag', 4, 2)
     t.flags('device_tag', 4, 2, _DEVICE_FLAGS, editable=False)
@@ -248,7 +255,7 @@ def _display(t):
                 ordinal += 1
 
 
-def _record(t, prefix, p, kind, size):
+def _record(t: Table, prefix: str, p: int, kind: int, size: int) -> None:
     t.layout(p, '1:!record_type 1:!record_size', prefix)
     if kind == 1 and size == 4:
         _i2c(t, prefix.rstrip('/'), p + 2)
@@ -290,7 +297,7 @@ def _record(t, prefix, p, kind, size):
         t.unknown(p + 2, size - 2, prefix + 'unparsed')
 
 
-def _dtd(t, prefix, p, *, standard_vesa=False):
+def _dtd(t: Table, prefix: str, p: int, *, standard_vesa: bool = False) -> None:
     t.check(p, 28)
     t.layout(p, '''2:pixclk 2:h_active 2:h_blanking_time 2:v_active
         2:v_blanking_time 2:h_sync_offset 2:h_sync_width 2:v_sync_offset
@@ -305,7 +312,7 @@ def _dtd(t, prefix, p, *, standard_vesa=False):
              'INTERLACE', 'DOUBLECLOCK', 'RGB888'))])
 
 
-def _lcd(t):
+def _lcd(t: Table) -> None:
     t.check(0, 78)
     _dtd(t, 'timing/', 4)
     t.layout(32, '''2:!ExtInfoTableOffset 1:!supported_refresh_rate 1:MinRefreshRateForDRR
@@ -333,7 +340,7 @@ def _lcd(t):
     t.unknown(78, t.end - t.base - 78)
 
 
-def _gpio_i2c(t):
+def _gpio_i2c(t: Table) -> None:
     size = t.end - t.base - 4
     if size % 27:
         raise BiosError('GPIO I2C table length is not a whole number of assignments')
@@ -349,7 +356,7 @@ def _gpio_i2c(t):
                 [('i2c_line_mux', 0, 4), ('hw_engine_id', 4, 3), ('hw_capable', 7, 1)])
 
 
-def _small(t, index, version):
+def _small(t: Table, index: int, version: tuple[int, int]) -> None:
     size = t.end - t.base
     if index == 3 and version == (1, 2):
         if (size - 4) % 28:
@@ -402,7 +409,7 @@ def _small(t, index, version):
         t.unknown(4, size - 4)
 
 
-def parse(image, fields):
+def parse(image: Image, fields: Fields) -> None:
     _board(image, fields)
     for table in image.tables:
         if table['kind'] != 'data' or table['index'] in (15, 28):
@@ -424,7 +431,7 @@ def parse(image, fields):
             _small(t, index, version)
 
 
-def table_name(table):
+def table_name(table: dict) -> str:
     """GCN reuses several legacy data-table directory slots."""
     names = {8: 'SMU_Info', 14: 'GFX_Info', 16: 'GPUVirtualizationInfo'}
     if table['kind'] == 'data':
@@ -432,7 +439,7 @@ def table_name(table):
     return table['name']
 
 
-def _reference_state(fields):
+def _reference_state(fields) -> tuple:
     targets = {'I2C': {}, 'GPIO': {}}
     references = {'I2C': {}, 'GPIO': {}}
     gpio_names = {'pin_id', 'GPIOID', 'FlowCntlGpioId', 'SwapCntlGpioId'}
@@ -463,7 +470,7 @@ def _reference_errors(targets, references):
     return errors
 
 
-def validate_edits(before_fields, after_fields):
+def validate_edits(before_fields: Iterable[dict], after_fields: Iterable[dict]) -> None:
     """Reject new I2C/GPIO reference failures without rewriting existing ROM bugs.
 
     Both inputs must be discovered from bytes. The raw ID descriptors then

@@ -4,10 +4,12 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpin
                               QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .clock_context import clock_context, clock_record_labels, plan_clock_edit, records
+from .document import EditorDocument
+from .widgets import CurveWidget
 
 
 class ClockEditDialog(QDialog):
-    def __init__(self, document, index, parent=None):
+    def __init__(self, document: EditorDocument, index: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.document, self.index, self.plan = document, index, None
         self.setWindowTitle(f'Coordinated edit · record {index}')
@@ -56,18 +58,18 @@ class ClockEditDialog(QDialog):
         document.listeners.append(self.document_changed)
         self.finished.connect(lambda _: document.listeners.remove(self.document_changed))
 
-    def invalidate(self):
+    def invalidate(self) -> None:
         self.plan = None
         self.apply_button.setEnabled(False)
         self.table.clear()
         self.status.setText('Inputs changed. Create a new preview.')
 
-    def document_changed(self):
+    def document_changed(self) -> None:
         if self.plan is not None and self.document.values() != self.plan.snapshot:
             self.apply_button.setEnabled(False)
             self.status.setText('Document changed. Create a new preview before applying.')
 
-    def preview_changes(self):
+    def preview_changes(self) -> None:
         try:
             self.plan = plan_clock_edit(self.document, self.index,
                 round(self.inputs['EngineClock'].value() * 100), round(self.inputs['MemoryClock'].value() * 100))
@@ -88,7 +90,7 @@ class ClockEditDialog(QDialog):
             self.status.setText(str(error))
             self.apply_button.setEnabled(False)
 
-    def apply_changes(self):
+    def apply_changes(self) -> None:
         if self.plan is None:
             return
         selected = [self.table.topLevelItem(i).text(0) for i in range(self.table.topLevelItemCount())
@@ -102,7 +104,7 @@ class ClockEditDialog(QDialog):
 
 
 class ClockContextPanel(QWidget):
-    def __init__(self, document, graph, parent=None):
+    def __init__(self, document: EditorDocument, graph: CurveWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.document, self.graph = document, graph
         layout = QVBoxLayout(self)
@@ -123,12 +125,12 @@ class ClockContextPanel(QWidget):
         document.listeners.append(self.refresh)
         self.select_record(0)
 
-    def select_record(self, index):
+    def select_record(self, index: int) -> None:
         self.graph.selected_record = index
         self.graph.update()
         self.refresh()
 
-    def refresh(self):
+    def refresh(self) -> None:
         index = self.selector.currentIndex()
         context = clock_context(self.document, index)
         labels = clock_record_labels(self.document).get(index)
@@ -143,5 +145,5 @@ class ClockContextPanel(QWidget):
         lines.append('\nStored values and threshold relationships do not determine the active state or effective runtime voltage.')
         self.details.setPlainText('\n'.join(lines))
 
-    def edit_record(self):
+    def edit_record(self) -> None:
         ClockEditDialog(self.document, self.selector.currentIndex(), self).exec()

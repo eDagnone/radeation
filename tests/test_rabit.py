@@ -15,10 +15,10 @@ FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
 SAMPLES = ('X550.RV370.256.050809.rom', 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom')
 
 
-def combios():
+def combios() -> bytes:
     data = bytearray(32768)
 
-    def word(offset, value):
+    def word(offset, value) -> None:
         data[offset:offset + 2] = value.to_bytes(2, 'little')
 
     data[:3] = b'\x55\xaa\x40'
@@ -53,7 +53,7 @@ def field(document, path):
 
 
 class RabitTests(unittest.TestCase):
-    def test_combios_dispatch_and_lossless_noop(self):
+    def test_combios_dispatch_and_lossless_noop(self) -> None:
         data = combios()
         document = engine.export_document(data)
         self.assertEqual(document['format'], rabit.SCHEMA)
@@ -62,7 +62,7 @@ class RabitTests(unittest.TestCase):
         self.assertEqual(field(document, 'tv.standard')['value'], 1)
         self.assertEqual(engine.import_document(document), data)
 
-    def test_source_metadata_and_complete_field_set_are_required(self):
+    def test_source_metadata_and_complete_field_set_are_required(self) -> None:
         original = rabit.export_document(combios())
         for edit in ('hash', 'metadata', 'unknown', 'duplicate', 'missing', 'extra'):
             document = copy.deepcopy(original)
@@ -81,7 +81,7 @@ class RabitTests(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaises(BiosError):
                 rabit.import_document(document)
 
-    def test_scalar_edits_preserve_unrelated_bytes_and_tv_high_nibble(self):
+    def test_scalar_edits_preserve_unrelated_bytes_and_tv_high_nibble(self) -> None:
         data = combios()
         document = rabit.export_document(data)
         field(document, 'boot.sclk')['value'] = 40500
@@ -95,7 +95,7 @@ class RabitTests(unittest.TestCase):
         self.assertEqual(sum(output) & 255, 0)
         self.assertEqual(engine.import_document(engine.export_document(output)), output)
 
-    def test_lossless_clock_edits_update_only_the_changed_pll(self):
+    def test_lossless_clock_edits_update_only_the_changed_pll(self) -> None:
         data = combios()
         for path, value, offset in (('boot.sclk', 40500, 0x403),
                                     ('boot.mclk', 25650, 0x402)):
@@ -112,7 +112,7 @@ class RabitTests(unittest.TestCase):
         self.assertEqual(output[0x400:0x410], data[0x400:0x410])
         self.assertEqual(output[0x288:0x28c], data[0x288:0x28c])
 
-    def test_readonly_and_invalid_scalar_edits(self):
+    def test_readonly_and_invalid_scalar_edits(self) -> None:
         original = rabit.export_document(combios())
         for path, values in (('pci.device_id', (1,)), ('pci.vendor_id', (1,)),
                              ('boot.sclk', (-1, 65536, True, 2.5)),
@@ -123,7 +123,7 @@ class RabitTests(unittest.TestCase):
                 with self.subTest(path=path, value=value), self.assertRaises(BiosError):
                     rabit.import_document(document)
 
-    def test_bounded_combios_pointers_and_revisions(self):
+    def test_bounded_combios_pointers_and_revisions(self) -> None:
         for offset, payload in ((0x106, b'\x20'), (0x130, b'\xff\x7f'),
                                 (0x132, b'\xff\x7f'), (0x280, b'\x09'),
                                 (0x300, b'bad'), (0x10e, b'\x80\x02'),
@@ -133,14 +133,14 @@ class RabitTests(unittest.TestCase):
             with self.subTest(offset=offset), self.assertRaises(BiosError):
                 engine.export_document(bytes(data))
 
-    def test_timestamp_and_unrelated_save_mode_rejected(self):
+    def test_timestamp_and_unrelated_save_mode_rejected(self) -> None:
         document = rabit.export_document(combios())
         with self.assertRaises(BiosError):
             rabit.import_document(document, save_mode='atombios')
         with self.assertRaises(BiosError):
             rabit.import_document(document, timestamp=object())
 
-    def test_unknown_combios_device_keeps_clock_controls_readonly(self):
+    def test_unknown_combios_device_keeps_clock_controls_readonly(self) -> None:
         data = bytearray(combios())
         data[0x186:0x188] = b'\x34\x12'
         document = engine.export_document(bytes(data))
@@ -150,7 +150,7 @@ class RabitTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'verified COMBIOS'):
             engine.import_document(document, save_mode='rabit')
 
-    def test_lossless_preserves_trailing_bytes_and_rabit_rejects_them(self):
+    def test_lossless_preserves_trailing_bytes_and_rabit_rejects_them(self) -> None:
         data = combios() + b'preserve padding'
         document = engine.export_document(data)
         self.assertEqual(engine.import_document(document), data)
@@ -159,7 +159,7 @@ class RabitTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'trailing bytes'):
             engine.import_document(document, save_mode='rabit')
 
-    def test_early_atom_vesa_and_pre_vesa_exports(self):
+    def test_early_atom_vesa_and_pre_vesa_exports(self) -> None:
         for name in ('X1800XT.PowerColor.256.051123.rom', 'ATI Radeon X1600 PRO__X1600PRO.VBI',
                      'ATI Radeon X1300 PRO__X1300PRO_DELL.VBI'):
             with self.subTest(name=name):
@@ -173,7 +173,7 @@ class RabitTests(unittest.TestCase):
                 result = rabit.import_document(doc)
                 self.assertEqual(field(rabit.export_document(result), key)['value'], rate['value'])
 
-    def test_cli_inspects_and_roundtrips_combios(self):
+    def test_cli_inspects_and_roundtrips_combios(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'input.rom'
             document = Path(directory) / 'bios.json'
@@ -196,7 +196,7 @@ class RabitIdentityTests(unittest.TestCase):
         ('R9700.R300.021024.rom', 'COMBIOS', 0x4e45, 2, 0x1002),
         ('X1800XT.PowerColor.256.051123.rom', 'ATOM', 0x7100, 0x0b12, 0x1002))
 
-    def test_device_tab_fields_use_bounded_uint16_values(self):
+    def test_device_tab_fields_use_bounded_uint16_values(self) -> None:
         for name, kind, device, subsystem, vendor in self.SAMPLES:
             data = (ROOT / 'bios' / name).read_bytes()
             document = rabit.export_document(data)
@@ -222,7 +222,7 @@ class RabitIdentityTests(unittest.TestCase):
                             rabit.import_document(candidate)
             self.assertEqual(rabit.import_document(document), data)
 
-    def test_subsystem_edits_update_only_matching_identity_aliases(self):
+    def test_subsystem_edits_update_only_matching_identity_aliases(self) -> None:
         data = bytearray(combios())
         data[0x11e:0x120] = b'\x28\x20'
         data[0x76:0x78] = b'\x28\x20'
@@ -234,14 +234,14 @@ class RabitIdentityTests(unittest.TestCase):
         self.assertEqual(output[0x76:0x78], b'\x34\x12')
         self.assertEqual(output[0x78:0x7a], b'\x11\x11')
 
-    def test_device_edits_preserve_asic_class_and_high_byte(self):
+    def test_device_edits_preserve_asic_class_and_high_byte(self) -> None:
         for value in (0x7100, 0x4144, 0x4e48, 0xffff, 0):
             document = rabit.export_document((ROOT / 'bios' / self.SAMPLES[1][0]).read_bytes())
             field(document, 'pci.device_id')['value'] = value
             with self.subTest(value=value), self.assertRaisesRegex(BiosError, 'same ASIC class'):
                 rabit.import_document(document)
 
-    def test_subsystem_and_vendor_collisions_follow_native_device_tab_order(self):
+    def test_subsystem_and_vendor_collisions_follow_native_device_tab_order(self) -> None:
         document = rabit.export_document((ROOT / 'bios' / self.SAMPLES[1][0]).read_bytes())
         field(document, 'pci.subsystem_id')['value'] = 0x1002
         native_source = rabit.import_document(document, save_mode='rabit')
@@ -264,7 +264,7 @@ class RabitIdentityTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(output).hexdigest(),
                          '67aed8675894cb9b6c4cadd7709617a0ba81db0a31a334282b99e565159656a8')
 
-    def test_r9700_device_edits_preserve_clock_layout_within_asic_class(self):
+    def test_r9700_device_edits_preserve_clock_layout_within_asic_class(self) -> None:
         document = rabit.export_document((ROOT / 'bios' / self.SAMPLES[1][0]).read_bytes())
         field(document, 'pci.device_id')['value'] = 0x4e54
         output = rabit.import_document(document)
@@ -273,7 +273,7 @@ class RabitIdentityTests(unittest.TestCase):
         self.assertEqual(refreshed['bios'], document['bios'])
         self.assertEqual(output[0x74] & 3, 0)
 
-    def test_identity_edits_match_native_device_tab_saves(self):
+    def test_identity_edits_match_native_device_tab_saves(self) -> None:
         examples = (
             (0, {'pci.subsystem_id': 0x1234},
              '039a047134de80a06d253c9c11482b4953b30492751556f361603f5dd3940c90'),
@@ -308,7 +308,7 @@ class RabitIdentityTests(unittest.TestCase):
 @unittest.skipUnless(all((FIXTURES / name).exists() for name in SAMPLES),
                      'RaBiT reference ROMs are optional local fixtures')
 class RabitReferenceTests(unittest.TestCase):
-    def test_reference_clocks_and_noop(self):
+    def test_reference_clocks_and_noop(self) -> None:
         for name, kind, sclk, mclk in (('X550.RV370.256.050809.rom', 'COMBIOS', 40000, 25000),
                                        ('R9700.R300.021024.rom', 'COMBIOS', 27675, 27000),
                                        (SAMPLES[2], 'ATOM', 60000, 70000)):
@@ -320,7 +320,7 @@ class RabitReferenceTests(unittest.TestCase):
                 self.assertEqual(field(document, 'boot.mclk')['value'], mclk)
                 self.assertEqual(engine.import_document(document), data)
 
-    def test_x1800_powerplay_indices_and_voltages(self):
+    def test_x1800_powerplay_indices_and_voltages(self) -> None:
         document = engine.export_document((FIXTURES / SAMPLES[2]).read_bytes())
         self.assertEqual(field(document, 'powerplay.0.voltage_index')['value'], 16)
         self.assertEqual(field(document, 'powerplay.1.voltage_index')['value'], 20)
@@ -334,7 +334,7 @@ class RabitReferenceTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(BiosError):
                 rabit.import_document(candidate)
 
-    def test_x1800_voltage_index_edit_recomputes_derived_voltage(self):
+    def test_x1800_voltage_index_edit_recomputes_derived_voltage(self) -> None:
         document = engine.export_document((FIXTURES / SAMPLES[2]).read_bytes())
         field(document, 'powerplay.0.voltage_index')['value'] = 17
         output = engine.import_document(document)
@@ -343,7 +343,7 @@ class RabitReferenceTests(unittest.TestCase):
         self.assertEqual(field(refreshed, 'powerplay.0.voltage_mv')['value'], 1275)
         self.assertEqual(sum(output) & 255, 0)
 
-    def test_x1800_rabit_save_matches_native_gui_bytes(self):
+    def test_x1800_rabit_save_matches_native_gui_bytes(self) -> None:
         data = (FIXTURES / SAMPLES[2]).read_bytes()
         for sclk, mclk, digest in (
                 (60000, 70000, 'b046ed9b36a196889165d1cf4cc0aa28aee8ad506a6eda13f1f6be1f13881bc0'),
@@ -356,7 +356,7 @@ class RabitReferenceTests(unittest.TestCase):
                 output = engine.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), digest)
 
-    def test_combios_rabit_saves_match_native_gui_bytes(self):
+    def test_combios_rabit_saves_match_native_gui_bytes(self) -> None:
         examples = (
             ('X550.RV370.256.050809.rom', None, None, 'e239a9a636e10e490a5eb4ef2bfaf8f067a0ccbf99d8ab9b867500e8c4d554da'),
             ('X550.RV370.256.050809.rom', 40500, None, '832c73fea3626ab9c6e6a58501a4712f348f7c2466b9a98f7d0266fa93f49d7d'),
@@ -374,7 +374,7 @@ class RabitReferenceTests(unittest.TestCase):
                 output = engine.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), digest)
 
-    def test_powerplay_and_tv_edits_match_native_gui_bytes(self):
+    def test_powerplay_and_tv_edits_match_native_gui_bytes(self) -> None:
         for name, edits, digest in (
                 (SAMPLES[2], {'powerplay.0.sclk': 60500, 'powerplay.0.mclk': 70500},
                  '459d0b049ef35fd51f2be93b151831efa3b68fdaa5f8ab7c52c0348e7d59f654'),
@@ -391,7 +391,7 @@ class RabitReferenceTests(unittest.TestCase):
                 output = engine.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), digest)
 
-    def test_x1800_powerplay_bounds(self):
+    def test_x1800_powerplay_bounds(self) -> None:
         original = (FIXTURES / SAMPLES[2]).read_bytes()
         document = rabit.export_document(original)
         pp = next(table for table in document['bios']['tables'] if table['name'] == 'PowerPlayInfo')
@@ -401,7 +401,7 @@ class RabitReferenceTests(unittest.TestCase):
             with self.subTest(relative=relative), self.assertRaises(BiosError):
                 rabit.export_document(bytes(data))
 
-    def test_rabit_clock_rounding_rejects_overflow(self):
+    def test_rabit_clock_rounding_rejects_overflow(self) -> None:
         original = engine.export_document((FIXTURES / SAMPLES[2]).read_bytes())
         for path in ('boot.sclk', 'powerplay.0.sclk'):
             document = copy.deepcopy(original)

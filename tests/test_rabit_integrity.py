@@ -14,14 +14,14 @@ SAMPLES = ('X1800XT.PowerColor.256.051123.rom', 'X550.RV370.256.050809.rom', 'R9
 
 
 class CryptoTests(unittest.TestCase):
-    def test_sha0_published_vectors(self):
+    def test_sha0_published_vectors(self) -> None:
         for message, expected in (
                 (b'', 'f96cea198ad1dd5617ac084a3d92c6107708c0ef'),
                 (b'abc', '0164b8a914cd2a5e74c4f7ff082c4d97f1edf880')):
             words = struct.unpack('<5I', _sha0(message))
             self.assertEqual(struct.pack('>5I', *words).hex(), expected)
 
-    def test_des_known_answer(self):
+    def test_des_known_answer(self) -> None:
         key = bytes.fromhex('133457799bbcdff1')
         clear = bytes.fromhex('0123456789abcdef')
         encrypted = bytes.fromhex('85e813540f0ab405')
@@ -32,7 +32,7 @@ class CryptoTests(unittest.TestCase):
 @unittest.skipUnless(all((FIXTURES / name).exists() for name in SAMPLES),
                      'RaBiT eval BIOS fixtures are absent')
 class IntegrityTests(unittest.TestCase):
-    def test_original_secure_digests(self):
+    def test_original_secure_digests(self) -> None:
         for name, expected in (
                 (SAMPLES[0], 'ceb4fdce0390f055c170a5fbf4fba9a1'),
                 (SAMPLES[2], '1ad97cebd7bfd917835e0cea088b621b')):
@@ -44,7 +44,7 @@ class IntegrityTests(unittest.TestCase):
                                       bytes.fromhex('07450889ab45972c'), False),
                                  rom.digest())
 
-    def test_idempotence_and_preserved_trailing_bytes(self):
+    def test_idempotence_and_preserved_trailing_bytes(self) -> None:
         for name in SAMPLES:
             with self.subTest(name=name):
                 source = (FIXTURES / name).read_bytes() + b'preserve trailing bytes'
@@ -53,7 +53,7 @@ class IntegrityTests(unittest.TestCase):
                 self.assertEqual(result[-23:], b'preserve trailing bytes')
                 self.assertEqual(len(result), len(source))
 
-    def test_edit_uses_source_key_and_updates_digest(self):
+    def test_edit_uses_source_key_and_updates_digest(self) -> None:
         source = (FIXTURES / SAMPLES[0]).read_bytes()
         changed = bytearray(source)
         changed[0xae0e:0xae12] = (60100).to_bytes(4, 'little')
@@ -64,13 +64,13 @@ class IntegrityTests(unittest.TestCase):
         self.assertNotEqual(result[0x261:0x271], source[0x261:0x271])
         self.assertEqual(normalize(result), result)
 
-    def test_invalid_source_digest_is_rejected(self):
+    def test_invalid_source_digest_is_rejected(self) -> None:
         source = bytearray((FIXTURES / SAMPLES[2]).read_bytes())
         source[0x1a5] ^= 1
         with self.assertRaisesRegex(BiosError, 'digest does not match'):
             normalize(bytes(source))
 
-    def test_truncated_and_unterminated_scripts_are_rejected(self):
+    def test_truncated_and_unterminated_scripts_are_rejected(self) -> None:
         source = (FIXTURES / SAMPLES[2]).read_bytes()
         for pointer, payload in ((0xc, b'\x01\x00'), (0x46, b'\x80\x80')):
             with self.subTest(pointer=pointer):
@@ -80,7 +80,7 @@ class IntegrityTests(unittest.TestCase):
                 with self.assertRaisesRegex(BiosError, 'outside the declared ROM'):
                     normalize(bytes(changed), source)
 
-    def test_matches_original_rabit_saved_images(self):
+    def test_matches_original_rabit_saved_images(self) -> None:
         for name, capture, clock_offset in (
                 (SAMPLES[0], 'x1800-noop.rom', None),
                 (SAMPLES[1], '39119-noop.rom', 0xa86),
@@ -96,7 +96,7 @@ class IntegrityTests(unittest.TestCase):
                     changed[clock_offset:clock_offset + 2] = expected[clock_offset:clock_offset + 2]
                 self.assertEqual(normalize(bytes(changed), source), expected)
 
-    def test_truncated_rom_is_rejected(self):
+    def test_truncated_rom_is_rejected(self) -> None:
         source = (FIXTURES / SAMPLES[0]).read_bytes()
         with self.assertRaisesRegex(BiosError, 'size exceeds'):
             normalize(source[:-1])

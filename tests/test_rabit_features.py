@@ -10,11 +10,11 @@ from radeation_cli.rabit_features import TV_SUPPORT_KEYS, normalize_features, pa
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def word(data, offset, value):
+def word(data, offset, value) -> None:
     data[offset:offset + 2] = value.to_bytes(2, 'little')
 
 
-def combios():
+def combios() -> bytes:
     data = bytearray(1024)
     data[2] = 2
     data[0x86] = 0x60
@@ -28,11 +28,11 @@ def combios():
     return bytes(data)
 
 
-def parse(data, *, atom=False, header=0x80):
+def parse(data, *, atom: bool = False, header=0x80) -> tuple:
     fields = Fields(data)
     tables = []
 
-    def table(name, offset, width):
+    def table(name, offset, width) -> None:
         if not offset or offset < 0 or offset + width > data[2] * 512:
             raise BiosError('Table exceeds image')
         tables.append((name, offset, width))
@@ -41,7 +41,7 @@ def parse(data, *, atom=False, header=0x80):
     return {field['path']: field for field in fields.items}, metadata, tables
 
 
-def edit(data, edits, *, atom=False, header=0x80):
+def edit(data, edits, *, atom: bool = False, header=0x80) -> bytes:
     fields, metadata, _ = parse(data, atom=atom, header=header)
     output = bytearray(data)
     for path, value in edits.items():
@@ -57,7 +57,7 @@ def edit(data, edits, *, atom=False, header=0x80):
 
 
 class FeaturesTests(unittest.TestCase):
-    def test_numeric_standard_and_each_supported_standard_preserve_other_bits(self):
+    def test_numeric_standard_and_each_supported_standard_preserve_other_bits(self) -> None:
         source = bytearray(combios())
         source[0x187] = 0xa1
         source[0x18a:0x18c] = b'\x55\xa6'
@@ -86,7 +86,7 @@ class FeaturesTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(BiosError):
                 edit(source, {'tv.standard': value})
 
-    def test_combios_toggle_companion_bytes_and_standards(self):
+    def test_combios_toggle_companion_bytes_and_standards(self) -> None:
         data = combios()
         output = edit(data, {'features.tv_enabled': 0, 'features.dvi_enabled': 0,
                              'tv.standard': 8, 'tv.support_reserved': 255,
@@ -103,7 +103,7 @@ class FeaturesTests(unittest.TestCase):
         self.assertEqual(restored[0x200:0x208], bytes.fromhex('1112002301320000'))
         self.assertEqual(restored[0x187], 8)
 
-    def test_vivo_disable_reopens_and_restores_native_pointer_backup(self):
+    def test_vivo_disable_reopens_and_restores_native_pointer_backup(self) -> None:
         data = combios()
         fields, metadata, tables = parse(data)
         disabled = edit(data, {'features.vivo_enabled': 0})
@@ -116,7 +116,7 @@ class FeaturesTests(unittest.TestCase):
         self.assertEqual(new_tables, tables)
         self.assertEqual(edit(disabled, {'features.vivo_enabled': 1}), data)
 
-    def test_other_dvi_connector_records_are_readonly(self):
+    def test_other_dvi_connector_records_are_readonly(self) -> None:
         for relative in (3, 7):
             data = bytearray(combios())
             data[0x205] = 0
@@ -125,7 +125,7 @@ class FeaturesTests(unittest.TestCase):
             self.assertEqual(fields['features.dvi_enabled']['value'], 1)
             self.assertFalse(fields['features.dvi_enabled']['editable'])
 
-    def test_absent_vivo_is_readonly_and_full_registry_is_readonly(self):
+    def test_absent_vivo_is_readonly_and_full_registry_is_readonly(self) -> None:
         for pointer, tail in ((0, b'\xff' * 20), (0x220, b'\0' * 20)):
             data = bytearray(combios())
             word(data, 0xb8, pointer)
@@ -135,7 +135,7 @@ class FeaturesTests(unittest.TestCase):
             with self.assertRaises(BiosError):
                 edit(bytes(data), {'features.vivo_enabled': 0 if pointer else 1})
 
-    def test_feature_tables_are_bounded_including_second_standards_byte(self):
+    def test_feature_tables_are_bounded_including_second_standards_byte(self) -> None:
         for pointer_offset, pointer in ((0xb2, 1013), (0xd0, 1017), (0xb8, 1023)):
             data = bytearray(combios())
             word(data, pointer_offset, pointer)
@@ -146,7 +146,7 @@ class FeaturesTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'signature'):
             parse(bytes(data))
 
-    def test_atom_masks_preserve_other_supported_device_bits(self):
+    def test_atom_masks_preserve_other_supported_device_bits(self) -> None:
         data = bytearray(combios())
         word(data, 0xa0, 0x100)
         word(data, 0x100, 0x20)
@@ -169,11 +169,11 @@ class FeaturesTests(unittest.TestCase):
 @unittest.skipUnless((ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').exists(),
                      'RaBiT reference ROMs are optional local fixtures')
 class NativeFeaturesTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.data = (ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes()
         self.header = int.from_bytes(self.data[0x48:0x4a], 'little')
 
-    def test_native_fan_curve_and_fixed_first_temperature(self):
+    def test_native_fan_curve_and_fixed_first_temperature(self) -> None:
         fields, _, _ = parse(self.data, atom=True, header=self.header)
         actual = [(fields[f'features.fan.{index}.temperature']['value'],
                    fields[f'features.fan.{index}.duty']['value']) for index in range(8)]
@@ -194,14 +194,14 @@ class NativeFeaturesTests(unittest.TestCase):
             output = edit(self.data, {path: fields[path]['value'] + 1}, atom=True, header=self.header)
             self.assertEqual(output[0xe8e2 + (index - 1) * 20], fields[path]['value'] + 1)
 
-    def test_native_binary32_duty_rounding_at_quarter_steps(self):
+    def test_native_binary32_duty_rounding_at_quarter_steps(self) -> None:
         for percent, expected in ((0, 1), (25, 5), (50, 11), (75, 16), (100, 22)):
             with self.subTest(percent=percent):
                 output = edit(self.data, {'features.fan.0.duty': percent},
                               atom=True, header=self.header)
                 self.assertEqual(output[0xe8d8], expected)
 
-    def test_malformed_fan_table_does_not_decode_arbitrary_bytes(self):
+    def test_malformed_fan_table_does_not_decode_arbitrary_bytes(self) -> None:
         for offset, value in ((0xe86c, b'\xff\xff'), (0xe8db, b'\xff')):
             source = bytearray(self.data)
             source[offset:offset + len(value)] = value
@@ -210,7 +210,7 @@ class NativeFeaturesTests(unittest.TestCase):
 
 
 class IntegratedNativeFeaturesTests(unittest.TestCase):
-    def test_native_output_toggles_and_size(self):
+    def test_native_output_toggles_and_size(self) -> None:
         import copy
         import hashlib
         from radeation_cli import rabit

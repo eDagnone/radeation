@@ -5,7 +5,7 @@ RAW_KINDS = {0x10005bb0: 'u8', 0x10005d00: 'u16', 0x10005e40: 'u24_legacy',
 WIDTHS = {'u8': 1, 'u16': 2, 'u24_legacy': 3, 'u32': 4, 'bits': 4}
 
 
-def descriptors(dump):
+def descriptors(dump: dict) -> list[dict]:
     result = []
     for ti, tab in enumerate(dump['tabs']):
         for fi, function in enumerate(tab['functions']):
@@ -48,14 +48,14 @@ def descriptors(dump):
     return result
 
 
-def _span(data, field, width):
+def _span(data: bytes | bytearray, field: dict, width: int) -> int:
     offset = field['offset']
     if offset < 0 or width < 0 or offset + width > len(data):
         raise ValueError('Field extends outside BIOS')
     return offset
 
 
-def read(data, field):
+def read(data: bytes | bytearray, field: dict) -> int | str:
     if field['kind']=='table_status':
         from .table_status import read as read_status
         return read_status(data,field)
@@ -92,7 +92,7 @@ def read(data, field):
     raise ValueError(field['unsupported_reason'])
 
 
-def display(data, field):
+def display(data: bytes | bytearray, field: dict) -> str:
     value = read(data, field)
     if field['kind'] in WIDTHS or field['kind'] == 'sentinel_index':
         for choice in field['choices']:
@@ -106,7 +106,7 @@ def display(data, field):
     return value + (' ' if field['kind'] == 'hexbytes' and value else '')
 
 
-def _numeric(value, field):
+def _numeric(value: int | str, field: dict) -> int:
     if isinstance(value, str):
         for choice in field['choices']:
             if choice['label'] == value:
@@ -121,7 +121,7 @@ def _numeric(value, field):
     return value
 
 
-def write(data, field, value):
+def write(data: bytearray, field: dict, value: int | str) -> None:
     if not field['supported']:
         raise ValueError(field['unsupported_reason'])
     if field['read_only']:
@@ -183,7 +183,7 @@ def write(data, field, value):
         raise ValueError('Unsupported field codec')
 
 
-def _geometry(data, field):
+def _geometry(data: bytearray, field: dict) -> None:
     flag = field['ext_flags'] & 0x700
     relative = {0x100: 12, 0x200: 13, 0x300: 16, 0x400: 16, 0x500: 14, 0x600: 16}
     if flag not in relative:

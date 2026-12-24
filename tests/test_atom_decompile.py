@@ -1,4 +1,5 @@
 """Behavior checks for the semantic IR, including volatile access multiplicity."""
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 import hashlib
 import json
@@ -9,7 +10,7 @@ import unittest
 
 from radeation_cli.atom_decompile import (RenderRegion, decompile_rom, lift_table,
     render_function, render_program, structure_function, validate_function, validate_render_plan)
-from radeation_cli.atom_ir import Terminator
+from radeation_cli.atom_ir import Expr, Function, Terminator
 from radeation_cli.binary import BiosError, Image
 
 
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/R9290X.Asus.4096.140805.rom'
 
 
-def table(body, ws=8, ps=0):
+def table(body: str | bytes, ws: int = 8, ps: int = 0) -> bytes:
     if isinstance(body, str):
         body = bytes.fromhex(body)
     return (len(body) + 6).to_bytes(2, 'little') + bytes((1, 1, ws, ps)) + body
@@ -29,7 +30,7 @@ class Machine:
     This intentionally knows no ATOM opcodes. Tests compare observed values and
     accesses with hand-derived Linux semantics, independently of rendering.
     """
-    def __init__(self, ps=None, reads=()):
+    def __init__(self, ps: Sequence[int] | None = None, reads: Iterable[int] = ()) -> None:
         self.ps = dict(enumerate(ps or [0] * 8))
         self.ws, self.registers = {}, {}
         self.variables = {'PS': 0, 'WS': 0, 'PS_count': len(self.ps), 'scratch_size_bytes': 4096}
@@ -39,7 +40,7 @@ class Machine:
         self.accesses = []
         self.steps = 0
 
-    def expression(self, e):
+    def expression(self, e: Expr) -> int:
         if e.kind == 'constant':
             value = e.value
         elif e.kind == 'variable':
@@ -86,7 +87,7 @@ class Machine:
                 raise AssertionError(e)
         return int(value) & ((1 << e.bits) - 1)
 
-    def run(self, function, limit=100):
+    def run(self, function: Function, limit: int = 100) -> "Machine":
         blocks = {b.offset: b for b in function.blocks}
         self.ws = {i: 0 for i in range(function.workspace_dwords)}
         offset = 6
@@ -132,7 +133,7 @@ class Machine:
 
 
 class AtomDecompileTests(unittest.TestCase):
-    def test_real_corpus_all_sources_lift_and_render_with_valid_graph(self):
+    def test_real_corpus_all_sources_lift_and_render_with_valid_graph(self) -> None:
         raw = ROM.read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
         program = decompile_rom(raw)
@@ -159,7 +160,7 @@ class AtomDecompileTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(ROM.read_bytes()).hexdigest(), digest)
         self.assertEqual(json.loads(json.dumps(program.to_dict()))['complete'], True)
 
-    def test_volatile_reads_are_fresh_and_rmw_reads_once(self):
+    def test_volatile_reads_are_fresh_and_rmw_reads_once(self) -> None:
         # MOVE PS0, REG10 twice, then ADD REG10, REG10. The ADD has two reads.
         f = lift_table(table('02 00 00 1000 02 00 01 1000 2b 00 1000 1000 5b'))
         m = Machine(reads=(1, 2, 3, 4)).run(f)
@@ -167,7 +168,7 @@ class AtomDecompileTests(unittest.TestCase):
         self.assertEqual(m.accesses, [('reg_read', 16, 1), ('reg_read', 16, 2),
             ('reg_read', 16, 3), ('reg_read', 16, 4), ('reg_write', 16, 7)])
 
-    def test_move_partial_preserves_other_bits_and_clear_still_reads(self):
+    def test_move_partial_preserves_other_bits_and_clear_still_reads(self) -> None:
         # MOVE byte1 and CLEAR full register. CLEAR reads even when discarded.
         f = lift_table(table('01 65 1000 12 54 00 1000 5b'))
         m = Machine(reads=(0xaabbccdd, 0x12345678)).run(f)
@@ -175,11 +176,11 @@ class AtomDecompileTests(unittest.TestCase):
             ('reg_write', 16, 0xaabb12dd), ('reg_read', 16, 0x12345678), ('reg_write', 16, 0)])
         self.assertEqual(render_function(f).count('reg_read('), 2)
 
-    def test_move_dword_skips_destination_and_register_zero_write_shifts(self):
+    def test_move_dword_skips_destination_and_register_zero_write_shifts(self) -> None:
         f = lift_table(table('01 05 0000 01000000 5b'))
         self.assertEqual(Machine().run(f).accesses, [('reg_write', 0, 4)])
 
-    def test_old_and_new_shift_families_are_distinct(self):
+    def test_old_and_new_shift_families_are_distinct(self) -> None:
         # Old SHL shifts the extracted byte; new SHL shifts the full saved dword.
         old = lift_table(table('14 28 00 08 5b'))
         new = lift_table(table('6e 65 00 08 5b'))
@@ -191,7 +192,7 @@ class AtomDecompileTests(unittest.TestCase):
         f = lift_table(table('6e 05 00 01010000 5b'))
         self.assertEqual(Machine([3]).run(f).ps[0], 6)
 
-    def test_special_arithmetic_and_divide_by_zero(self):
+    def test_special_arithmetic_and_divide_by_zero(self) -> None:
         mul = lift_table(table('20 05 00 03000000 5b'))
         m = Machine([0xffffffff]); m.variables['ctx.remainder'] = 9
         m.run(mul)
@@ -209,19 +210,19 @@ class AtomDecompileTests(unittest.TestCase):
         m.run(div)
         self.assertEqual((m.variables['ctx.quotient'], m.variables['ctx.remainder']), (0, 0))
 
-    def test_context_ws_widths_and_read_only_masks(self):
+    def test_context_ws_widths_and_read_only_masks(self) -> None:
         # WS shift truncates to u8. OR_MASK writes discard the computed result.
         f = lift_table(table('03 05 43 01010000 03 05 44 00000000 02 02 00 44 5b'))
         m = Machine().run(f)
         self.assertEqual(m.variables['ctx.shift'], 1)
         self.assertEqual(m.ps[0], 2)
 
-    def test_mask_shift_31_is_undefined_in_reference(self):
+    def test_mask_shift_31_is_undefined_in_reference(self) -> None:
         f = lift_table(table('03 05 43 1f000000 02 02 00 44 5b'))
         with self.assertRaisesRegex(ValueError, 'undefined mask shift'):
             Machine().run(f)
 
-    def test_two_block_loop_preserves_both_branch_roles(self):
+    def test_two_block_loop_preserves_both_branch_roles(self) -> None:
         for jump in ('44', '49'):
             if jump == '44':
                 body = '3d 05 00 03000000 44 1a00 2c 05 00 01000000 43 0600 5b'
@@ -235,12 +236,12 @@ class AtomDecompileTests(unittest.TestCase):
             self.assertEqual(validate_render_plan(f, regions), [])
             self.assertIn('while (true)', render_function(f))
 
-    def test_word_move_to_full_destination_retains_volatile_read(self):
+    def test_word_move_to_full_destination_retains_volatile_read(self) -> None:
         f = lift_table(table('01 cd 1000 3412 5b'))
         m = Machine(reads=(0xdeadbeef,)).run(f)
         self.assertEqual(m.accesses, [('reg_read', 16, 0xdeadbeef), ('reg_write', 16, 0x1234)])
 
-    def test_other_r9_corpora_lift_without_semantic_drops(self):
+    def test_other_r9_corpora_lift_without_semantic_drops(self) -> None:
         for name in ('R9285.Gigabyte.2048.F4.rom', 'R9280X.Sapphire.3072.140727.rom'):
             with self.subTest(name=name):
                 p = decompile_rom((ROOT / 'bios' / name).read_bytes())
@@ -248,7 +249,7 @@ class AtomDecompileTests(unittest.TestCase):
                 self.assertEqual(p.coverage['source_instructions'], p.coverage['lifted_instructions'])
                 self.assertEqual(p.coverage['decode_errors'], 0)
 
-    def test_safe_compare_recovery_uses_snapshots_after_parameter_changes(self):
+    def test_safe_compare_recovery_uses_snapshots_after_parameter_changes(self) -> None:
         # COMPARE PS0,7; MOVE PS0,9; JUMP EQUAL -> EOT instead of CLEAR PS1.
         f = lift_table(table('3d 05 00 07000000 02 05 00 09000000 44 1a00 55 00 01 5b'))
         m = Machine([7, 11]).run(f)
@@ -257,7 +258,7 @@ class AtomDecompileTests(unittest.TestCase):
         self.assertIn('lhs_', str(branch.terminator.condition))
         self.assertNotIn('ps_read', str(branch.terminator.condition))
 
-    def test_calls_carry_parameter_shift_and_kill_flag_recovery(self):
+    def test_calls_carry_parameter_shift_and_kill_flag_recovery(self) -> None:
         f = lift_table(table('3d 05 00 07000000 52 01 44 1200 5b 5b', ps=12), present_tables={0, 1})
         call = next(op for b in f.blocks for op in b.operations if op.kind == 'call')
         self.assertEqual(call.details['parameter_shift_dwords'], 3)
@@ -267,7 +268,7 @@ class AtomDecompileTests(unittest.TestCase):
         absent = lift_table(table('52 ff 5b'))
         self.assertEqual(absent.blocks[0].operations[0].name, 'absent_table_call')
 
-    def test_rom_calls_distinguish_empty_slots_from_out_of_directory_indices(self):
+    def test_rom_calls_distinguish_empty_slots_from_out_of_directory_indices(self) -> None:
         data = bytearray(ROM.read_bytes())
         image = Image(data)
         master = image.u16(image.header + 30)
@@ -286,7 +287,7 @@ class AtomDecompileTests(unittest.TestCase):
                     with self.assertRaisesRegex(BiosError, 'outside command directory'):
                         decompile_rom(bytes(data), 57)
 
-    def test_self_loop_diamond_switch_and_irreducible_fallback(self):
+    def test_self_loop_diamond_switch_and_irreducible_fallback(self) -> None:
         loop = lift_table(table('2c 05 00 01000000 3d 05 00 03000000 49 0600 5b'))
         self.assertEqual(Machine([0]).run(loop).ps[0], 3)
         self.assertIn('do {', render_function(loop))
@@ -300,7 +301,7 @@ class AtomDecompileTests(unittest.TestCase):
         self.assertTrue(irreducible.complete)
         self.assertIn('goto L_0009', render_function(irreducible))
 
-    def test_graph_and_render_plan_validation_catch_lost_transfers(self):
+    def test_graph_and_render_plan_validation_catch_lost_transfers(self) -> None:
         f = lift_table(table('44 0c00 43 0600 5b'))
         old = f.blocks[0].terminator
         f.blocks[0].terminator = Terminator('goto', (12,), source=old.source)
@@ -309,7 +310,7 @@ class AtomDecompileTests(unittest.TestCase):
         broken = [RenderRegion('forever', f.blocks[0])] + [RenderRegion('block', b) for b in f.blocks[1:]]
         self.assertTrue(validate_render_plan(f, broken))
 
-    def test_unknown_data_malformed_code_and_missing_table_are_explicit(self):
+    def test_unknown_data_malformed_code_and_missing_table_are_explicit(self) -> None:
         f = lift_table(table('5b 00ff53'))
         self.assertTrue(f.complete)
         self.assertEqual(f.coverage['unknown_bytes'], 3)
@@ -324,7 +325,7 @@ class AtomDecompileTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             decompile_rom(b'bad')
 
-    def test_cli_json_text_profile_and_nonzero_errors(self):
+    def test_cli_json_text_profile_and_nonzero_errors(self) -> None:
         for fmt in ('text', 'json'):
             p = subprocess.run([sys.executable, '-m', 'radeation_cli.atom_decompile', str(ROM),
                 '--table', '57', '--format', fmt], cwd=ROOT, capture_output=True, text=True)

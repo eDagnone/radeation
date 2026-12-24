@@ -13,7 +13,7 @@ from tools.gcn_oracle.verify_atom_decompile import difference, execute, executio
 from tools.gcn_oracle.verify_ir_summaries import compare_prediction, entry_bindings, predict, raw_observations
 
 
-def verify(rom, query, oracle, compiled):
+def verify(rom, query, oracle, compiled) -> tuple:
     data = rom.read_bytes()
     program = decompile_rom(data)
     constraints = {(r['domain'], r['address']): (r['mask'], r['value']) for r in query.get('read_constraints', [])}
@@ -79,7 +79,7 @@ def verify(rom, query, oracle, compiled):
     return report, summary
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--query', type=Path, required=True)

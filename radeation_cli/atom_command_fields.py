@@ -1,10 +1,13 @@
 """Source-backed editor rows from reachable, lifted ATOM instructions."""
+from collections.abc import Iterable
+
+from .gcn_fields import Fields
 from .binary import BiosError, Image
 from . import atom_decompile, codec
 from .atom_disasm import decode_instruction
 
 
-def discover(data, existing):
+def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
     """Return decompiler status and fixed-width operands, without executing firmware."""
     try:
         program = atom_decompile.decompile_rom(data)
@@ -52,7 +55,7 @@ def discover(data, existing):
                 editable_operands=sum(row['editable'] for row in rows)), rows
 
 
-def append_legacy(data, schema):
+def append_legacy(data: bytes, schema: dict) -> dict:
     summary, rows = discover(data, schema['fields'])
     schema['decompiler'] = summary
     for row in rows:
@@ -72,7 +75,7 @@ def append_legacy(data, schema):
     return schema
 
 
-def append_fields(data, fields):
+def append_fields(data: bytes, fields: Fields) -> dict:
     summary, rows = discover(data, fields.items)
     for row in rows:
         field = fields.add(f"command_constants/{row['table_index']}/{row['relative']}",
@@ -83,7 +86,7 @@ def append_fields(data, fields):
     return summary
 
 
-def gpio_voltage_domains(data):
+def gpio_voltage_domains(data: bytes) -> dict[int, list[int]]:
     """Read supported physical mV values from VoltageObjectInfo 3.1 GPIO LUTs."""
     image = Image(data, strict=False)
     table = next((t for t in image.tables if (t['kind'], t['index']) == ('data', 32)), None)
@@ -104,14 +107,14 @@ def gpio_voltage_domains(data):
     return {rail: sorted(values) for rail, values in domains.items()}
 
 
-def constrain(field, values):
+def constrain(field: dict, values: list[int] | None) -> None:
     if not values:
         return
     field['allowed_values'] = values
     field['choices'] = [dict(label=f'{value} mV', value=value) for value in values]
 
 
-def constrain_fields(data, fields):
+def constrain_fields(data: bytes, fields: Iterable[dict]) -> None:
     domains = gpio_voltage_domains(data)
     rails = {'BootUpVDDCVoltage': 1, 'BootUpMVDDCVoltage': 3,
              'BootUpVDDCIVoltage': 4, 'BootUpVDDGFXVoltage': 5}

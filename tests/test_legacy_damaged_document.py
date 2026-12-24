@@ -8,13 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DamagedLegacyDocumentTests(unittest.TestCase):
-    def test_powerplay_documents_exported_before_diagnostics_still_import(self):
+    def test_powerplay_documents_exported_before_diagnostics_still_import(self) -> None:
         data = (ROOT / 'bios/HD3450.Asus.512.080905.rom').read_bytes()
         document = powerplay.read_document(data)
         document.pop('diagnostics')
         self.assertEqual(powerplay.write_table(data, document), powerplay.extract_table(data)[0])
 
-    def test_damaged_rom_scalar_edit_preserves_every_other_byte(self):
+    def test_damaged_rom_scalar_edit_preserves_every_other_byte(self) -> None:
         data = (ROOT / 'bios/HD6770.172721.rom').read_bytes()
         document = engine.export_document(data)
         self.assertEqual(engine.import_document(document), data)
@@ -29,7 +29,7 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
         codec.write(expected, field, 1126)
         self.assertEqual(engine.import_document(document), bytes(expected))
 
-    def test_damaged_commands_and_structure_are_not_editable(self):
+    def test_damaged_commands_and_structure_are_not_editable(self) -> None:
         data = (ROOT / 'bios/HD6770.172721.rom').read_bytes()
         schema = engine.schema_for(data)
         document = engine.export_document(data)
@@ -38,7 +38,7 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
                     or field['kind'] == 'table_status' or field.get('internal_flags', 0) & 8):
                 self.assertFalse(exported['editable'], field['name'])
 
-    def test_unknown_layout_uses_revision_based_firmware_fields(self):
+    def test_unknown_layout_uses_revision_based_firmware_fields(self) -> None:
         for sample in ('HD3450.Asus.512.080905.rom', 'HD5870.Asus.1024.090914.rom',
                        'HD6970.ATI.2048.101124.rom'):
             with self.subTest(sample=sample):
@@ -72,7 +72,7 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'normalization metadata'):
             replace(data, 'data', 15, extract_table(data)[0])
 
-    def test_compatibility_saved_rom_retains_fields_on_reopen(self):
+    def test_compatibility_saved_rom_retains_fields_on_reopen(self) -> None:
         data = (ROOT / 'bios/HD6770.172721.rom').read_bytes()
         document = engine.export_document(data)
         saved = engine.import_document(document, save_mode='atombios',

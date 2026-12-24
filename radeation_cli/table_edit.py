@@ -1,20 +1,21 @@
 """ATOM directory table relocation."""
 import struct
+from collections.abc import Iterable
 
 
-def _u16(data, offset):
+def _u16(data: bytes | bytearray, offset: int) -> int:
     if not 0 <= offset <= len(data)-2:
         raise ValueError('Table pointer is outside BIOS')
     return struct.unpack_from('<H', data, offset)[0]
 
 
-def _put(data, offset, value):
+def _put(data: bytearray, offset: int, value: int) -> None:
     if not 0 <= value <= 65535:
         raise ValueError('Relocated table offset exceeds 16 bits')
     struct.pack_into('<H', data, offset, value)
 
 
-def _directories(data):
+def _directories(data: bytes | bytearray) -> tuple[int, dict[str, list[int]]]:
     header = _u16(data, 0x48)
     result = {}
     for kind, displacement in [('command', 30), ('data', 32)]:
@@ -26,7 +27,7 @@ def _directories(data):
     return header, result
 
 
-def _object_offsets(data, old, new):
+def _object_offsets(data: bytearray, old: int, new: int) -> None:
     # Object_Header v1 can contain absolute references. Later revisions are relative.
     if not old or not new or old == new:
         return
@@ -47,7 +48,8 @@ def _object_offsets(data, old, new):
                     _put(data, location, value+delta)
 
 
-def _relocate(data, used_length, kind, index, payload, aliases):
+def _relocate(data: bytearray, used_length: int, kind: str, index: int,
+              payload: bytes | None, aliases: Iterable[int]) -> tuple[bytearray, int]:
     header, directories = _directories(data)
     slots = directories[kind]
     if not 0 <= index < len(slots):
@@ -105,7 +107,8 @@ def _relocate(data, used_length, kind, index, payload, aliases):
     return data, new_length
 
 
-def replace_table(data, kind, index, payload, used_length):
+def replace_table(data: bytes | bytearray, kind: str, index: int,
+                  payload: bytes | bytearray | None, used_length: int) -> tuple[bytes, int]:
     """Replace, insert or remove a table, preserving shared directory aliases.
 
     payload=None removes a table; bytes inserts or replaces it. Native replacement

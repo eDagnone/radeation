@@ -14,7 +14,7 @@ ROMS = sorted((ROOT / 'bios' / name for name in ('HD7770.Asus.2048.130410.rom', 
 
 
 class FullBiosTests(unittest.TestCase):
-    def test_older_vesa_refresh_metadata_roundtrips(self):
+    def test_older_vesa_refresh_metadata_roundtrips(self) -> None:
         raw = ROMS[0].read_bytes()
         document = engine.export_document(raw)
         field = next(f for f in document['fields'] if f['path'] == 'board/tables/3/timings/0/refresh_rate')
@@ -22,7 +22,7 @@ class FullBiosTests(unittest.TestCase):
         field.update(editable=False, reason='Layout metadata or graph reference; structural replacement is required')
         self.assertEqual(engine.import_document(document), raw)
 
-    def test_all_images_roundtrip_and_combined_edits_preserve_unrelated_bytes(self):
+    def test_all_images_roundtrip_and_combined_edits_preserve_unrelated_bytes(self) -> None:
         self.assertEqual(len(ROMS), 10)
         for rom in ROMS:
             with self.subTest(rom=rom.name):
@@ -47,7 +47,7 @@ class FullBiosTests(unittest.TestCase):
                 actual = next(f for f in reopened['fields'] if f['path'] == field['path'])
                 self.assertEqual(actual['value'], field['value'])
 
-    def test_metadata_readonly_overflow_and_type_changes_rejected(self):
+    def test_metadata_readonly_overflow_and_type_changes_rejected(self) -> None:
         data = ROMS[0].read_bytes()
         original = gcn.export_document(data)
         index = next(i for i, f in enumerate(original['fields']) if f['path'] == 'firmware/DefaultEngineClock')
@@ -70,7 +70,7 @@ class FullBiosTests(unittest.TestCase):
             with self.subTest(modify=modify), self.assertRaises(BiosError):
                 gcn.import_document(document)
 
-    def test_conflicting_register_and_bitfield_edits_rejected(self):
+    def test_conflicting_register_and_bitfield_edits_rejected(self) -> None:
         document = gcn.export_document((ROOT / 'bios/HD7970.XFX.3072.120715.rom').read_bytes())
         parent = next(f for f in document['fields'] if f['name'] == 'CG_FDO_CTRL0')
         child = next(f for f in document['fields'] if f['name'] == 'FDO_STATIC_DUTY')
@@ -79,7 +79,7 @@ class FullBiosTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'Conflicting overlapping'):
             gcn.import_document(document)
 
-    def test_fixed_string_capacity_and_original_padding(self):
+    def test_fixed_string_capacity_and_original_padding(self) -> None:
         document = gcn.export_document(ROMS[0].read_bytes())
         part = next(f for f in document['fields'] if f['path'] == 'board/strings/0')
         part['value'] = '113-TEST'
@@ -90,7 +90,7 @@ class FullBiosTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             gcn.import_document(document)
 
-    def test_cli_invalid_import_keeps_existing_output(self):
+    def test_cli_invalid_import_keeps_existing_output(self) -> None:
         document = gcn.export_document(ROMS[0].read_bytes())
         document['fields'][0]['value'] = -1
         with tempfile.TemporaryDirectory() as directory:
@@ -103,7 +103,7 @@ class FullBiosTests(unittest.TestCase):
             self.assertIn('read-only', result.stderr)
             self.assertEqual(output.read_bytes(), b'unchanged')
 
-    def test_invalid_pci_image_length_and_legacy_save_mode(self):
+    def test_invalid_pci_image_length_and_legacy_save_mode(self) -> None:
         data = bytearray(ROMS[0].read_bytes())
         images = gcn.pci_images(data)
         pcir = images[0]['pcir']
@@ -113,7 +113,7 @@ class FullBiosTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'lossless'):
             gcn.import_document(gcn.export_document(ROMS[0].read_bytes()), save_mode='atombios')
 
-    def test_legacy_tables_cannot_target_efi_image(self):
+    def test_legacy_tables_cannot_target_efi_image(self) -> None:
         from radeation_cli.binary import Image
         data = bytearray((ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes())
         image = Image(data)

@@ -19,10 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ScalingTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.doc = EditorDocument.load(ROOT / 'bios/RX580.Asus.8192.170328.rom')
         source = next(g for g in curves(self.doc) if 'Vddc Lookup' in g.title)
         self.voltage = source.traces[0].points[0].y
@@ -37,14 +37,14 @@ class ScalingTests(unittest.TestCase):
         self.widget.show()
         self.app.processEvents()
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         self.widget.close()
 
     def point(self, ti):
         trace = self.series.traces[ti]
         return self.widget.screen_point(self.widget.trace_points(trace)[0], trace.axis).toPoint()
 
-    def test_topmost_drag_separates_then_exposes_underlying_point(self):
+    def test_topmost_drag_separates_then_exposes_underlying_point(self) -> None:
         start = self.point(1)
         self.assertEqual(start, self.point(0))
         before_bounds = (self.widget.bounds('right'), self.widget.bounds('left'))
@@ -77,7 +77,7 @@ class ScalingTests(unittest.TestCase):
         self.doc.undo()
         self.assertEqual(self.memory.value, 200000)
 
-    def test_half_range_threshold_and_independent_axes(self):
+    def test_half_range_threshold_and_independent_axes(self) -> None:
         self.assertEqual(self.widget.bounds('right')[3], 1800)
         self.assertEqual(self.widget.bounds('left')[3], 2400)
         self.doc.set_values({self.voltage.key: 901})
@@ -93,7 +93,7 @@ class ScalingTests(unittest.TestCase):
             self.widget.repaint()
             self.assertAlmostEqual(self.widget.bounds('right')[3], 1081 * 1.2)
 
-    def test_drag_beyond_edge_grows_only_on_release(self):
+    def test_drag_beyond_edge_grows_only_on_release(self) -> None:
         start = self.point(1)
         target = QPoint(start.x(), round(self.widget.plot_rect().top()) - 30)
         before = self.widget.bounds('left')
@@ -108,7 +108,7 @@ class ScalingTests(unittest.TestCase):
         self.assertGreater(self.widget.bounds('left')[3], before[3])
         self.assertEqual(self.widget.bounds('right')[3], 1800)
 
-    def test_x_range_retains_scale_and_fan_duty_is_physical(self):
+    def test_x_range_retains_scale_and_fan_duty_is_physical(self) -> None:
         fan = next(series for series in curves(self.doc) if series.fan)
         widget = CurveWidget(self.doc, fan)
         widget.resize(900, 500)

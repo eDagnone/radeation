@@ -13,16 +13,16 @@ CASES = ('ATI Radeon HD 4870__RV770_sapphire.rom', 'HD5870.Asus.1024.090914.rom'
          'HD6970.ATI.2048.101124.rom', 'HD2600XT.RV630_sapphire_agp.rom')
 
 
-def source(name=CASES[1]):
+def source(name: str = CASES[1]) -> bytes:
     return (ROOT / 'bios' / name).read_bytes()
 
 
-def named(document, name):
+def named(document: dict, name: str) -> dict:
     return next(f for f in document['fields'] if f['name'] == name)
 
 
 class RbeFieldParityTests(unittest.TestCase):
-    def test_information_roundtrip_and_fixed_date_bounds(self):
+    def test_information_roundtrip_and_fixed_date_bounds(self) -> None:
         for name in CASES:
             with self.subTest(name=name):
                 data = source(name)
@@ -47,7 +47,7 @@ class RbeFieldParityTests(unittest.TestCase):
                     self.assertTrue(named(reopened, key)['editable'])
                 self.assertEqual(engine.import_document(reopened), output)
 
-    def test_string_capacity_nul_latin1_and_malformed_chain(self):
+    def test_string_capacity_nul_latin1_and_malformed_chain(self) -> None:
         data = source()
         for name in ('Date and Time', 'Controller Type', 'BIOS Revision', 'Copyright'):
             field = named(engine.schema_for(data), name)
@@ -80,7 +80,7 @@ class RbeFieldParityTests(unittest.TestCase):
         self.assertFalse(named(document, 'BIOS Revision')['editable'])
         self.assertEqual(engine.import_document(document), bytes(broken))
 
-    def test_part_number_expansion_relocates_following_fields_without_duplicates(self):
+    def test_part_number_expansion_relocates_following_fields_without_duplicates(self) -> None:
         data = source()
         for reverse in (False, True):
             document = engine.export_document(data)
@@ -103,7 +103,7 @@ class RbeFieldParityTests(unittest.TestCase):
         refresh_fields(source(CASES[0]), schema)
         self.assertEqual(len(schema['fields']), len({tuple(f['path']) for f in schema['fields']}))
 
-    def test_pci_aliases_mirror_and_conflicts_are_order_independent(self):
+    def test_pci_aliases_mirror_and_conflicts_are_order_independent(self) -> None:
         for name in CASES[1:]:
             data = source(name)
             schema = engine.schema_for(data)
@@ -138,7 +138,7 @@ class RbeFieldParityTests(unittest.TestCase):
             self.assertFalse(named(document, 'PCI Device ID')['editable'])
             self.assertFalse(named(document, 'PCI Device ID (ROM strap)')['editable'])
 
-    def test_hd4870_fan_fields_edit_disjoint_bits_without_normalization(self):
+    def test_hd4870_fan_fields_edit_disjoint_bits_without_normalization(self) -> None:
         data = source(CASES[0])
         document = engine.export_document(data)
         fields = [f for f in document['fields'] if f['editable'] and
@@ -164,7 +164,7 @@ class RbeFieldParityTests(unittest.TestCase):
             self.assertEqual(actual[tuple(field['path'])]['value'], field['value'])
         self.assertEqual(engine.import_document(reopened), output)
 
-    def test_hd4870_fan_requires_complete_program_and_relocates(self):
+    def test_hd4870_fan_requires_complete_program_and_relocates(self) -> None:
         data = source(CASES[0])
         image = Image(data)
         table = image.table('command', 57)
@@ -190,7 +190,7 @@ class RbeFieldParityTests(unittest.TestCase):
         expected[at:at + 4] = ((packed & ~(255 << 17)) | (102 << 17)).to_bytes(4, 'little')
         self.assertEqual(output, bytes(expected))
 
-    def test_native_information_field_bytes_when_oracle_is_available(self):
+    def test_native_information_field_bytes_when_oracle_is_available(self) -> None:
         oracle = ROOT / 'tools/external/radeon-bios-editor/oracle/results/hd5870-cases'
         if not oracle.exists():
             self.skipTest('Optional recovered native oracle fixtures are absent')

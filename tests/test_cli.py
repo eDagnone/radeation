@@ -15,21 +15,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class BiosCliTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         schemas = ROOT / 'bios/json'
         cls.samples = sorted(ROOT / 'bios' / schema.name[:-5]
                              for schema in [*schemas.glob('*.rom.json'), *schemas.glob('*.bin.json')])
         cls.data = (ROOT / 'bios/HD6970.ATI.2048.101124.rom').read_bytes()
         cls.document = export_document(cls.data)
 
-    def test_lossless_roundtrip_all_samples(self):
+    def test_lossless_roundtrip_all_samples(self) -> None:
         self.assertGreaterEqual(len(self.samples), 12)
         for path in self.samples:
             with self.subTest(path=path.name):
                 data = path.read_bytes()
                 self.assertEqual(import_document(export_document(data)), data)
 
-    def test_numeric_edit_changes_only_its_storage(self):
+    def test_numeric_edit_changes_only_its_storage(self) -> None:
         schema = schema_for(self.data)
         f = next(f for f in schema['fields'] if f['supported'] and not f['read_only']
                  and f['kind'] == 'u16' and not f['ext_flags'] and not f['choices'])
@@ -42,7 +42,7 @@ class BiosCliTests(unittest.TestCase):
         self.assertEqual(output[:f['offset']], self.data[:f['offset']])
         self.assertEqual(output[f['offset']+2:], self.data[f['offset']+2:])
 
-    def test_adjacent_bitfields_can_be_edited_together(self):
+    def test_adjacent_bitfields_can_be_edited_together(self) -> None:
         doc = copy.deepcopy(self.document)
         paths = [entry['path'] for field, entry in zip(schema_for(self.data)['fields'], doc['fields'])
                  if field['path'] in ([1, 2, 3], [1, 2, 4])]
@@ -56,7 +56,7 @@ class BiosCliTests(unittest.TestCase):
                 expected = next(e for e in doc['fields'] if e['path'] == entry['path'])
                 self.assertEqual(entry['value'], expected['value'])
 
-    def test_overflow_is_rejected(self):
+    def test_overflow_is_rejected(self) -> None:
         schema = schema_for(self.data)
         f = next(f for f in schema['fields'] if f['supported'] and not f['read_only'] and f['kind'] == 'u8')
         for value in (-1, 256, True, 2.5):
@@ -65,7 +65,7 @@ class BiosCliTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(BiosError):
                 import_document(doc)
 
-    def test_source_corruption_unknown_and_duplicate_paths_rejected(self):
+    def test_source_corruption_unknown_and_duplicate_paths_rejected(self) -> None:
         doc = copy.deepcopy(self.document)
         doc['source_sha256'] = '0' * 64
         with self.assertRaises(BiosError):
@@ -81,7 +81,7 @@ class BiosCliTests(unittest.TestCase):
             with self.subTest(mode=mode), self.assertRaises(BiosError):
                 import_document(doc)
 
-    def test_radeation_save_checksum_and_reopen(self):
+    def test_radeation_save_checksum_and_reopen(self) -> None:
         for path in self.samples:
             with self.subTest(path=path.name):
                 data = path.read_bytes()
@@ -92,7 +92,7 @@ class BiosCliTests(unittest.TestCase):
                 self.assertEqual(saved[80:98], b'11/26/26,01:02:03\0')
                 self.assertEqual(import_document(export_document(saved)), saved)
 
-    def test_cli_error_does_not_create_output_or_replace_existing_file(self):
+    def test_cli_error_does_not_create_output_or_replace_existing_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'bad.json'
             output = Path(directory) / 'out.rom'
@@ -106,7 +106,7 @@ class BiosCliTests(unittest.TestCase):
             self.assertEqual(run.returncode, 2)
             self.assertEqual(output.read_bytes(), b'keep me')
 
-    def test_changed_command_layout_does_not_expose_stale_fields(self):
+    def test_changed_command_layout_does_not_expose_stale_fields(self) -> None:
         from radeation_cli.tables import replace
         image = Image(self.data)
         replacement = image.table('command', 58)
@@ -121,7 +121,7 @@ class BiosCliTests(unittest.TestCase):
         self.assertFalse(any(field.get('anchor', [])[:2] == ['command', 57] for field in fields))
         self.assertTrue(document['decompiler']['available'])
 
-    def test_extract_cannot_overwrite_source(self):
+    def test_extract_cannot_overwrite_source(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'input.rom'
             source.write_bytes(self.data)
@@ -130,7 +130,7 @@ class BiosCliTests(unittest.TestCase):
             self.assertEqual(run.returncode, 2)
             self.assertEqual(source.read_bytes(), self.data)
 
-    def test_truncated_and_non_atom_images_rejected(self):
+    def test_truncated_and_non_atom_images_rejected(self) -> None:
         for data in (b'', b'\0' * 65536, self.data[:512]):
             with self.assertRaises(BiosError):
                 Image(data)

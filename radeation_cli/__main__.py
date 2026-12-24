@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 import argparse
 import datetime as dt
 import json
@@ -13,7 +14,7 @@ import struct
 from .binary import BiosError, Image
 
 
-def atomic_write(path: Path, data: bytes, force: bool):
+def atomic_write(path: Path, data: bytes, force: bool) -> None:
     if path.exists() and not force:
         raise BiosError(f'{path} exists; use --force to replace it')
     fd, name = tempfile.mkstemp(prefix='.' + path.name + '.', dir=path.parent)
@@ -32,7 +33,7 @@ def atomic_write(path: Path, data: bytes, force: bool):
             os.unlink(name)
 
 
-def main(argv=None):
+def main(argv: Iterable[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == 'powerplay':
         from .powerplay import cli

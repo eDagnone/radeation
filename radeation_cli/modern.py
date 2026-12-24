@@ -71,11 +71,11 @@ def _instances(data):
     return result
 
 
-def supports(data):
+def supports(data) -> bool:
     return bool(_instances(data))
 
 
-def _decode(image, base, fields):
+def _decode(image, base, fields) -> None:
     prefix = f'roms/{base:x}'
 
     def add(group, name, offset, size, description=None, unit=None, kind='int', *, low=0, bits=None):
@@ -90,7 +90,7 @@ def _decode(image, base, fields):
             field['description'] += ' AMD atom_dgpu_vram_type encoding; unknown values remain numeric.'
         return field
 
-    def layout(table, minimum, members):
+    def layout(table, minimum, members) -> None:
         if table['size'] < minimum:
             raise BiosError(f"Truncated modern {table['name']} {table['format']}.{table['revision']}")
         for name, relative, size, unit, description in members:
@@ -258,7 +258,7 @@ def _decode(image, base, fields):
                 cursor += length
 
 
-def _decompiler(image, base, fields):
+def _decompiler(image, base, fields) -> dict:
     from .atom_decompile import decompile_rom
     from .atom_meaning import analyze_meaning
     entry_context = dict(data_block=0, reg_block=0, fb_base=0, quotient=0, remainder=0, io_mode=0)
@@ -287,7 +287,7 @@ def _decompiler(image, base, fields):
                 rom_reads=reads, note='Conditional static may-read evidence from the repository decompiler, analyzing each root with the listed public-entry reset context; internal calls can inherit different contexts; offset and rom_offset are absolute source offsets; relative_rom_offset is relative to the embedded ROM chain. Read source_sha256 identifies that chain. Bytecode completeness does not imply semantic analysis completeness. This does not execute hardware or infer SMU policy.')
 
 
-def export_document(data):
+def export_document(data) -> dict:
     instances = _instances(data)
     if not instances:
         raise BiosError('No supported modern ATOM firmware instance')
@@ -346,7 +346,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
     raise BiosError('Modern BIOS document is read-only; fields and metadata must remain unchanged')
 
 
-def _matches_import(document, baseline):
+def _matches_import(document, baseline) -> bool:
     baseline = dict(baseline)
     baseline['powerplay'] = [dict(policy) for policy in baseline['powerplay']]
     supplied_fields = document.get('fields')

@@ -48,7 +48,7 @@ class RoutineEffect:
     guard: Expr | None = None
 
     @property
-    def identity(self):
+    def identity(self) -> tuple:
         return self.call_path, self.source.table_index, self.source.table_offset, self.occurrence
 
 
@@ -155,10 +155,10 @@ class RoutineSummary:
     )
 
     @property
-    def complete(self):
+    def complete(self) -> bool:
         return not self.incomplete_paths
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         return dict(asdict(self), complete=self.complete)
 
 
@@ -166,7 +166,7 @@ class _Stop(Exception):
     pass
 
 
-def _nodes(e):
+def _nodes(e: Expr) -> int:
     return 1 + sum(_nodes(a) for a in e.args)
 
 
@@ -234,7 +234,7 @@ def expression_value(e: Expr, bindings: Mapping[str, int] | None = None) -> int:
 
 
 @lru_cache(maxsize=16384)
-def _integer(e):
+def _integer(e: Expr) -> int | None:
     try:
         return expression_value(e)
     except KeyError:
@@ -242,7 +242,7 @@ def _integer(e):
 
 
 @lru_cache(maxsize=16384)
-def _known_bits(e):
+def _known_bits(e: Expr) -> tuple[int, int]:
     """Conservative bit facts; masking a symbolic value can prove predicates."""
     mask = (1 << e.bits) - 1
     if e.kind == 'constant':
@@ -283,7 +283,7 @@ def _known_bits(e):
 
 
 @lru_cache(maxsize=16384)
-def _simplify(e):
+def _simplify(e: Expr) -> Expr:
     if e.kind in ('constant', 'variable'):
         return e
     if e.kind == 'select':
@@ -344,18 +344,18 @@ def _simplify(e):
     return constant(value, e.bits) if value is not None else e
 
 
-def _negate(e):
+def _negate(e: Expr) -> Expr:
     if e.kind == 'unary' and e.value == '!':
         return e.args[0]
     return _simplify(Expr('unary', '!', (e,), 1))
 
 
-def _and(a, b):
+def _and(a: Expr, b: Expr) -> Expr:
     if _integer(a) == 1:
         return b
     if _integer(b) == 1:
         return a
-    def terms(e):
+    def terms(e: Expr) -> tuple[Expr, ...]:
         return (*terms(e.args[0]), *terms(e.args[1])) if e.kind == 'binary' and e.value == '&&' else (e,)
     existing = terms(a)
     if b in existing:
@@ -376,7 +376,7 @@ class _Frame:
     call_path: tuple[tuple[int, int, int], ...] = ()
     return_target: Expr | None = None
 
-    def clone(self):
+    def clone(self) -> _Frame:
         return replace(self, values=dict(self.values), workspace=dict(self.workspace))
 
 
@@ -391,13 +391,13 @@ class _Path:
     occurrences: dict[tuple, int] = field(default_factory=dict)
     scratch: dict[int, Expr] = field(default_factory=dict)
 
-    def clone(self):
+    def clone(self) -> _Path:
         return replace(self, frames=[f.clone() for f in self.frames], context=dict(self.context),
                        parameters=dict(self.parameters), occurrences=dict(self.occurrences), scratch=dict(self.scratch))
 
 
 class _Summarizer:
-    def __init__(self, program, rom, limits, read_constraints=()):
+    def __init__(self, program, rom, limits, read_constraints=()) -> None:
         self.program, self.rom, self.limits = program, rom, limits
         self.read_constraints = read_constraints
         self.functions = {f.table['index']: f for f in program.functions}
@@ -420,13 +420,13 @@ class _Summarizer:
         self.residuals = []
         self.source = None
 
-    def integer(self, e, reason='unresolved address'):
+    def integer(self, e: Expr, reason: str = 'unresolved address') -> int:
         value = _integer(e)
         if value is None:
             raise _Stop(reason)
         return value
 
-    def bounded(self, e):
+    def bounded(self, e: Expr) -> Expr:
         try:
             if _nodes(e) > self.limits.expression_nodes:
                 raise _Stop('expression budget exhausted')
@@ -438,7 +438,7 @@ class _Summarizer:
             raise _Stop('expression budget exhausted')
         return e
 
-    def rom_value(self, path, address, size, purpose, bounded=False):
+    def rom_value(self, path, address, size, purpose, bounded: bool = False):
         if not 0 <= address <= len(self.rom) - size:
             raise _Stop('ROM bounds exceeded')
         containers = tuple(key for start, length, key in (*self.payloads, *self.data_regions) if start <= address < start + length)
@@ -640,7 +640,7 @@ class _Summarizer:
             raise _Stop('unsupported intrinsic ' + name)
         return self.bounded(replace(e, args=args))
 
-    def shift_guard(self, path, count, bound, reason):
+    def shift_guard(self, path: _Path, count: Expr, bound: int, reason: str) -> None:
         value = _integer(count)
         if value is not None:
             if not 0 <= value < bound:
@@ -656,7 +656,7 @@ class _Summarizer:
             self.residuals.append(IncompletePath(invalid, reason, self.source, path.effects, path.rom_reads))
         path.condition = self.bounded(_and(path.condition, valid))
 
-    def operation(self, path, operation):
+    def operation(self, path, operation) -> None:
         frame = path.frames[-1]
         if operation.kind in ('assign', 'read'):
             value = self.evaluate(path, operation.value)
@@ -731,7 +731,7 @@ class _Summarizer:
             return
         raise _Stop('unsupported operation ' + name)
 
-    def scratch_location(self, args):
+    def scratch_location(self, args) -> tuple:
         base, index, size = args[:3]
         # Linux permits address == size, but that indexes beyond the backing
         # allocation. Keep that undefined boundary as a residual.
@@ -757,7 +757,7 @@ class _Summarizer:
         self.dependencies.update(_variables(value))
         return self.bounded(Expr('select', '', (valid, value, constant(0))))
 
-    def scratch_write(self, path, args):
+    def scratch_write(self, path, args) -> None:
         position, valid = self.scratch_location(args)
         if _integer(valid) == 0:
             return
@@ -772,7 +772,7 @@ class _Summarizer:
         old = path.scratch.get(index, variable(f'entry.scratch[{index}]'))
         path.scratch[index] = self.bounded(Expr('select', '', (valid, args[-1], old)))
 
-    def assume(self, path, guard):
+    def assume(self, path: _Path, guard: Expr) -> None:
         """Refine equality fields only under the edge's already-recorded guard."""
         if guard.kind == 'unary' and guard.value == '!':
             child = guard.args[0]
@@ -791,7 +791,7 @@ class _Summarizer:
             replacement = intrinsic('insert', root, right, low, width, bits=root.bits)
         if root.kind == 'constant':
             return
-        def rewrite(e):
+        def rewrite(e: Expr) -> Expr:
             if e == root:
                 return replacement
             return self.bounded(replace(e, args=tuple(rewrite(a) for a in e.args)))
@@ -808,7 +808,7 @@ class _Summarizer:
         finally:
             del self.residuals[start:]
 
-    def _polling(self, path, block, incomplete):
+    def _polling(self, path, block, incomplete) -> bool:
         residual_start = len(self.residuals)
         frame = path.frames[-1]
         region = next((r for r in self.loops if r.table_index == frame.function.table['index'] and r.header == block.offset), None)
@@ -911,7 +911,7 @@ class _Summarizer:
         frame.operation = 0
         return True
 
-    def apply_call(self, path, call):
+    def apply_call(self, path, call) -> tuple:
         frame = path.frames[-1]
         substitutions = {}
         original = {}
@@ -1011,7 +1011,7 @@ class _Summarizer:
             if not success:
                 del self.residuals[start:]
 
-    def _reconverge(self, path, block, test):
+    def _reconverge(self, path, block, test) -> bool:
         blocks = {b.offset: b for b in path.frames[-1].function.blocks}
         def reachable(start):
             distance, pending = {}, [(start, 0)]
@@ -1082,7 +1082,7 @@ class _Summarizer:
             for route, other in reversed(list(zip(reached[:-1], values[:-1]))):
                 value = self.bounded(Expr('select', '', (route.condition, other, value), value.bits))
             return value
-        def merge(attribute, default):
+        def merge(attribute, default) -> dict:
             maps = [getattr(route, attribute) for route in reached]
             keys = set().union(*(m.keys() for m in maps))
             return {k: choice([m.get(k, default(k)) for m in maps]) for k in keys}
@@ -1101,7 +1101,9 @@ class _Summarizer:
         frame.offset, frame.operation = join, 0
         return True
 
-    def run(self, entry, parameters, context, scratch=None):
+    def run(self, entry: int, parameters: Mapping[int, Expr], context: Mapping[str, Expr],
+            scratch: Mapping[int, Expr] | None = None
+            ) -> tuple[tuple[ReturningPath, ...], tuple[IncompletePath, ...]]:
         function = self.functions[entry]
         initial = _Path([_Frame(function, 0, function.blocks[0].offset if function.blocks else 6)],
                         {k: context.get(k, variable('entry.ctx.' + k, bits)) for k, bits in CONTEXT_BITS.items()},
@@ -1200,11 +1202,11 @@ class _Summarizer:
 
 
 class _ApplyCall(Exception):
-    def __init__(self, callee, base, event, target):
+    def __init__(self, callee, base, event, target) -> None:
         self.callee, self.base, self.event, self.target = callee, base, event, target
 
 
-def _loop_regions(function):
+def _loop_regions(function: Function) -> tuple[LoopRegion, ...]:
     """Natural loops from dominance/back edges, independent of byte layout."""
     blocks = {b.offset: b for b in function.blocks}
     if not blocks:
@@ -1238,13 +1240,13 @@ def _loop_regions(function):
         for header, members in sorted(regions.items()))
 
 
-def _variables(e):
+def _variables(e: Expr) -> set[str]:
     if e.kind == 'variable':
         return {str(e.value)}
     return {v for a in e.args for v in _variables(a)}
 
 
-def _validate_program_sources(program, rom):
+def _validate_program_sources(program: Program, rom: bytes) -> None:
     image = Image(rom)
     tables = {table['index']: table for table in image.tables if table['kind'] == 'command'}
     seen = set()
@@ -1367,10 +1369,10 @@ def render_summary(summary):
     for name, value in summary.entry_context:
         lines.append(f' * Entry ctx.{name} = {show(value)}')
 
-    def source_ref(source):
+    def source_ref(source) -> str:
         return f't{source.table_index}+{source.table_offset:#x} ROM {source.rom_offset:#x}+{source.size} [{source.raw}]'
 
-    def effects(path):
+    def effects(path) -> None:
         for index, effect in enumerate(path.effects):
             detail = effect.kind
             if effect.address is not None:

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
+from typing import TypeVar
 
 from .atom_disasm import disassemble_table
 from .atom_values import BitValue, MASK
@@ -20,6 +21,7 @@ C = BitValue.constant
 U = BitValue.unknown
 _CONTEXT_WIDTHS = dict(reg_block=16, io_mode=32, data_block=16, fb_base=32,
                        quotient=32, remainder=32, shift=8, io_attr=16)
+_Key = TypeVar("_Key", int, str)
 _SPECIAL_WS = {0x40: 'quotient', 0x41: 'remainder', 0x42: 'data_block',
                0x43: 'shift', 0x46: 'fb_base', 0x47: 'io_attr', 0x48: 'reg_block'}
 
@@ -50,7 +52,7 @@ class State:
                      dict(self.selectors), self.equal, self.above)
 
     def join(self, other: State) -> State:
-        def maps(a, b):
+        def maps(a: dict[_Key, BitValue], b: dict[_Key, BitValue]) -> dict[_Key, BitValue]:
             return {k: a.get(k, U()).join(b.get(k, U())) for k in a.keys() | b.keys()}
         return State(maps(self.context, other.context), maps(self.parameters, other.parameters),
                      [maps(a, b) for a, b in zip(self.workspace, other.workspace)],
@@ -71,7 +73,8 @@ class AnalysisTrap(Exception):
 
 
 class Analyzer:
-    def __init__(self, data, entry_table, parameters, max_steps, register_profile):
+    def __init__(self, data: bytes, entry_table: int, parameters: dict[int, int] | None,
+                 max_steps: int, register_profile: dict | None) -> None:
         self.image = Image(data)
         self.tables = {t['index']: t for t in self.image.tables if t['kind'] == 'command'}
         self.data_tables = {t['index']: t for t in self.image.tables if t['kind'] == 'data'}
@@ -96,16 +99,16 @@ class Analyzer:
         self.initial.workspace = [self.new_workspace(entry_table)]
         self.location = ((), {})
 
-    def raw_table(self, index):
+    def raw_table(self, index: int) -> bytes:
         t = self.tables[index]
         if t['size'] < 6:
             raise BiosError('command table header is shorter than six bytes')
         return self.image.span(t['offset'], t['size'])
 
-    def new_workspace(self, index):
+    def new_workspace(self, index: int) -> dict[int, BitValue]:
         return {i: C(0) for i in range(self.raw_table(index)[4])}
 
-    def index_iio(self):
+    def index_iio(self) -> dict[int, tuple[bytes, int]]:
         table = self.data_tables.get(23)
         if not table:
             return {}
@@ -131,7 +134,7 @@ class Analyzer:
             p += 3
         return methods
 
-    def instruction(self, table, offset):
+    def instruction(self, table: int, offset: int) -> dict:
         if table not in self.decoded:
             report = disassemble_table(self.raw_table(table))
             self.decoded[table] = ({i['offset']: i for i in report['instructions']},
@@ -141,7 +144,8 @@ class Analyzer:
             raise AnalysisTrap(errors.get(offset, 'control flow outside decoded instruction boundaries'))
         return instructions[offset]
 
-    def effect(self, kind, domain, address, value, *, iio_offset=None, physical_address=None):
+    def effect(self, kind: str, domain: str, address: BitValue, value: BitValue, *,
+               iio_offset: int | None = None, physical_address: int | None = None) -> None:
         stack, ins = self.location
         frame = stack[-1]
         key = (stack, ins['offset'], kind, domain, iio_offset)
@@ -161,7 +165,8 @@ class Analyzer:
                 parameter_base=f.parameter_base) for f in stack], may_execute=True,
                 condition='reachable abstract path; execution is not guaranteed', iio_offset=iio_offset)
 
-    def physical(self, state, address, write=None, iio_offset=None):
+    def physical(self, state: State, address: BitValue, write: BitValue | None = None,
+                 iio_offset: int | None = None) -> BitValue:
         """Keep selector latches separate from volatile register contents."""
         addr = address.integer
         if addr is None:
@@ -189,7 +194,7 @@ class Analyzer:
                     iio_offset=iio_offset, physical_address=addr if pair else None)
         return value
 
-    def iio(self, state, method, index, data):
+    def iio(self, state: State, method: int, index: BitValue, data: BitValue) -> BitValue:
         if method not in self.methods:
             self.effect('unresolved_io', 'IIO', index, data)
             raise AnalysisTrap(f'undefined IIO method {method:#x}; transfer unresolved')
@@ -229,7 +234,8 @@ class Analyzer:
                 raise AnalysisTrap(f'unsupported IIO opcode {op}')
         raise AnalysisTrap('unterminated IIO method')
 
-    def hardware(self, state, space, address, write=None):
+    def hardware(self, state: State, space: str, address: BitValue,
+                 write: BitValue | None = None) -> BitValue:
         if space == 'REG':
             address = state.context['reg_block'].binary('+', address)
             mode = state.context['io_mode'].integer
@@ -249,7 +255,7 @@ class Analyzer:
         self.effect('write' if write is not None else 'read', space, address, value)
         return value
 
-    def read_full(self, state, frame, operand):
+    def read_full(self, state: State, frame: Frame, operand: dict) -> BitValue:
         space, index = operand['space'], operand['value']
         if space == 'IMM':
             return C(index)
@@ -287,11 +293,11 @@ class Analyzer:
             return state.framebuffer.get(base // 4 * 4 + index * 4, U(f'FB[{base:#x}+{index * 4}]'))
         raise AnalysisTrap(f'unsupported operand space {space}')
 
-    def read(self, state, frame, operand):
+    def read(self, state: State, frame: Frame, operand: dict) -> BitValue:
         value = self.read_full(state, frame, operand)
         return value if operand['space'] == 'IMM' else value.extract(operand['low'], operand['bits'])
 
-    def write(self, state, frame, operand, value, saved):
+    def write(self, state: State, frame: Frame, operand: dict, value: BitValue, saved: BitValue) -> None:
         space, index = operand['space'], operand['value']
         value = saved.replace(operand['low'], operand['bits'], value)
         if space in ('REG', 'PLL', 'MC'):
@@ -319,17 +325,18 @@ class Analyzer:
         else:
             raise AnalysisTrap(f'unsupported destination {space}')
 
-    def branch(self, state, condition):
+    def branch(self, state: State, condition: str) -> bool | None:
         e, a = state.equal, state.above
-        def negate(v):
+        def negate(v: bool | None) -> bool | None:
             return None if v is None else not v
-        def either(x, y):
+        def either(x: bool | None, y: bool | None) -> bool | None:
             return True if x is True or y is True else False if x is False and y is False else None
         return dict(ALWAYS=True, EQUAL=e, NOT_EQUAL=negate(e), ABOVE=a,
                     BELOW=negate(either(a, e)), ABOVE_OR_EQUAL=either(a, e),
                     BELOW_OR_EQUAL=negate(a))[condition]
 
-    def execute(self, state, stack, ins):
+    def execute(self, state: State, stack: tuple[Frame, ...], ins: dict
+                ) -> tuple[list[tuple[tuple[Frame, ...], int, State]], State | None]:
         frame, name, args = stack[-1], ins['name'], ins['operands']
         following = ins['offset'] + ins['size']
         if name == 'EOT':
@@ -435,7 +442,7 @@ class Analyzer:
             raise AnalysisTrap(f'unsupported operation {name}')
         return [(stack, following, state)], None
 
-    def run(self):
+    def run(self) -> dict:
         stack = (Frame(self.entry),)
         initial_key = (stack, 6)
         reached, pending, queued = {initial_key: self.initial}, deque([initial_key]), {initial_key}
@@ -509,7 +516,7 @@ def analyze_rom(data: bytes, entry_table: int = 71, parameters: dict[int, int] |
     return Analyzer(data, entry_table, parameters, max_steps, register_profile).run()
 
 
-def format_report(report):
+def format_report(report: dict) -> str:
     lines = [f"Table {report['entry_table']}: {'complete abstract analysis' if report['complete'] else 'INCOMPLETE analysis'}",
              f"{report['steps']} transfer steps, {report['states']} states. Effects may execute."]
     for effect in report['effects']:
@@ -529,7 +536,7 @@ def format_report(report):
     return '\n'.join(lines)
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--table', type=int, default=71)

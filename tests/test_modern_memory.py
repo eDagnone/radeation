@@ -10,7 +10,7 @@ from radeation_cli import engine
 ROOT=Path(__file__).resolve().parents[1]
 
 class ModernMemoryTests(unittest.TestCase):
-    def test_conversion_attempts_distinguish_encodings_and_mode_registers(self):
+    def test_conversion_attempts_distinguish_encodings_and_mode_registers(self) -> None:
         from radeation_cli.memory_timing_names import stored_timing_description
 
         controller = stored_timing_description('tRFC', 'register layout')
@@ -21,13 +21,13 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertIn('including split fields and reserved codes', mode)
         self.assertIn('Do not assume value is a cycle count', mode)
 
-    def sample(self,name):
+    def sample(self,name) -> tuple:
         data=(ROOT/'bios'/f'{name}.rom').read_bytes()
         base,image,_=_instances(data)[0]
         fields=Fields(data)
         return data,base,image,fields
 
-    def test_vega_actual_clock_ranges_and_hbm2_values(self):
+    def test_vega_actual_clock_ranges_and_hbm2_values(self) -> None:
         data,base,image,fields=self.sample('RXVega64.AMD.8192.170320')
         report=decode(data,image,base,fields)[0]
         self.assertEqual(report['status'],'decoded')
@@ -37,7 +37,7 @@ class ModernMemoryTests(unittest.TestCase):
         for record in report['records']:
             self.assertEqual(bytes.fromhex(record['raw_hex']), data[record['offset']:record['offset']+record['size']])
 
-    def test_navi22_direct_struct_and_module_registers(self):
+    def test_navi22_direct_struct_and_module_registers(self) -> None:
         data,base,image,fields=self.sample('RX6700XT.Biostar.12288.210125')
         report=decode(data,image,base,fields)[0]
         self.assertEqual(report['encoding'],'atom_gddr6_ac_timing_v2_5')
@@ -52,7 +52,7 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertEqual(next(f['value'] for f in fields.items if f['path'].endswith('/straps/0/RL')),9)
         self.assertEqual(len([f for f in fields.items if '/modules/' in f['path']]),7)
 
-    def test_navi10_raw_registers_never_claim_hbm2_names(self):
+    def test_navi10_raw_registers_never_claim_hbm2_names(self) -> None:
         data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
         report=decode(data,image,base,fields)[0]
         self.assertEqual(len(report['records']),12)
@@ -61,7 +61,7 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertFalse(any('/hbm2/' in f['path'] for f in fields.items))
         self.assertEqual(len([f for f in fields.items if '/modules/' in f['path']]),4)
 
-    def test_navi10_gddr6_real_values_provenance_and_lossless_roundtrip(self):
+    def test_navi10_gddr6_real_values_provenance_and_lossless_roundtrip(self) -> None:
         data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
         report=decode(data,image,base,fields)[0]
         named=[f for f in fields.items if '/gddr6/' in f['path']]
@@ -76,7 +76,7 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertIn('not live timings',report['limitation'])
         self.assertEqual(engine.import_document(engine.export_document(data)),data)
 
-    def test_navi10_names_require_exact_device_revision_and_all_module_types(self):
+    def test_navi10_names_require_exact_device_revision_and_all_module_types(self) -> None:
         data,base,image,_=self.sample('RX5700XT.Dicasver.8192.230213')
         table=image.table('data',28)['offset']
         for at,value in ((image.pcir+6,0x1e),(table+3,3),(table+24+23,0x60),(table+20,0)):
@@ -90,7 +90,7 @@ class ModernMemoryTests(unittest.TestCase):
             decode(data,image,base,fields)
             self.assertFalse(any('/gddr6/' in f['path'] for f in fields.items))
 
-    def test_navi10_register_address_mapping_survives_reorder_and_unknowns(self):
+    def test_navi10_register_address_mapping_survives_reorder_and_unknowns(self) -> None:
         data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
         decode(data,image,base,fields)
         address=next(f['offset'] for f in fields.items if f['path'].endswith('/registers/5/address'))
@@ -104,7 +104,7 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertFalse(any('/registers/5/gddr6/' in f['path'] for f in after.items))
         self.assertEqual(len([f for f in after.items if '/registers/5/value' in f['path']]),12)
 
-    def test_each_navi10_mask_bit_only_changes_its_named_field(self):
+    def test_each_navi10_mask_bit_only_changes_its_named_field(self) -> None:
         data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
         decode(data,image,base,fields)
         named={f['path']:f for f in fields.items if '/straps/0/' in f['path'] and '/gddr6/' in f['path']}
@@ -116,7 +116,7 @@ class ModernMemoryTests(unittest.TestCase):
             with self.subTest(field=target['path']):
                 self.assertEqual(differences,[target['path']])
 
-    def test_unknown_revision_and_bad_count_add_no_partial_fields(self):
+    def test_unknown_revision_and_bad_count_add_no_partial_fields(self) -> None:
         data,base,image,fields=self.sample('RXVega64.AMD.8192.170320')
         table=next(t for t in image.tables if t['kind']=='data' and t['index']==28)
         table['revision']=99
@@ -130,7 +130,7 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertEqual(decode(changed,Image(changed),0,fields)[0]['status'],'invalid')
         self.assertEqual(fields.items,[])
 
-    def test_missing_terminator_cannot_read_adjacent_subtable(self):
+    def test_missing_terminator_cannot_read_adjacent_subtable(self) -> None:
         data,base,image,fields=self.sample('RX6700XT.Biostar.12288.210125')
         report=decode(data,image,base,fields)[0]
         changed=bytearray(data)
@@ -141,7 +141,7 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertEqual(result['status'],'invalid')
         self.assertEqual(fields.items,[])
 
-    def test_relocated_instance_absolute_field_offsets(self):
+    def test_relocated_instance_absolute_field_offsets(self) -> None:
         data,base,image,fields=self.sample('RX6700XT.Biostar.12288.210125')
         shifted=b'\x00'*512+data
         fields=Fields(shifted)

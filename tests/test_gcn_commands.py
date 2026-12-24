@@ -10,14 +10,14 @@ ROOT = Path(os.environ.get('RADEATION_TEST_ROOT', Path(__file__).resolve().paren
 ROM = ROOT / 'bios/HD7970.XFX.3072.120715.rom'
 
 
-def fields_for(data):
+def fields_for(data: bytes | bytearray) -> list[dict]:
     fields = Fields(data)
     parse(Image(data), fields)
     return fields.items
 
 
 class CommandTests(unittest.TestCase):
-    def test_original_fan_and_clock_registers_are_editable(self):
+    def test_original_fan_and_clock_registers_are_editable(self) -> None:
         fields = fields_for(ROM.read_bytes())
         editable = [field for field in fields if field['editable']]
         self.assertEqual(len(editable), 20)
@@ -26,7 +26,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(fan['FDO_PWM_MODE']['value'], 2)
         self.assertEqual(fan['CG_CLKPIN_CNTL_OSC_EN']['value'], 1)
 
-    def test_instruction_reordering_moves_fields_with_register_operands(self):
+    def test_instruction_reordering_moves_fields_with_register_operands(self) -> None:
         raw = bytearray(ROM.read_bytes())
         t = Image(raw).table('command', 57)
         start = t['offset'] + 9
@@ -37,12 +37,12 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(after['CG_FDO_CTRL1']['offset'], before['CG_FDO_CTRL1']['offset'] - 8)
         self.assertEqual(after['FDO_STATIC_DUTY']['value'], before['FDO_STATIC_DUTY']['value'])
 
-    def test_empty_fan_command_has_no_fabricated_fan_values(self):
+    def test_empty_fan_command_has_no_fabricated_fan_values(self) -> None:
         raw = (ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes()
         self.assertFalse(any(field['group'] == 'Fan initialization registers'
                              for field in fields_for(raw)))
 
-    def test_truncated_command_operand_fails(self):
+    def test_truncated_command_operand_fails(self) -> None:
         raw = bytearray(ROM.read_bytes())
         t = Image(raw).table('command', 57)
         raw[t['offset']:t['offset'] + 2] = (7).to_bytes(2, 'little')
@@ -53,7 +53,7 @@ class CommandTests(unittest.TestCase):
 
 
 class IndirectClockTests(unittest.TestCase):
-    def execute(self, data):
+    def execute(self, data: bytes) -> list[tuple[int, int, str, int, int]]:
         from radeation_cli.atom_decompile import decompile_rom
         from tools.gcn_oracle.execute_atom_ir import Machine
         machine = Machine(data, decompile_rom(data, 71).to_dict())
@@ -62,7 +62,7 @@ class IndirectClockTests(unittest.TestCase):
         self.assertEqual(result.classification, 'complete')
         return result.writes
 
-    def test_every_added_control_changes_only_its_executed_register_bits(self):
+    def test_every_added_control_changes_only_its_executed_register_bits(self) -> None:
         from radeation_cli import gcn
         names = ('R7260X.Asus.2048.140611.rom', 'R9290X.Asus.4096.140805.rom',
                  'R9380X.Asus.4096.151105.rom', 'R9285.Gigabyte.2048.F4.rom',
@@ -91,7 +91,7 @@ class IndirectClockTests(unittest.TestCase):
                     expected[position] = (*event[:4], event[4] ^ mask)
                     self.assertEqual(trace, expected)
 
-    def test_unproven_transport_selector_and_device_do_not_get_clock_fields(self):
+    def test_unproven_transport_selector_and_device_do_not_get_clock_fields(self) -> None:
         data = (ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes()
         self.assertEqual(len([f for f in fields_for(data) if '/smc/' in f['path']]), 16)
         image = Image(data)
@@ -108,11 +108,11 @@ class IndirectClockTests(unittest.TestCase):
             with self.subTest(offset=offset):
                 self.assertFalse(any('/smc/' in f['path'] for f in fields_for(raw)))
 
-    def test_command_descriptions_explain_encoded_initialization_operands(self):
+    def test_command_descriptions_explain_encoded_initialization_operands(self) -> None:
         fields = fields_for(ROM.read_bytes())
         self.assertTrue(all('description' in f for f in fields if f['editable']))
 
-    def test_partial_literal_does_not_fabricate_unwritten_fields(self):
+    def test_partial_literal_does_not_fabricate_unwritten_fields(self) -> None:
         raw = bytearray((ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes())
         table = Image(raw).table('command', 71)
         # Select SMC c050xxxx, then replace only bits 7:0 of CG_CLKPIN_CNTL_2.
@@ -126,7 +126,7 @@ class IndirectClockTests(unittest.TestCase):
         enable = next(f for f in fields if f['name'] == 'ENABLE_XCLK')
         self.assertIn('Enable XCLK', enable['description'])
 
-    def test_non_move_selector_write_invalidates_indirect_address_proof(self):
+    def test_non_move_selector_write_invalidates_indirect_address_proof(self) -> None:
         raw = bytearray((ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes())
         table = Image(raw).table('command', 71)
         # CLEAR the SMC selector after its full immediate assignment.

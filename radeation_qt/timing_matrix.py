@@ -1,17 +1,21 @@
 """Frequency-indexed view of the existing firmware bindings."""
 from collections import defaultdict
+from collections.abc import Sequence
 import re
 
-from PySide6.QtCore import QAbstractTableModel, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QAbstractButton, QLabel, QMessageBox, QTableView, QVBoxLayout, QWidget
 
 from radeation_cli.binary import BiosError
 
+from .document import EditorDocument, FieldBinding
 
-def timing_records(document):
+
+def timing_records(document: EditorDocument) -> list[tuple[str, FieldBinding | int, FieldBinding]]:
     clocks = {}
-    decoded, packed = [], []
+    decoded: list[tuple[str, FieldBinding | int, FieldBinding]] = []
+    packed: list[tuple[str, FieldBinding | int, FieldBinding]] = []
     for key in document.timing_paths:
         field = document.by_key[key]
         name = field.name.strip()
@@ -37,7 +41,9 @@ def timing_records(document):
 
 
 class TimingModel(QAbstractTableModel):
-    def __init__(self, document, records, parent=None):
+    def __init__(self, document: EditorDocument,
+                 records: Sequence[tuple[str, FieldBinding | int, FieldBinding]],
+                 parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.document = document
         self.records = records
@@ -48,7 +54,7 @@ class TimingModel(QAbstractTableModel):
         self.refresh()
         document.listeners.append(self.refresh)
 
-    def refresh(self):
+    def refresh(self) -> None:
         cells = defaultdict(list)
         for name, clock, field in self.records:
             cells[name, clock if self.packed else clock.value].append(field)
@@ -64,23 +70,24 @@ class TimingModel(QAbstractTableModel):
         else:
             self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, self.columnCount() - 1))
 
-    def rowCount(self, parent=None):
+    def rowCount(self, parent: QModelIndex | None = None) -> int:
         return len(self.frequencies)
 
-    def columnCount(self, parent=None):
+    def columnCount(self, parent: QModelIndex | None = None) -> int:
         return len(self.names)
 
-    def headerData(self, section, orientation, role=Qt.DisplayRole):
+    def headerData(self, section: int, orientation: Qt.Orientation,
+                   role: int | Qt.ItemDataRole = Qt.DisplayRole) -> str | None:
         if role == Qt.DisplayRole:
             if orientation == Qt.Horizontal:
                 return self.names[section]
             clock = self.frequencies[section]
             return 'Max' if clock == 0xffffff else f'{clock / 100:.2f}'.rstrip('0').rstrip('.') + ' MHz'
 
-    def targets(self, index):
+    def targets(self, index: QModelIndex) -> Sequence[FieldBinding]:
         return self.cells.get((self.names[index.column()], self.frequencies[index.row()]), ())
 
-    def flags(self, index):
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         flags = super().flags(index)
         if index.isValid() and not self.packed:
             fields = self.targets(index)
@@ -88,7 +95,7 @@ class TimingModel(QAbstractTableModel):
                 flags |= Qt.ItemIsEditable
         return flags
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = Qt.DisplayRole) -> str | None:
         if not index.isValid():
             return
         fields = self.targets(index)
@@ -102,7 +109,7 @@ class TimingModel(QAbstractTableModel):
                 return values[0]
             return '/'.join(values) if role == Qt.DisplayRole else ''
 
-    def setData(self, index, value, role=Qt.EditRole):
+    def setData(self, index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
         if role != Qt.EditRole or not self.flags(index) & Qt.ItemIsEditable or not str(value).strip():
             return False
         try:
@@ -115,7 +122,7 @@ class TimingModel(QAbstractTableModel):
 
 
 class TimingView(QTableView):
-    def wheelEvent(self, event):
+    def wheelEvent(self, event: QWheelEvent) -> None:
         # Some platforms already translate Shift-wheel into horizontal input.
         if (event.modifiers() == Qt.ShiftModifier and not event.angleDelta().x()
                 and not event.pixelDelta().x()):
@@ -129,7 +136,7 @@ class TimingView(QTableView):
         super().wheelEvent(event)
 
 
-def timing_page(document):
+def timing_page(document: EditorDocument) -> QWidget | None:
     records = timing_records(document)
     if not records:
         return None

@@ -24,11 +24,11 @@ SAMPLES = ('RXVega64.AMD.8192.170320', 'RX5700XT.Dicasver.8192.230213',
 
 class ModernCurveTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
         cls.docs = [EditorDocument.load(ROOT / 'bios' / (name + '.rom')) for name in SAMPLES]
 
-    def test_sample_tables_have_expected_units_counts_and_policy_scope(self):
+    def test_sample_tables_have_expected_units_counts_and_policy_scope(self) -> None:
         for doc, count in zip(self.docs, (10, 9, 13, 0, 22)):
             graphs = curves(doc)
             self.assertEqual(len(graphs), count)
@@ -63,7 +63,7 @@ class ModernCurveTests(unittest.TestCase):
         dpref = next(g for g in curves(self.docs[4]) if g.title.startswith('Dprefclk'))
         self.assertEqual(len(dpref.traces[0].points), 1)
 
-    def test_invalid_or_missing_descriptors_do_not_invent_graphs(self):
+    def test_invalid_or_missing_descriptors_do_not_invent_graphs(self) -> None:
         doc = self.docs[1]
         graph = curves(doc)[0]
         count = next(b for b in graph.sources if b.name == 'NumDiscreteLevels')
@@ -81,7 +81,7 @@ class ModernCurveTests(unittest.TestCase):
         finally:
             policy['sections']['smc_pptable.DpmDescriptor'] = descriptors
 
-    def test_virtual_voltage_ids_are_gaps_and_raw_values_remain_available(self):
+    def test_virtual_voltage_ids_are_gaps_and_raw_values_remain_available(self) -> None:
         doc = self.docs[0]
         graph = next(g for g in curves(doc) if g.title == 'VDDC lookup')
         binding = graph.traces[0].points[0].y
@@ -93,7 +93,7 @@ class ModernCurveTests(unittest.TestCase):
         finally:
             binding.entry['value'] = original
 
-    def test_qt_pages_render_all_tables_and_cannot_drag_or_edit(self):
+    def test_qt_pages_render_all_tables_and_cannot_drag_or_edit(self) -> None:
         window = MainWindow()
         for doc in self.docs:
             before = doc.values()

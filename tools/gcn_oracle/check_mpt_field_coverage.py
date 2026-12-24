@@ -7,13 +7,14 @@ No third-party editor binary or BIOS fixture is needed to run the check.
 """
 import argparse
 import json
+from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def compare(accesses, layout):
+def compare(accesses: Iterable[dict], layout: dict) -> list[dict]:
     results = []
     for access in accesses:
         start, width = access['offset'], access['size']
@@ -43,7 +44,7 @@ def compare(accesses, layout):
     return results
 
 
-def check(manifest, layouts):
+def check(manifest: dict, layouts: Sequence[dict]) -> dict:
     families = {}
     captures = dict(manifest['families'])
     for family, sharing in manifest.get('shared_layouts', {}).items():
@@ -56,7 +57,7 @@ def check(manifest, layouts):
             source = next((item for item in layouts if item['family'] == source_family), None)
             expected = compare(capture['accesses'], source) if source else []
             for actual, original in zip(result, expected):
-                def signatures(definition, names):
+                def signatures(definition: dict, names: Collection[str]) -> list[tuple[str, int, int, str]]:
                     return [(field['name'], field['offset'], field['size'], field['type'])
                             for field in definition['fields'] if field['name'] in names]
                 if signatures(layout, actual['fields']) != signatures(source, original['fields']):
@@ -83,7 +84,7 @@ def check(manifest, layouts):
                             for item in families.values()))
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--layouts', type=Path,
                         default=ROOT / 'radeation_cli/powerplay/modern_policy_layouts.json')

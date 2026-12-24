@@ -26,10 +26,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class EarlyFanQtTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_lm63_graph_units_sidebar_drag_undo_save_and_reopen(self):
+    def test_lm63_graph_units_sidebar_drag_undo_save_and_reopen(self) -> None:
         window = MainWindow()
         try:
             self.assertTrue(window.open_path(str(ROOT / 'bios/X1800XT.PowerColor.256.051123.rom')))
@@ -80,7 +80,7 @@ class EarlyFanQtTests(unittest.TestCase):
         finally:
             window.close()
 
-    def test_internal_fan_fields_are_numeric_and_keep_raw_pwm_units(self):
+    def test_internal_fan_fields_are_numeric_and_keep_raw_pwm_units(self) -> None:
         window = MainWindow()
         try:
             self.assertTrue(window.open_path(str(ROOT / 'bios/HD2400.268120.rom')))
@@ -112,7 +112,7 @@ class EarlyFanQtTests(unittest.TestCase):
         finally:
             window.close()
 
-    def test_previous_rabit_export_upgrades_before_further_edits(self):
+    def test_previous_rabit_export_upgrades_before_further_edits(self) -> None:
         old = engine.export_document((ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes())
         old.pop('decompiler')
         added = {'firmware.max_memory_clock', 'features.fan.hysteresis',

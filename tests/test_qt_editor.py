@@ -18,10 +18,10 @@ UNSUPPORTED_ROMS = {
 
 
 class DocumentTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.doc = EditorDocument.load(ROM)
 
-    def test_noop_roundtrip_supplied_roms(self):
+    def test_noop_roundtrip_supplied_roms(self) -> None:
         for path in sorted((ROOT / 'bios').glob('*.rom')):
             if path.name in UNSUPPORTED_ROMS:
                 continue
@@ -30,12 +30,12 @@ class DocumentTests(unittest.TestCase):
                 self.assertEqual(engine.import_document(doc.data), path.read_bytes())
                 self.assertFalse(doc.dirty)
 
-    def test_unsupported_research_roms_are_rejected(self):
+    def test_unsupported_research_roms_are_rejected(self) -> None:
         for name, message in UNSUPPORTED_ROMS.items():
             with self.subTest(path=name), self.assertRaisesRegex(BiosError, message):
                 EditorDocument.load(ROOT / 'bios' / name)
 
-    def test_edit_save_reopen_undo_redo(self):
+    def test_edit_save_reopen_undo_redo(self) -> None:
         b = self.doc.by_key['pp/fan/0/PWMMin']
         original = b.value
         self.doc.set_values({b.key: original + 1})
@@ -55,7 +55,7 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.doc.save(ROM, True)
 
-    def test_transaction_rolls_back_invalid_bounds_and_references(self):
+    def test_transaction_rolls_back_invalid_bounds_and_references(self) -> None:
         original = self.doc.values()
         with self.assertRaises(ValueError):
             self.doc.set_values({'pp/fan/0/PWMMin': 65536})
@@ -68,7 +68,7 @@ class DocumentTests(unittest.TestCase):
             self.doc.set_values({readonly.key: 1})
         self.assertEqual(self.doc.values(), original)
 
-    def test_memory_bitfield_export_preserves_other_bits(self):
+    def test_memory_bitfield_export_preserves_other_bits(self) -> None:
         binding = self.doc.by_key['vram/mem_clk_patch/rows/0/registers/3/trcdw']
         original = binding.value
         self.doc.set_values({binding.key: original + 1})
@@ -82,14 +82,14 @@ class DocumentTests(unittest.TestCase):
         mask = ((1 << binding.entry['bits']) - 1) << binding.entry['low']
         self.assertEqual(before & ~mask, after & ~mask)
 
-    def test_overclock_headroom_uses_proposed_memory_frequency(self):
+    def test_overclock_headroom_uses_proposed_memory_frequency(self) -> None:
         memory = next(b for b in reversed(self.doc.bindings)
                       if b.key.startswith('pp/mclk_dependency/') and b.name == 'Mclk')
         self.doc.set_values({memory.key: 220000})
         self.assertEqual(self.doc.by_key['pp/header/0/MaxODMemoryClock'].value, 264000)
         self.assertEqual(self.doc._automatic_values({}), {})
 
-    def test_automatic_edits_are_atomic_idempotent_and_display_preserved(self):
+    def test_automatic_edits_are_atomic_idempotent_and_display_preserved(self) -> None:
         original = self.doc.values()
         self.assertFalse(self.doc.set_values({}))
         self.assertEqual(self.doc.values(), original)
@@ -104,7 +104,7 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(self.doc.values(), original)
         self.assertFalse(any(b.automatically_changed for b in self.doc.bindings))
 
-    def test_modern_json_remains_readonly(self):
+    def test_modern_json_remains_readonly(self) -> None:
         for path in sorted((ROOT / 'bios/json').glob('*.json')):
             data = json.loads(path.read_text())
             if data.get('format') != 'atombios-bios-v3':
@@ -116,7 +116,7 @@ class DocumentTests(unittest.TestCase):
                 for graph in curves(doc):
                     self.assertFalse(any(b.editable for b in graph.sidebar_bindings(doc)))
 
-    def test_permissions_cannot_be_promoted_by_json(self):
+    def test_permissions_cannot_be_promoted_by_json(self) -> None:
         document = copy.deepcopy(self.doc.data)
         document['fields'][0]['editable'] = True
         with self.assertRaises(Exception):
@@ -138,10 +138,10 @@ except ImportError:
 @unittest.skipUnless(HAS_QT, 'Install requirements-qt.txt for Qt integration checks')
 class QtTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
 
-    def test_shared_model_and_real_drag(self):
+    def test_shared_model_and_real_drag(self) -> None:
         doc = EditorDocument.load(ROM)
         fan = next(s for s in curves(doc) if s.fan)
         b = fan.points[0][1]
@@ -164,7 +164,7 @@ class QtTests(unittest.TestCase):
         self.assertEqual(b.value, before)
         widget.close()
 
-    def test_tv_hardware_and_live_warnings(self):
+    def test_tv_hardware_and_live_warnings(self) -> None:
         from PySide6.QtWidgets import QCheckBox
         from radeation_qt.display import DisplayPage
         from radeation_qt.tv_hardware import hardware_report
@@ -183,7 +183,7 @@ class QtTests(unittest.TestCase):
         disabled = DisplayPage(EditorDocument.load(ROOT / 'bios/HD5870.Asus.1024.090914.rom'))
         self.assertIn('disabled', disabled.tv_warning.text())
 
-    def test_tv_support_is_independent_of_default(self):
+    def test_tv_support_is_independent_of_default(self) -> None:
         from PySide6.QtWidgets import QCheckBox
         from radeation_qt.display import DisplayPage
         for filename, label, bit in [('6288.rom', 'PAL-M', 3),
@@ -216,7 +216,7 @@ class QtTests(unittest.TestCase):
                 self.assertEqual(box.isChecked(), before)
                 self.assertEqual(engine.import_document(doc.data), raw)
 
-    def test_tv_standard_roundtrip_and_undo(self):
+    def test_tv_standard_roundtrip_and_undo(self) -> None:
         from radeation_qt.display import DisplayPage
         for filename, code in [('13832.rom', 2), ('HD3450.Dell.256.081105.rom', 3),
                                ('ATI Radeon X1300 PRO__X1300PRO_DELL.VBI', 3)]:
@@ -236,7 +236,7 @@ class QtTests(unittest.TestCase):
                 self.assertEqual(combo.currentText(), original)
                 self.assertEqual(engine.import_document(doc.data), path.read_bytes())
 
-    def test_crt_defaults_and_vesa_records(self):
+    def test_crt_defaults_and_vesa_records(self) -> None:
         from radeation_qt.display import DisplayPage
         doc = EditorDocument.load(ROOT / 'bios/ati-radeon-7200-32mb-sdr.BIN')
         page = DisplayPage(doc)
@@ -261,7 +261,7 @@ class QtTests(unittest.TestCase):
         self.assertEqual(page.limit, 400)
         self.assertEqual(page.table.item(0, 8).text(), '31.48 kHz')
 
-    def test_vesa_11_edit_and_checksum(self):
+    def test_vesa_11_edit_and_checksum(self) -> None:
         from radeation_cli.binary import Image
         from radeation_qt.display import DisplayPage
         from radeation_qt.vesa_editor import ModeEditor
@@ -304,14 +304,14 @@ class QtTests(unittest.TestCase):
                 reopened = EditorDocument.load(output)
                 self.assertEqual(reopened.by_key[record['refresh_rate'].key].value, 75)
 
-    def test_readonly_output_defaults(self):
+    def test_readonly_output_defaults(self) -> None:
         from radeation_qt.display import DisplayPage
         doc = EditorDocument.load(ROOT / 'bios/RX5700XT.Dicasver.8192.230213.rom')
         page = DisplayPage(doc)
         self.assertIn(('roms/0', 'Digital', 85, 0), page.output_defaults)
         self.assertIn(('roms/0', 'VGA / CRT', 0, 0), page.output_defaults)
 
-    def test_vesa_in_place_across_cards(self):
+    def test_vesa_in_place_across_cards(self) -> None:
         from radeation_qt.display import DisplayPage
         from radeation_qt.vesa_editor import ModeEditor
 
@@ -361,7 +361,7 @@ class QtTests(unittest.TestCase):
                 self.assertEqual(reopened.by_key[record['refresh_rate'].key].value, 75)
                 self.assertEqual(reopened.by_key[record['pixclk'].key].value, 4950)
 
-    def test_window_tabs_legacy_and_modern(self):
+    def test_window_tabs_legacy_and_modern(self) -> None:
         window = MainWindow()
         window.show()
         self.assertTrue(window.open_path(str(ROM)))

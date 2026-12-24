@@ -2,6 +2,7 @@
 import base64
 import binascii
 import copy
+from datetime import datetime
 import hashlib
 import json
 
@@ -13,7 +14,7 @@ from . import powerplay, vbe7
 SCHEMA = 'atombios-bios-v2'
 
 
-def supports(data):
+def supports(data: bytes) -> bool:
     image = Image(data, strict=False)
     tables = {(table['kind'], table['index']): table for table in image.tables}
     pp = tables.get(('data', 15), {})
@@ -22,7 +23,7 @@ def supports(data):
             and (vram.get('format'), vram.get('revision')) in ((2, 1), (2, 2)))
 
 
-def pci_images(data):
+def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
     result = []
     offset = 0
     while True:
@@ -42,7 +43,7 @@ def pci_images(data):
         offset += size
 
 
-def export_document(data):
+def export_document(data: bytes) -> dict:
     from . import gcn_commands, gcn_tables, gcn_vram, atom_command_fields
     if not supports(data):
         raise BiosError('Unsupported GCN PowerPlay/VRAM table revisions')
@@ -77,7 +78,7 @@ def export_document(data):
                 powerplay=powerplay.read_document(data))
 
 
-def source_bytes(document):
+def source_bytes(document: dict) -> bytes:
     if not isinstance(document, dict) or document.get('format') != SCHEMA:
         raise BiosError(f'Expected an {SCHEMA} document')
     source = document.get('source')
@@ -92,7 +93,7 @@ def source_bytes(document):
     return data
 
 
-def encode_field(field, value, original):
+def encode_field(field: dict, value: int | str, original: bytes) -> tuple[bytes, bytes]:
     kind = field['kind']
     size = field['size']
     if kind == 'int':
@@ -130,14 +131,15 @@ def encode_field(field, value, original):
     return encoded, b'\xff' * size
 
 
-def checksum(data, images):
+def checksum(data: bytes | bytearray, images: list[dict[str, int | bool]]) -> bytes:
     result = bytearray(data)
     size = images[0]['size']
     result[0x21] = (result[0x21] - sum(result[:size])) & 255
     return bytes(result)
 
 
-def import_document(document, *, save_mode='lossless', timestamp=None):
+def import_document(document: dict, *, save_mode: str = 'lossless',
+                    timestamp: datetime | None = None) -> bytes:
     if save_mode not in ('lossless', 'vbe7') or timestamp is not None:
         raise BiosError('GCN BIOS imports support lossless or vbe7 saves without timestamps')
     data = source_bytes(document)
@@ -162,7 +164,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
     requested_voltage = {}
     shape = vbe7.layout(data, required=save_mode == 'vbe7')
 
-    def assign(offset, encoded, masks):
+    def assign(offset, encoded, masks) -> None:
         for index, (value, mask) in enumerate(zip(encoded, masks)):
             position = offset + index
             old_mask, old_value = assigned.get(position, (0, 0))

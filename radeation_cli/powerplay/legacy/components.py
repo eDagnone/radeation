@@ -9,17 +9,17 @@ from .parameters import Parameter, flags_value, description
 
 
 @lru_cache(maxsize=1)
-def templates():
+def templates() -> dict[str, list[dict]]:
     return json.loads(Path(__file__).with_name('templates.json').read_text())
 
 
-def template_parameters(asic, kind):
+def template_parameters(asic: str, kind: str) -> dict[str, Parameter]:
     return {p['field']: Parameter(p['name'], p['label'], p['default'])
             for p in templates()[f'{asic}/{kind}']}
 
 
 class NonClock:
-    def __init__(self, asic, data=None):
+    def __init__(self, asic: str, data: bytes | bytearray | None = None) -> None:
         self.parameters = template_parameters(asic, 'NonClockInfo')
         if data is None:
             return
@@ -42,16 +42,16 @@ class NonClock:
                 elif path in ('VCLK', 'DCLK'):
                     p.extract(read(data, 11 if path == 'VCLK' else 15, 4), asic)
 
-    def by_name(self, name):
+    def by_name(self, name: str) -> Parameter:
         return next(p for p in self.parameters.values() if p.name == name)
 
     @property
-    def is_boot(self):
+    def is_boot(self) -> bool:
         return any((p.name == 'ClassificationFlagBootState' and p.value != 0) or
                    (p.name == 'ClassificationFlagSpecialState' and p.value == 8)
                    for p in self.parameters.values())
 
-    def encode(self, asic):
+    def encode(self, asic: str) -> bytes:
         output = bytearray(24)
         try:
             for parameter in self.parameters.values():
@@ -71,11 +71,11 @@ class NonClock:
         return bytes(output)
 
 
-def float32(value):
+def float32(value: float) -> float:
     return struct.unpack('<f', struct.pack('<f', value))[0]
 
 
-def float_to_ulong(value):
+def float_to_ulong(value: float) -> int:
     # Match the unchecked CLR conversion used by PPGen, including negative slopes.
     if math.isnan(value) or math.isinf(value):
         return 0
@@ -83,7 +83,7 @@ def float_to_ulong(value):
 
 
 class Fan:
-    def __init__(self, asic, revision=1, data=None):
+    def __init__(self, asic: str, revision: int = 1, data: bytes | bytearray | None = None) -> None:
         self.revision = revision
         self.parameters = template_parameters(asic, 'FanTableConfig')
         if data is None:
@@ -105,10 +105,10 @@ class Fan:
             slope = float32(float32(math.atan(ratio)) * float32(180 / float32(math.pi)))
             self.parameter(6 + i).value = float_to_ulong(slope)
 
-    def parameter(self, index):
+    def parameter(self, index: int) -> Parameter:
         return self.parameters[f'FanTableparameters[{index}]']
 
-    def encode(self, asic):
+    def encode(self, asic: str) -> bytes:
         output = bytearray(16 if self.revision == 2 else 14)
         output[0] = self.revision
         output[1] = self.parameter(8).value & 255

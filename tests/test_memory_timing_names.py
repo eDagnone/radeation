@@ -8,11 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class MemoryTimingNamesTests(unittest.TestCase):
-    def export(self, exporter, filename):
+    def export(self, exporter, filename) -> tuple:
         data = (ROOT / 'bios' / filename).read_bytes()
         return data, exporter.export_document(data)
 
-    def test_rabit_standard_symbols_and_native_encoding_roundtrip(self):
+    def test_rabit_standard_symbols_and_native_encoding_roundtrip(self) -> None:
         for filename, prefix in (
             ('X550.RV370.256.050809.rom', 'memory.timings.'),
             ('R9700.R300.021024.rom', 'memory.timings.'),
@@ -30,7 +30,7 @@ class MemoryTimingNamesTests(unittest.TestCase):
                     self.assertEqual(fields[prefix + 'trr']['name'], 'Refresh interval (tREFI)')
                 self.assertEqual(rabit.import_document(document), data)
 
-    def test_gcn_register_and_mode_register_timing_labels(self):
+    def test_gcn_register_and_mode_register_timing_labels(self) -> None:
         data, document = self.export(gcn, 'RX580.Asus.8192.170328.rom')
         fields = document['fields']
         for suffix, label in {'/trcdr': 'tRCDRD', '/trcdw': 'tRCDWR',
@@ -41,7 +41,7 @@ class MemoryTimingNamesTests(unittest.TestCase):
             self.assertEqual({f['name'] for f in selected}, {label})
         self.assertEqual(gcn.import_document(document), data)
 
-    def test_modern_hbm_timing_symbols_preserve_bank_suffixes(self):
+    def test_modern_hbm_timing_symbols_preserve_bank_suffixes(self) -> None:
         _, document = self.export(modern, 'RXVega64.AMD.8192.170320.rom')
         fields = document['fields']
         for key, label in {'CL': 'tCL', 'RAS': 'tRAS', 'RCDRD': 'tRCDRD',
@@ -52,7 +52,7 @@ class MemoryTimingNamesTests(unittest.TestCase):
             self.assertTrue(selected, key)
             self.assertEqual({f['name'] for f in selected}, {label})
 
-    def test_gcn_timing_formulas_distinguish_cycle_counts_and_encodings(self):
+    def test_gcn_timing_formulas_distinguish_cycle_counts_and_encodings(self) -> None:
         for filename in ('HD7970.XFX.3072.120715.rom', 'RX580.Asus.8192.170328.rom'):
             with self.subTest(filename=filename):
                 data, document = self.export(gcn, filename)
@@ -78,7 +78,7 @@ class MemoryTimingNamesTests(unittest.TestCase):
                             self.assertIn('sibling fields', field['description'])
                 self.assertEqual(gcn.import_document(document), data)
 
-    def test_gddr6_mode_timings_and_vendor_controls(self):
+    def test_gddr6_mode_timings_and_vendor_controls(self) -> None:
         _, document = self.export(modern, 'RX5700XT.Dicasver.8192.230213.rom')
         fields = document['fields']
         for key, label in {'RAS': 'tRAS', 'WL': 'tWL', 'CRCWL': 'tCRCWL',

@@ -28,13 +28,13 @@ ROM = ROOT / 'bios/HD7770.Asus.2048.130410.rom'
 
 class CombinedClocksTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.document = EditorDocument.load(ROM)
 
-    def test_real_roles_duplicates_virtual_ids_and_vce(self):
+    def test_real_roles_duplicates_virtual_ids_and_vce(self) -> None:
         series = curves(self.document)[0]
         self.assertTrue(series.clock_record_axis)
         core = next(t for t in series.traces if t.label == 'Core frequency')
@@ -68,7 +68,7 @@ class CombinedClocksTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unavailable'):
             clock_context(self.document, 0)
 
-    def test_plan_selects_independent_thresholds_and_atomic_roundtrip(self):
+    def test_plan_selects_independent_thresholds_and_atomic_roundtrip(self) -> None:
         before = self.document.values()
         original = ROM.read_bytes()
         plan = plan_clock_edit(self.document, 0, 110000, 120000)
@@ -103,7 +103,7 @@ class CombinedClocksTests(unittest.TestCase):
             for key in changed:
                 self.assertEqual(reopened.by_key[key].value, self.document.by_key[key].value)
 
-    def test_lowering_noop_record_only_and_stale_preview(self):
+    def test_lowering_noop_record_only_and_stale_preview(self) -> None:
         self.assertFalse(plan_clock_edit(self.document, 0, 102000, 115000).changes)
         lowering = plan_clock_edit(self.document, 0, 100000, 110000)
         self.assertFalse(any(change.optional for change in lowering.changes))
@@ -118,7 +118,7 @@ class CombinedClocksTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'changed after'):
             lowering.apply(self.document)
 
-    def test_drag_changes_only_one_stored_record(self):
+    def test_drag_changes_only_one_stored_record(self) -> None:
         before = self.document.values()
         graph = CurveWidget(self.document, curves(self.document)[0])
         graph.resize(1000, 700)
@@ -134,7 +134,7 @@ class CombinedClocksTests(unittest.TestCase):
         self.assertEqual(graph.selected_record, 0)
         graph.close()
 
-    def test_all_duplicate_thresholds_remain_separate(self):
+    def test_all_duplicate_thresholds_remain_separate(self) -> None:
         plan = plan_clock_edit(self.document, 0, 110000, 120000)
         plan.apply(self.document, [change.key for change in plan.changes if change.optional])
         rows = self.document.data['powerplay']['sections']['vddc_mclk_dependency']['records']
@@ -142,7 +142,7 @@ class CombinedClocksTests(unittest.TestCase):
         self.assertEqual([row['fields']['Clock']['value'] for row in rows], [15000, 120000, 120000])
         self.assertEqual([row['fields']['Voltage']['value'] for row in rows], [825, 950, 0xff01])
 
-    def test_threshold_crossing_rejected_atomically(self):
+    def test_threshold_crossing_rejected_atomically(self) -> None:
         before = self.document.values()
         plan = plan_clock_edit(self.document, 3, 110000, 15000)
         with self.assertRaisesRegex(ValueError, 'out of stored order'):
@@ -152,7 +152,7 @@ class CombinedClocksTests(unittest.TestCase):
         plan.apply(self.document, ['pp/vddc_sclk_dependency/2/Clock'])
         self.assertEqual(self.document.by_key['pp/clocks/3/EngineClock'].value, 110000)
 
-    def test_selection_preview_cancel_apply_and_refresh(self):
+    def test_selection_preview_cancel_apply_and_refresh(self) -> None:
         window = MainWindow()
         window.open_path(str(ROM))
         window.resize(1450, 900)

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReadonlyFieldAuditTests(unittest.TestCase):
-    def test_gcn_identification_chain_is_editable_without_relocation(self):
+    def test_gcn_identification_chain_is_editable_without_relocation(self) -> None:
         for path in ROMS:
             data = path.read_bytes()
             document = engine.export_document(data)
@@ -35,7 +35,7 @@ class ReadonlyFieldAuditTests(unittest.TestCase):
                     self.assertEqual(field['value'].rstrip(), 'T')
             self.assertEqual(engine.import_document(reopened), output)
 
-    def test_legacy_text_and_acpi_are_stored_values(self):
+    def test_legacy_text_and_acpi_are_stored_values(self) -> None:
         for name in CASES:
             data = (ROOT / 'bios' / name).read_bytes()
             document = engine.export_document(data)
@@ -63,7 +63,7 @@ class ReadonlyFieldAuditTests(unittest.TestCase):
                     self.assertEqual(field['value'], values[str(field['path'])])
             self.assertEqual(engine.import_document(reopened), output)
 
-    def test_bounds_and_fake_acpi_labels_remain_protected(self):
+    def test_bounds_and_fake_acpi_labels_remain_protected(self) -> None:
         for path in (ROMS[0], ROOT / 'bios' / CASES[1]):
             original = engine.export_document(path.read_bytes())
             target = next(f for f in original['fields'] if f['name'] == 'Bus Type' and f['kind'] == 'string')
@@ -78,7 +78,7 @@ class ReadonlyFieldAuditTests(unittest.TestCase):
                     if 'ACPI enumeration' in field['name'] and field.get('object_anchor', [])[2:4] != ['record', 4]:
                         self.assertTrue(field['read_only'])
 
-    def test_qt_uses_the_backend_permissions(self):
+    def test_qt_uses_the_backend_permissions(self) -> None:
         for path in (ROMS[0], ROOT / 'bios' / CASES[1]):
             doc = EditorDocument.load(path)
             bindings = [b for b in doc.bindings if b.name in ('Bus Type', 'Memory Type') and b.entry['kind'] == 'string']
@@ -89,7 +89,7 @@ class ReadonlyFieldAuditTests(unittest.TestCase):
             doc.undo()
             self.assertFalse(doc.dirty)
 
-    def test_gcn_historical_permissions_preserve_pending_edits(self):
+    def test_gcn_historical_permissions_preserve_pending_edits(self) -> None:
         data = ROMS[0].read_bytes()
         document = engine.export_document(data)
         for field in document['fields']:
@@ -104,7 +104,7 @@ class ReadonlyFieldAuditTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             engine.import_document(document)
 
-    def test_legacy_optional_identification_tail_stops_at_empty_string(self):
+    def test_legacy_optional_identification_tail_stops_at_empty_string(self) -> None:
         data = bytearray((ROOT / 'bios' / CASES[0]).read_bytes())
         spans = _strings(data, Image(data))
         self.assertGreater(len(spans), 8)

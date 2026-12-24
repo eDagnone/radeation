@@ -12,7 +12,7 @@ _TEXT = ((2242015011, 1, 'Controller Type'),
          (2242015003, 12, 'Config file'))
 
 
-def _strings(data, image):
+def _strings(data: bytes | bytearray, image: Image) -> list[tuple[int, int]]:
     start = data[0x6e]
     limit = min(image.header, image.pcir, image.image_size)
     if not 0x70 <= start < limit:
@@ -31,7 +31,7 @@ def _strings(data, image):
     return spans if data[spans[0][0]:spans[0][0] + 4] == b'113-' else []
 
 
-def _add(fields, index, name, offset, kind='string'):
+def _add(fields: list[dict], index: int, name: str, offset: int, kind: str = 'string') -> dict:
     field = dict(path=[0, 90, index], tab='ID', function='BIOS Identifications',
                  name=name, offset=offset, kind=kind, radix=10, choices=[], ext_flags=0,
                  supported=True, read_only=False, unsupported_reason='', optional=True)
@@ -39,7 +39,7 @@ def _add(fields, index, name, offset, kind='string'):
     return field
 
 
-def refresh_fields(data, schema):
+def refresh_fields(data: bytes | bytearray, schema: dict) -> dict:
     """Enrich only validated storage locations, retaining captured field paths."""
     image = Image(data, strict=False)
     fields = schema['fields']

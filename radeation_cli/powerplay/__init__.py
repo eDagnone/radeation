@@ -24,7 +24,7 @@ class Field:
     description: str | None = None
 
 
-def layout(spec: str):
+def layout(spec: str) -> tuple:
     """name:byte-width[:unit[:signed]] descriptors in disk order."""
     result = []
     for item in spec.split():
@@ -96,7 +96,7 @@ def width(fields):
 
 
 class Span:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes) -> None:
         self.data = data
 
     def get(self, offset: int, size: int) -> bytes:
@@ -122,13 +122,13 @@ def extract_table(data: bytes) -> tuple[bytes, int]:
 
 
 class Parser:
-    def __init__(self, data):
+    def __init__(self, data) -> None:
         self.span = Span(data)
         self.sections = {}
         self.starts = {len(data)}
         self.header_size = 0
 
-    def register(self, values):
+    def register(self, values) -> None:
         for name, value in values.items():
             if name.endswith('Offset') and name not in ('BootClockInfoOffset', 'BootNonClockInfoOffset', 'UlvVoltageOffset') and value:
                 if value < self.header_size:
@@ -136,7 +136,7 @@ class Parser:
                 self.span.get(value, 0 if name == 'CustomThermalPolicyArrayOffset' and not values.get('NumCustomThermalPolicy') else 1)
                 self.starts.add(value)
 
-    def limit(self, offset, size):
+    def limit(self, offset, size) -> None:
         self.span.get(offset, size)
         end = min((start for start in self.starts if start > offset), default=len(self.span.data))
         if offset + size > end:
@@ -161,21 +161,21 @@ class Parser:
             cursor += field.width
         return result
 
-    def fixed(self, name, offset, fields, size=None):
+    def fixed(self, name, offset, fields, size=None) -> dict:
         size = width(fields) if size is None else size
         self.limit(offset, size)
         record = self.record(offset, size, fields)
         self.sections[name] = {'offset': offset, 'size': size, 'raw_hex': record['raw_hex'], 'records': [record]}
         return {key: field['value'] for key, field in record['fields'].items()}
 
-    def unknown(self, name, offset, revision=None):
+    def unknown(self, name, offset, revision=None) -> None:
         end = min(start for start in self.starts if start > offset)
         section = {'offset': offset, 'size': end - offset, 'raw_hex': self.span.get(offset, end - offset).hex(), 'decoded': False, 'records': []}
         if revision is not None:
             section['revision'] = revision
         self.sections[name] = section
 
-    def array(self, name, offset, fields, *, revision=False, sized=False, count=None):
+    def array(self, name, offset, fields, *, revision: bool = False, sized: bool = False, count=None):
         start = offset
         rev = self.span.integer(offset, 1) if revision else None
         offset += int(revision)
@@ -204,7 +204,7 @@ class Parser:
         self.sections[name] = result
         return start + size
 
-    def revisioned_fixed(self, name, offset, layouts):
+    def revisioned_fixed(self, name, offset, layouts) -> None:
         revision = self.span.integer(offset, 1)
         if revision not in layouts:
             self.unknown(name, offset, revision)
@@ -216,13 +216,13 @@ class Parser:
         self.fixed(name, offset, fields)
         self.sections[name]['revision'] = revision
 
-    def parse_legacy(self):
+    def parse_legacy(self) -> None:
         self.parse_pplib(legacy=True)
 
-    def parse6(self):
+    def parse6(self) -> None:
         self.parse_pplib(legacy=False)
 
-    def legacy_arrays(self, h):
+    def legacy_arrays(self, h) -> None:
         state, clock, nonclock = (h[key] for key in
                                  ('StateArrayOffset', 'ClockInfoArrayOffset', 'NonClockInfoArrayOffset'))
         if not self.header_size <= state < clock < nonclock < len(self.span.data):
@@ -265,7 +265,7 @@ class Parser:
             if not fields:
                 self.sections[name]['decoded'] = False
 
-    def parse_pplib(self, *, legacy):
+    def parse_pplib(self, *, legacy) -> None:
         self.header_size = self.span.integer(19, 2)
         if legacy and self.header_size == 0:
             self.header_size = 37
@@ -371,7 +371,7 @@ class Parser:
         if x.get('PPMTableOffset'):
             self.revisioned_fixed('ppm', x['PPMTableOffset'], {0: layout('RevId:1 PpmDesign:1 CpuCoreNumber:2 PlatformTDP:4 SmallACPlatformTDP:4 PlatformTDC:4 SmallACPlatformTDC:4 ApuTDP:4 DGpuTDP:4 DGpuUlvPower:4 Tjmax:4')})
 
-    def parse7(self):
+    def parse7(self) -> None:
         self.header_size = self.span.integer(5, 2)
         if self.header_size < width(PPTABLE_HEADER):
             raise BiosError('PPTABLE header is shorter than 77 bytes')
@@ -453,7 +453,7 @@ REFERENCE_TARGETS = {
 }
 
 
-def validate_reference_edit(document, section_name, name, original, value):
+def validate_reference_edit(document, section_name, name, original, value) -> None:
     if value == original:
         return
     if section_name == 'sclk_dependency' and name == 'VddInd':
@@ -560,7 +560,7 @@ def canonicalize_table(data: bytes) -> bytes:
         raise BiosError(str(error)) from error
 
 
-def constrain_powerplay(data, sections):
+def constrain_powerplay(data, sections) -> None:
     from ..atom_command_fields import constrain, gpio_voltage_domains
 
     domains = gpio_voltage_domains(data)

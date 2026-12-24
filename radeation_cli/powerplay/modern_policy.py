@@ -16,7 +16,7 @@ REFERENCE = _LAYOUT_DATA['reference']
 REASON = 'Read-only modern firmware; signed policy editing is not implemented'
 
 
-def _record_field(sections, field):
+def _record_field(sections, field) -> None:
     parts = field['name'].split('/')
     array_at = next((i for i, part in enumerate(parts) if part.isdecimal()), None)
     if array_at is None:
@@ -35,7 +35,7 @@ def _record_field(sections, field):
     record[name] = field
 
 
-def decode(data, descriptors, fields, *, _legacy=False):
+def decode(data, descriptors, fields, *, _legacy: bool = False):
     result = []
     for descriptor in descriptors:
         start, size = descriptor['offset'], descriptor['size']
@@ -60,7 +60,7 @@ def decode(data, descriptors, fields, *, _legacy=False):
             table['limitations'].append('Unsupported wrapper revision; retained raw.')
             continue
 
-        def add_layout(definition, relative=0, prefix='', select=lambda field: True):
+        def add_layout(definition, relative=0, prefix='', select=lambda field: True) -> None:
             for member in definition['fields']:
                 if not select(member) or _legacy and not member.get('legacy', True):
                     continue
@@ -136,7 +136,7 @@ def decode(data, descriptors, fields, *, _legacy=False):
     return result
 
 
-def _vega(raw, layout, add, table):
+def _vega(raw, layout, add, table) -> None:
     # Exact observed revisions also match the Linux driver's revision dispatch.
     subtables = {
         'StateArray': (2, 'State', True),

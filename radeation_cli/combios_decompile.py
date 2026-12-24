@@ -1,12 +1,13 @@
 """Lift COMBIOS scripts into ordered register effects and editable literals."""
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Sequence
 import hashlib
 import json
 from pathlib import Path
 
 from .binary import BiosError
-from .combios import discover, native_profile
+from .combios import Instruction, Script, discover, native_profile
 
 PLL_NAMES = {
     0x01: 'CLK_PIN_CNTL', 0x02: 'PPLL_CNTL', 0x03: 'PPLL_REF_DIV',
@@ -46,12 +47,12 @@ PARAMETERS = (
 )
 
 
-def register_name(space, address):
+def register_name(space: str, address: int) -> str:
     names = PLL_NAMES if space == 'pll' else MMIO_NAMES if space == 'mmio' else {}
     return f'{space}[{names.get(address, f"0x{address:04x}")}]'
 
 
-def _statement(instruction):
+def _statement(instruction: Instruction) -> str:
     i = instruction
     target = register_name(i.space, i.address) if i.space else ''
     if i.operation == 'write':
@@ -82,7 +83,7 @@ def _statement(instruction):
     return 'return;'
 
 
-def lift_script(script):
+def lift_script(script: Script) -> dict:
     """Propagate known bits within one stream; never assume inter-table order."""
     states = {}
     statements = []
@@ -119,14 +120,14 @@ def lift_script(script):
                            for (space, address), state in sorted(states.items())])
 
 
-def _has_known_effects(script):
+def _has_known_effects(script: Script) -> bool:
     return script.terminated and not any(
         i.operation == 'special_mmio' or
         (i.operation == 'special_pll' and i.address not in (1, 2, 3, 4))
         for i in script.instructions)
 
 
-def recover_parameters(scripts):
+def recover_parameters(scripts: Iterable[Script]) -> list[dict]:
     """Find a single literal defining every bit at the end of its own stream."""
     parameters = []
     for script in scripts:
@@ -156,7 +157,8 @@ def recover_parameters(scripts):
     return parameters
 
 
-def recover_operands(scripts, occupied_fields=(), *, protected_regions=()):
+def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] = (), *,
+                     protected_regions: Sequence[dict] = ()) -> list[dict]:
     """Partition PLL stream storage into source-mapped, independent rows."""
     occupied = set()
     for field in occupied_fields:
@@ -232,7 +234,7 @@ def recover_operands(scripts, occupied_fields=(), *, protected_regions=()):
     return rows
 
 
-def decompile(data, *, existing_fields=()):
+def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) -> dict:
     data = bytes(data)
     scripts, diagnostics = discover(data)
     from .rabit import _parse
@@ -275,7 +277,8 @@ def decompile(data, *, existing_fields=()):
                 parameters=parameters, operands=operands, controls=controls, diagnostics=diagnostics)
 
 
-def add_fields(data, existing_fields, add, *, device_class):
+def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
+               add: Callable[..., dict], *, device_class: int | None) -> None:
     # R300 register names also require the native-profile check in decompile().
     if device_class not in (5, 6):
         return
@@ -314,7 +317,7 @@ def add_fields(data, existing_fields, add, *, device_class):
                       'instruction_relative_offset', 'operand_kind', 'register_low')})
 
 
-def format_disassembly(result):
+def format_disassembly(result: dict) -> str:
     lines = [result['semantics']]
     for script in result['scripts']:
         lines.append(f"\n{script['name']} ({script['kind']}) @ {script['offset']:#06x}")
@@ -328,7 +331,7 @@ def format_disassembly(result):
     return '\n'.join(lines)
 
 
-def format_decompilation(result):
+def format_decompilation(result: dict) -> str:
     lines = [result['scope'], result['semantics']]
     for script in result['scripts']:
         lines.append(f"\nvoid {script['name']}() {{")

@@ -35,10 +35,10 @@ CASES = (
 
 class GeneratedValueTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_generated_values_refresh_with_undo_redo_reset_and_save(self):
+    def test_generated_values_refresh_with_undo_redo_reset_and_save(self) -> None:
         for filename, source, value, dependent, expected in CASES:
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 doc = EditorDocument.load(ROOT / 'bios' / filename)
@@ -62,7 +62,7 @@ class GeneratedValueTests(unittest.TestCase):
                 self.assertEqual(binding.value, original)
                 self.assertTrue(doc.dirty)
 
-    def test_typing_in_main_window_updates_dependent_rows_and_colors(self):
+    def test_typing_in_main_window_updates_dependent_rows_and_colors(self) -> None:
         for filename, source, value, dependent, expected in CASES:
             with self.subTest(filename=filename):
                 window = MainWindow()
@@ -122,14 +122,14 @@ class GeneratedValueTests(unittest.TestCase):
                 self.assertIsNone(dependent_model.data(cell, Qt.BackgroundRole))
                 window.close()
 
-    def test_rejected_edits_preserve_requests_preview_and_history(self):
+    def test_rejected_edits_preserve_requests_preview_and_history(self) -> None:
         filename, source, value, dependent, _ = CASES[2]
         doc = EditorDocument.load(ROOT / 'bios' / filename)
         doc.set_values({source: value})
         doc.set_values({source: value + 1})
         doc.undo()
 
-        def state():
+        def state() -> tuple:
             return (copy.deepcopy(doc.data), doc.values(),
                     [b.automatically_changed for b in doc.bindings],
                     len(doc.undo_stack), len(doc.redo_stack), doc.dirty)
@@ -147,7 +147,7 @@ class GeneratedValueTests(unittest.TestCase):
                     operation()
             self.assertEqual(state(), before)
 
-    def test_generated_checksum_refreshes_without_becoming_an_import_request(self):
+    def test_generated_checksum_refreshes_without_becoming_an_import_request(self) -> None:
         doc = EditorDocument.load(ROOT / 'bios/R7260X.Asus.2048.140611.rom')
         checksum = doc.by_key['board/checksum']
         original = checksum.value
@@ -170,7 +170,7 @@ class GeneratedValueTests(unittest.TestCase):
         self.assertEqual(checksum.value, original)
         self.assertFalse(checksum.automatically_changed)
 
-    def test_normalized_clock_and_direct_raw_edits_keep_their_origin(self):
+    def test_normalized_clock_and_direct_raw_edits_keep_their_origin(self) -> None:
         for filename, source, _, dependent, expected in CASES[:2]:
             with self.subTest(filename=filename):
                 doc = EditorDocument.load(ROOT / 'bios' / filename)

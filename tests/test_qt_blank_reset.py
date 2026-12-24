@@ -21,15 +21,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class BlankResetTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.doc = EditorDocument.load(ROOT / 'bios/RX580.Asus.8192.170328.rom')
         self.graph = next(g for g in curves(self.doc) if g.fan)
         self.binding = self.graph.points[0][1]
 
-    def test_blank_parser_preserves_numeric_string_and_enum_types(self):
+    def test_blank_parser_preserves_numeric_string_and_enum_types(self) -> None:
         for original, metadata in [(123, {}), ('board name', {}),
                                    (2, {'choices': [{'label': 'Enabled', 'value': 2}]})]:
             binding = FieldBinding('test', {'value': original, **metadata}, 'Test', '', '', True, original)
@@ -39,7 +39,7 @@ class BlankResetTests(unittest.TestCase):
                     self.assertEqual(parsed, original)
                     self.assertIs(type(parsed), type(original))
 
-    def test_reset_history_noop_permissions_and_save_baseline(self):
+    def test_reset_history_noop_permissions_and_save_baseline(self) -> None:
         b = self.binding
         self.assertFalse(self.doc.set_values({b.key: ''}))
         self.assertEqual(self.doc.undo_stack, [])
@@ -62,7 +62,7 @@ class BlankResetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'read-only'):
             self.doc.set_values({readonly.key: ''})
 
-    def test_clear_and_commit_full_sheet_and_sidebar(self):
+    def test_clear_and_commit_full_sheet_and_sidebar(self) -> None:
         b = self.binding
         full = FieldModel(self.doc, [b])
         sidebar = CurveValueModel(self.doc, self.graph)
@@ -90,7 +90,7 @@ class BlankResetTests(unittest.TestCase):
                     self.assertIsNone(synced.data(cell, Qt.BackgroundRole))
                 view.close()
 
-    def test_blank_paste_trailing_rows_and_atomic_rejection(self):
+    def test_blank_paste_trailing_rows_and_atomic_rejection(self) -> None:
         bindings = [b for b in self.doc.bindings if b.editable and b.name == 'Mclk'][:2]
         self.assertEqual(len(bindings), 2)
         model = FieldModel(self.doc, bindings)
@@ -99,7 +99,7 @@ class BlankResetTests(unittest.TestCase):
         view = Spreadsheet()
         view.setModel(proxy)
         view.setCurrentIndex(proxy.index(0, 2))
-        def paste(text):
+        def paste(text) -> None:
             self.app.clipboard().setText(text)
             QTest.keyClick(view, Qt.Key_V, Qt.ControlModifier)
         for clipboard, reset_count in [('', 1), ('\n', 1), ('\n\n', 2), (' \t', 0), (' \n \n', 2)]:
@@ -128,7 +128,7 @@ class BlankResetTests(unittest.TestCase):
         self.assertEqual(len(self.doc.undo_stack), history)
         view.close()
 
-    def test_selected_cell_reset_keys_and_typing(self):
+    def test_selected_cell_reset_keys_and_typing(self) -> None:
         b = self.binding
         for sidebar in (False, True):
             for proxied in (False, True):
@@ -183,7 +183,7 @@ class BlankResetTests(unittest.TestCase):
                         self.assertEqual(b.value, b.original + 3)
                         view.close()
 
-    def test_reset_selection_is_one_transaction_and_ignores_nonvalues(self):
+    def test_reset_selection_is_one_transaction_and_ignores_nonvalues(self) -> None:
         bindings = [b for b in self.doc.bindings if b.editable and b.name == 'Mclk'][:2]
         readonly = next(b for b in self.doc.bindings if not b.editable)
         model = FieldModel(self.doc, [*bindings, readonly])

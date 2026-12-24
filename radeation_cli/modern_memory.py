@@ -24,8 +24,10 @@ Register meanings are restricted to source-gated Vega 10 HBM2 and Navi 10 GDDR6.
 # THE SOFTWARE.
 import json
 from pathlib import Path
+from typing import Any
 
-from .binary import BiosError
+from .binary import BiosError, Image
+from .gcn_fields import Fields
 from .memory_timing_names import (
     HBM_TIMING_NAMES, MODE_REGISTER_TIMING_NAMES, timing_name,
     stored_timing_description,
@@ -60,7 +62,7 @@ _AC += [('tXSH',36,4)]
 _AC += [(name,40+i,1) for i,name in enumerate('tPD tXP tCPDED tACTPDE tPREPDE tREFPDE tMRSPDEN tRDSRE tWRSRE tPPD tCCDMW tWTRTR tLTLTR tREFTR VNDR'.split())]
 
 
-def decode(data, image, base, fields):
+def decode(data: bytes | bytearray, image: Image, base: int, fields: Fields) -> list[dict]:
     """Return descriptors; every exported offset addresses the full input dump."""
     tables = [t for t in image.tables if t['kind']=='data' and t['index']==28]
     if not tables:
@@ -73,11 +75,11 @@ def decode(data, image, base, fields):
     if version not in ((2,3),(2,4),(2,5)):
         descriptor.update(status='unsupported', limitation='Timing framing for this VRAM table revision is not decoded.')
         return [descriptor]
-    def u(offset,size):
+    def u(offset: int, size: int) -> int:
         if offset<start or offset+size>end:
             raise BiosError('Modern memory timing range exceeds VRAM table')
         return int.from_bytes(image.span(offset,size),'little')
-    def add(path,offset,size,description,**kwargs):
+    def add(path: str, offset: int, size: int, description: str, **kwargs: Any) -> dict:
         return fields.add(f'roms/{base:x}/memory_timings/{path}', 'memory_timings',
                           timing_name(path.rsplit('/',1)[-1]),base+offset,size,editable=False,
                           reason=REASON,description=description,**kwargs)

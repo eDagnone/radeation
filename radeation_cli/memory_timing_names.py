@@ -9,7 +9,7 @@ _NAMES = {name.casefold(): name for name in (
 _NAMES.update(trcdr='tRCDRD', trcdw='tRCDWR', faw='tFAW')
 
 
-def timing_name(name):
+def timing_name(name: str) -> str:
     """Return a standard timing symbol when its source spelling is known."""
     return _NAMES.get(name.casefold(), name)
 
@@ -33,7 +33,7 @@ MODE_REGISTER_TIMING_NAMES = {
 }
 
 
-def stored_timing_description(name, source, *, mode_register=False):
+def stored_timing_description(name: str, source: str, *, mode_register: bool = False) -> str:
     """Describe a conversion attempt without treating a layout as a cycle decoder."""
     if mode_register:
         conversion = (

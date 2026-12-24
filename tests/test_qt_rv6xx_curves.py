@@ -35,10 +35,10 @@ CASES = (
 
 class RV6xxCurvesTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_open_plot_drag_undo_save_reopen(self):
+    def test_open_plot_drag_undo_save_reopen(self) -> None:
         for filename, count, boot in CASES:
             with self.subTest(rom=filename), tempfile.TemporaryDirectory() as folder:
                 source = ROOT / 'bios' / filename

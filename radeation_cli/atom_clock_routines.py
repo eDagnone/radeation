@@ -1,10 +1,11 @@
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from functools import lru_cache
 from .atom_disasm import disassemble_table
 
 from .atom_capabilities import require
-from .atom_descriptors import RawRange
+from .atom_descriptors import DescriptorReport, RawRange
 from .atom_ir import Expr, constant, variable
 from .setting_expr import choose, evaluate, low, op, render, rom_word, variables
 
@@ -75,7 +76,7 @@ class Mode3Effects:
     requirements: tuple[str, ...]
 
 
-def source_range(source, offset, size):
+def source_range(source: RawRange, offset: int, size: int) -> RawRange:
     raw = bytes.fromhex(source.raw)
     if len(raw) != source.size or sha256(raw).hexdigest() != source.sha256:
         raise ValueError('clock source bytes/hash do not match')
@@ -86,7 +87,7 @@ def source_range(source, offset, size):
 
 
 @lru_cache(maxsize=128)
-def instruction_ranges(source):
+def instruction_ranges(source: RawRange) -> dict[int, RawRange]:
     source_range(source, 0, source.size)
     decoded = disassemble_table(bytes.fromhex(source.raw))
     if decoded['errors']:
@@ -95,19 +96,19 @@ def instruction_ranges(source):
             for item in decoded['instructions']}
 
 
-def instruction_source(source, offset):
+def instruction_source(source: RawRange, offset: int) -> RawRange:
     try:
         return instruction_ranges(source)[offset]
     except KeyError:
         raise ValueError('clock source does not name an instruction boundary') from None
 
 
-def command(report, table, capability):
+def command(report: DescriptorReport, table: int, capability: str) -> RawRange:
     require(report, capability)
     return next(c.command for c in report.consumers if c.table == table)
 
 
-def read_input(scope, table, site, address, source):
+def read_input(scope: str, table: int, site: int, address: int, source: RawRange) -> ClockRead:
     return ClockRead(table, site, address, variable(f'{scope}.t{table}+{site:#x}.MMIO[{address:#x}]'),
                      instruction_source(source, site))
 
@@ -129,12 +130,12 @@ def return_rows(source: RawRange) -> tuple[tuple[RawRange, tuple[RawRange, ...]]
     return tuple(rows)
 
 
-def routine_return(report, *, scope='table48', reg_block=0):
+def routine_return(report: DescriptorReport, *, scope: str = 'table48', reg_block: int = 0) -> RoutineReturn:
     """Table48 PS0 and shared context. No output parameter is an input."""
     source = command(report, 48, 'table48-return')
     variant = require(report, 'table48-return').variant
     reads, rows = [], []
-    def read(site, address):
+    def read(site: int, address: int) -> Expr:
         item = read_input(scope, 48, site, reg_block + address, source)
         reads.append(item)
         return item.expression
@@ -184,7 +185,7 @@ def routine_return(report, *, scope='table48', reg_block=0):
               for site, value in ((9, 0xc0500148), (0x33, 0xc05000b4))))
 
 
-def indirect_methods(source):
+def indirect_methods(source: RawRange) -> tuple[RawRange, RawRange]:
     """Decode method boundaries, then require the audited index/data port shape."""
     raw = bytes.fromhex(source_range(source, 0, source.size).raw)
     lengths = (1, 2, 3, 3, 3, 3, 4, 4, 4, 3)
@@ -217,7 +218,8 @@ def indirect_methods(source):
     return methods[2][1], methods[0x82][1]
 
 
-def mode3_effects(report, *, scope='table63', reg_block=0, profile=None, bindings=None):
+def mode3_effects(report: DescriptorReport, *, scope: str = 'table63', reg_block: int = 0,
+                  profile: dict | None = None, bindings: Mapping[str, int] | None = None) -> Mode3Effects:
     """Ordered physical effects, including table59 reached at the source callsite."""
     from .atom_settings import _profile_identity, RegisterField
     _profile_identity(report, profile)
@@ -226,7 +228,7 @@ def mode3_effects(report, *, scope='table63', reg_block=0, profile=None, binding
     methods = indirect_methods(report.indirect_source)
     delta = -0x3f if require(report, 'table63-mode3').variant == 'tonga' else 0
     reads, writes = [], []
-    def read(table, site, address, src):
+    def read(table: int, site: int, address: int, src: RawRange) -> Expr:
         item = read_input(scope, table, site, address, src)
         reads.append(item)
         return item.expression
@@ -234,7 +236,8 @@ def mode3_effects(report, *, scope='table63', reg_block=0, profile=None, binding
     condition = op('>', test, 0)
     remainder = choose(condition, constant(0x20002008), constant(0x40000))
     quotient = choose(condition, constant(0x1010101), constant(0x3030303))
-    def effect(table, site, address, expression, src, path=()):
+    def effect(table: int, site: int, address: int, expression: Expr, src: RawRange,
+               path: tuple[RawRange, ...] = ()) -> None:
         definition = (profile or {}).get('registers', {}).get('MMIO', {}).get(str(address), {})
         known, value = evaluate(expression, bindings)
         fields, covered, field_bits = [], 0, []
@@ -275,7 +278,8 @@ def mode3_effects(report, *, scope='table63', reg_block=0, profile=None, binding
         methods, ('mode byte3 = 3', 'sufficient parameter storage', 'all writes are physical MMIO; fields unknown unless profile supplied'))
 
 
-def bind_reads(summary, observations):
+def bind_reads(summary: RoutineReturn | Mode3Effects,
+               observations: Iterable[tuple[int, int, int, int]]) -> dict[str, int]:
     """Bind only raw read evidence with exact table/site/address identity."""
     bindings = {}
     expected = {(r.table, r.table_offset, r.address): r for r in summary.reads}
@@ -292,7 +296,7 @@ def bind_reads(summary, observations):
     return bindings
 
 
-def render_routine(summary):
+def render_routine(summary: RoutineReturn) -> str:
     lines = [f' * source-linked table48 return PS0 = {render(summary.expression)}',
              f' * command ROM {summary.source.rom_offset:#x}; return ROM {summary.return_source.rom_offset:#x}']
     for row in summary.rows:

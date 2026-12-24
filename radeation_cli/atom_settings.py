@@ -102,7 +102,7 @@ class SettingsPrediction:
     def to_dict(self):
         return asdict(self)
 
-    def physical_sequence(self):
+    def physical_sequence(self) -> list[tuple]:
         return [(18, p.table_offset, p.domain, p.address, p.value)
                 for write in self.writes for p in write.physical_writes]
 
@@ -201,7 +201,7 @@ def _word(source: RawRange, offset: int, size: int = 4) -> int:
     return int.from_bytes(bytes.fromhex(_range(source, offset, size).raw), 'little')
 
 
-def _block(descriptor: DecodedDescriptor):
+def _block(descriptor: DecodedDescriptor) -> tuple:
     source = descriptor.source
     if descriptor.kind != 'init-register-block':
         raise ValueError('not an initialization register block')
@@ -249,7 +249,7 @@ def _select(records, terminator, request):
         'zero key returns the preceding record, including when no module matched', tuple(scan))
 
 
-def validate_profile(data: bytes, profile: dict | None):
+def validate_profile(data: bytes, profile: dict | None) -> None:
     if profile is None:
         return
     image = Image(data)
@@ -314,11 +314,11 @@ def _predict(descriptor, source_hash, indices, selection, reg_block, profile):
                               tuple(writes), tuple(controls), profile_hash, sources)
 
 
-def _supported(report):
+def _supported(report) -> None:
     require(report, 'table18')
 
 
-def _profile_identity(report, profile):
+def _profile_identity(report, profile) -> None:
     if profile is not None and (profile.get('pci_vendor_id') != report.pci_vendor_id or
             report.pci_device_id not in profile.get('pci_device_ids', []) or
             profile.get('source_sha256', report.source_sha256) != report.source_sha256):
@@ -344,7 +344,7 @@ def predict_settings(report: DescriptorReport, data_block: int, request: int, *,
     return _predict(descriptor, report.source_sha256, indices, _select(records, terminator, request), reg_block, profile)
 
 
-def conditional_settings(report: DescriptorReport, *, profile: dict | None = None):
+def conditional_settings(report: DescriptorReport, *, profile: dict | None = None) -> tuple[ConditionalSetting, ...]:
     """Enumerate exact module/clock regions, including the terminal fallback."""
     if not supported(report, 'table18'):
         return ()
@@ -389,7 +389,7 @@ def conditional_settings(report: DescriptorReport, *, profile: dict | None = Non
     return tuple(summaries)
 
 
-def explain_callers(report: DescriptorReport, result, *, profile=None):
+def explain_callers(report: DescriptorReport, result, *, profile=None) -> tuple:
     """Attach independent payloads to explicitly observed call-entry inputs."""
     ancestry, stack, seen = {}, [], set()
     for visit in result.visits:
@@ -449,7 +449,7 @@ def _clock_context(report, selection, reg_block, profile, mode):
     return contract.variant
 
 
-def clock_conversions(report, selection, *, request=None, scope='table63'):
+def clock_conversions(report, selection, *, request=None, scope='table63') -> tuple:
     """Nine table38 output bytes, independently derived from ROM and PS0."""
     variant = _clock_context(report, selection, 0, None, 2)
     delta = -0x3f if variant == 'tonga' else 0
@@ -471,7 +471,7 @@ def clock_conversions(report, selection, *, request=None, scope='table63'):
 
 
 def predict_clock_payload(report, selection, *, reg_block, reads=(), profile=None,
-                          mode=0, request=None, scope='table63'):
+                          mode=0, request=None, scope='table63') -> tuple:
     """Build ROM/PS/read expressions, then optionally bind observed input values.
 
     Reads are (instruction offset, MMIO address, value) triples local to one
@@ -564,7 +564,7 @@ def predict_clock_payload(report, selection, *, reg_block, reads=(), profile=Non
     return tuple(writes)
 
 
-def explain_clock_callers(report, result, selections, *, profile=None):
+def explain_clock_callers(report, result, selections, *, profile=None) -> tuple:
     """Observe mode and read inputs; independently model the caller payload."""
     entries = {e['call']: e for e in result.entries}
     explanations = []

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QAbstractProxyModel, QAbstractTableModel, QEvent, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QKeySequence, QTextLayout, QTextOption
-from PySide6.QtWidgets import QApplication, QComboBox, QHeaderView, QLabel, QStyledItemDelegate, QTableView, QWidget, QMessageBox
+from PySide6.QtCore import QAbstractItemModel, QAbstractProxyModel, QAbstractTableModel, QEvent, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QMouseEvent, QPaintEvent, QPainter, QPen, QResizeEvent, QShowEvent, QTextLayout, QTextOption
+from PySide6.QtWidgets import QApplication, QComboBox, QHeaderView, QLabel, QStyledItemDelegate, QStyleOptionViewItem, QTableView, QWidget, QMessageBox
 
 from .clock_context import clock_record_labels
+from .document import CurveSeries, EditorDocument, FieldBinding, PlotTrace
 
 
 HIGHLIGHT = '#185b38'
@@ -19,27 +20,28 @@ BINDING_ROLE = Qt.UserRole + 1
 class FieldModel(QAbstractTableModel):
     headers = ('Group / record', 'Field', 'Value', 'Unit', 'Original', 'Access / description')
 
-    def __init__(self, document, bindings, parent=None):
+    def __init__(self, document: EditorDocument, bindings: list[FieldBinding], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.document, self.bindings = document, bindings
         self.last_error = ''
         document.listeners.append(self.refresh)
 
-    def refresh(self):
+    def refresh(self) -> None:
         if self.bindings:
             self.dataChanged.emit(self.index(0, 0), self.index(len(self.bindings) - 1, 5))
 
-    def rowCount(self, parent=QModelIndex()):
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self.bindings)
 
-    def columnCount(self, parent=QModelIndex()):
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return len(self.headers)
 
-    def headerData(self, section, orientation, role=Qt.DisplayRole):
+    def headerData(self, section: int, orientation: Qt.Orientation,
+                   role: int | Qt.ItemDataRole = Qt.DisplayRole) -> str | int | None:
         if role == Qt.DisplayRole:
             return self.headers[section] if orientation == Qt.Horizontal else section + 1
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = Qt.DisplayRole) -> FieldBinding | str | QColor | None:
         if not index.isValid():
             return None
         b = self.bindings[index.row()]
@@ -65,13 +67,13 @@ class FieldModel(QAbstractTableModel):
         if role == Qt.BackgroundRole and b.value != b.original:
             return QColor(AUTOMATIC_HIGHLIGHT if b.automatically_changed else HIGHLIGHT)
 
-    def flags(self, index):
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         flags = super().flags(index)
         if index.isValid() and index.column() == 2 and self.bindings[index.row()].editable:
             flags |= Qt.ItemIsEditable
         return flags
 
-    def setData(self, index, value, role=Qt.EditRole):
+    def setData(self, index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
         if role != Qt.EditRole or index.column() != 2:
             return False
         try:
@@ -84,7 +86,7 @@ class FieldModel(QAbstractTableModel):
 
 
 class FieldDelegate(QStyledItemDelegate):
-    def createEditor(self, parent, option, index):
+    def createEditor(self, parent: QWidget, option: QStyleOptionViewItem, index: QModelIndex) -> QWidget | None:
         binding = index.data(BINDING_ROLE)
         if binding is None or not binding.editable:
             return super().createEditor(parent, option, index)
@@ -104,7 +106,7 @@ class FieldDelegate(QStyledItemDelegate):
                 editor.addItem(choice['label'], choice['value'])
         return editor
 
-    def setEditorData(self, editor, index):
+    def setEditorData(self, editor: QWidget, index: QModelIndex) -> None:
         if not isinstance(editor, QComboBox):
             return super().setEditorData(editor, index)
         binding = index.data(BINDING_ROLE)
@@ -114,7 +116,7 @@ class FieldDelegate(QStyledItemDelegate):
         elif editor.currentIndex() < 0:
             editor.setPlaceholderText(f'Current: {binding.value} (not in table)')
 
-    def setModelData(self, editor, model, index):
+    def setModelData(self, editor: QWidget, model: QAbstractItemModel, index: QModelIndex) -> None:
         if not isinstance(editor, QComboBox):
             return super().setModelData(editor, model, index)
         if editor.isEditable() and editor.currentText() != editor.itemText(editor.currentIndex()):
@@ -127,11 +129,11 @@ class FieldDelegate(QStyledItemDelegate):
 
 
 class EditableTable(QTableView):
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setItemDelegate(FieldDelegate(self))
 
-    def keyPressEvent(self, event):
+    def keyPressEvent(self, event: QKeyEvent) -> None:
         if (event.key() in (Qt.Key_Backspace, Qt.Key_Delete)
                 and event.modifiers() == Qt.NoModifier
                 and self.state() != QTableView.EditingState):
@@ -156,7 +158,7 @@ class EditableTable(QTableView):
 
 
 class Spreadsheet(EditableTable):
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAlternatingRowColors(True)
         self.setSortingEnabled(True)
@@ -169,7 +171,7 @@ class Spreadsheet(EditableTable):
         self._row_size_timer.timeout.connect(self._resize_visible_rows)
         self.horizontalHeader().sectionResized.connect(self._schedule_row_sizes)
 
-    def setModel(self, model):
+    def setModel(self, model: QAbstractItemModel | None) -> None:
         previous = self.model()
         signals = ('dataChanged', 'modelReset', 'layoutChanged', 'rowsInserted', 'rowsRemoved')
         if previous is not None:
@@ -181,11 +183,11 @@ class Spreadsheet(EditableTable):
                 getattr(model, name).connect(self._schedule_row_sizes)
         self._schedule_row_sizes()
 
-    def _schedule_row_sizes(self, *_):
+    def _schedule_row_sizes(self, *_: object) -> None:
         if self.isVisible() and not self._row_size_timer.isActive():
             self._row_size_timer.start(0)
 
-    def _resize_visible_rows(self):
+    def _resize_visible_rows(self) -> None:
         if not self.isVisible() or self.model() is None:
             return
         row = self.rowAt(0)
@@ -208,19 +210,19 @@ class Spreadsheet(EditableTable):
         if exposed_last != last:
             self._schedule_row_sizes()
 
-    def showEvent(self, event):
+    def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self._schedule_row_sizes()
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._schedule_row_sizes()
 
-    def scrollContentsBy(self, dx, dy):
+    def scrollContentsBy(self, dx: int, dy: int) -> None:
         super().scrollContentsBy(dx, dy)
         self._schedule_row_sizes()
 
-    def keyPressEvent(self, event):
+    def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.matches(QKeySequence.Copy):
             selected = self.selectedIndexes()
             if selected:
@@ -256,11 +258,11 @@ class Spreadsheet(EditableTable):
 class CurveValueModel(FieldModel):
     headers = ('Label / source path (raw storage units)', 'Value')
 
-    def __init__(self, document, series, parent=None):
+    def __init__(self, document: EditorDocument, series: CurveSeries, parent: QWidget | None = None) -> None:
         self.series = series
         super().__init__(document, series.sidebar_bindings(document), parent)
 
-    def refresh(self):
+    def refresh(self) -> None:
         bindings = self.series.sidebar_bindings(self.document)
         if [b.key for b in bindings] == [b.key for b in self.bindings]:
             if bindings:
@@ -270,7 +272,7 @@ class CurveValueModel(FieldModel):
             self.bindings = bindings
             self.endResetModel()
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = Qt.DisplayRole) -> FieldBinding | str | QColor | None:
         if not index.isValid():
             return None
         b = self.bindings[index.row()]
@@ -286,13 +288,13 @@ class CurveValueModel(FieldModel):
                     + ('\n' + AUTOMATIC_NOTE if b.automatically_changed else ''))
         return super().data(index, role)
 
-    def flags(self, index):
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
         if index.isValid() and index.column() == 1 and self.bindings[index.row()].editable:
             flags |= Qt.ItemIsEditable
         return flags
 
-    def setData(self, index, value, role=Qt.EditRole):
+    def setData(self, index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
         if role != Qt.EditRole or index.column() != 1:
             return False
         try:
@@ -309,7 +311,7 @@ class CurveWidget(QWidget):
     recordSelected = Signal(int)
     colors = ('#5ce0c2', '#ffc16e', '#ba9cff', '#ff819a', '#7db9ff', '#e8e477')
 
-    def __init__(self, document, series, parent=None):
+    def __init__(self, document: EditorDocument, series: CurveSeries, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.document, self.series = document, series
         self.selected = self.preview = None
@@ -326,7 +328,7 @@ class CurveWidget(QWidget):
         document.listeners.append(self.refresh_layout)
         self.refresh_layout()
 
-    def refresh_layout(self):
+    def refresh_layout(self) -> None:
         if self.unresolved_label is not None:
             self.unresolved_label.setText(self.unresolved_summary())
             width = max(1, self.width() - 32)
@@ -343,16 +345,16 @@ class CurveWidget(QWidget):
             self.setMinimumHeight(math.ceil(top + 120 + self.x_label_margin()))
         self.update()
 
-    def changeEvent(self, event):
+    def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.FontChange:
             self.refresh_layout()
         super().changeEvent(event)
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event: QResizeEvent) -> None:
         self.refresh_layout()
         super().resizeEvent(event)
 
-    def x_tick_layouts(self):
+    def x_tick_layouts(self) -> list[tuple[float, QRectF, QTextLayout]]:
         ticks = self.x_ticks()
         maximum = self.bounds()[1]
         width = max(1, self.width() - 200)
@@ -382,12 +384,12 @@ class CurveWidget(QWidget):
             result.append((value, QRectF(left, 0, right - left, height), layout))
         return result
 
-    def x_label_margin(self):
+    def x_label_margin(self) -> float:
         if not self.series.clock_record_axis:
             return 65
         return max(65, max((rect.height() for _, rect, _ in self.x_tick_layouts()), default=0) + 40)
 
-    def trace_points(self, trace):
+    def trace_points(self, trace: PlotTrace) -> list[tuple[float, float] | None]:
         result = []
         for point in trace.points:
             binding = point.binding(self.document)
@@ -400,7 +402,7 @@ class CurveWidget(QWidget):
                 result.append(((point.index_reference.value if point.index_reference else point.index) if self.series.index_x else x_binding.value / self.series.x_scale, binding.value / trace.scale))
         return result
 
-    def unresolved_summary(self):
+    def unresolved_summary(self) -> str:
         missing = []
         for trace in self.series.plot_traces():
             for point in trace.points:
@@ -414,16 +416,16 @@ class CurveWidget(QWidget):
         return ('Unresolved core states (not plotted). Virtual IDs require the target GPU fuse data and core clock. '
                 + ' · '.join(missing))
 
-    def points(self):
+    def points(self) -> list[tuple[float, float] | None]:
         return self.trace_points(self.series.plot_traces()[0])
 
-    def plot_rect(self):
+    def plot_rect(self) -> QRectF:
         top = 60 + 24 * ((len(self.series.plot_traces()) + 1) // 2)
         if self.unresolved_label is not None and self.unresolved_label.text():
             top += self.unresolved_label.height()
         return QRectF(100, top, max(1, self.width() - 200), max(1, self.height() - top - self.x_label_margin()))
 
-    def bounds(self, axis='left'):
+    def bounds(self, axis: str = 'left') -> tuple[float, float, float, float]:
         traces = self.series.plot_traces()
         points = [(trace.axis, point) for trace in traces
                   for point in self.trace_points(trace) if point is not None]
@@ -437,19 +439,19 @@ class CurveWidget(QWidget):
                 self.extents[dimension] = max(1, maximum * 1.2)
         return 0, self.extents['x'], 0, 100 if self.series.fan else self.extents[axis]
 
-    def screen_point(self, point, axis='left'):
+    def screen_point(self, point: tuple[float, float], axis: str = 'left') -> QPointF:
         xmin, xmax, ymin, ymax = self.bounds(axis)
         r = self.plot_rect()
         return QPointF(r.left() + point[0] / xmax * r.width(), r.bottom() - point[1] / ymax * r.height())
 
-    def value_point(self, point, axis='left'):
+    def value_point(self, point: QPointF, axis: str = 'left') -> tuple[float, float]:
         _, xmax, _, ymax = self.bounds(axis)
         r = self.plot_rect()
         x = max(0, (point.x() - r.left()) / r.width() * xmax)
         y = max(0, (r.bottom() - point.y()) / r.height() * ymax)
         return x, min(100, y) if self.series.fan else y
 
-    def axis_labels(self):
+    def axis_labels(self) -> dict[str, str]:
         labels = {}
         for trace in self.series.plot_traces():
             if any(point is not None for point in self.trace_points(trace)):
@@ -457,7 +459,7 @@ class CurveWidget(QWidget):
                                       'Fan duty (%)' if self.series.fan else 'Frequency (MHz)')
         return labels
 
-    def x_ticks(self):
+    def x_ticks(self) -> list[tuple[float, str]]:
         if not self.axis_labels():
             return []
         maximum = self.bounds()[1]
@@ -469,7 +471,7 @@ class CurveWidget(QWidget):
             return [(value, str(value)) for value in range(0, math.floor(maximum) + 1, step)]
         return [(maximum * i / 5, f'{maximum * i / 5:.1f}') for i in range(6)]
 
-    def paintEvent(self, event):
+    def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), QColor('#111c29'))
@@ -542,7 +544,7 @@ class CurveWidget(QWidget):
                 painter.drawText(screen + QPointF(8, -8), '0' if label == '-0' else label)
                 previous = screen
 
-    def mousePressEvent(self, event):
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.LeftButton:
             return
         candidates = []
@@ -567,7 +569,7 @@ class CurveWidget(QWidget):
                 self.recordSelected.emit(self.selected_record)
             self.update()
 
-    def mouseMoveEvent(self, event):
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self.selected is None:
             return
         if not self.drag_moved and (event.position() - self.press_position).manhattanLength() < QApplication.startDragDistance():
@@ -596,7 +598,7 @@ class CurveWidget(QWidget):
         self.preview = x, y
         self.update()
 
-    def mouseReleaseEvent(self, event):
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if self.selected is not None and not self.drag_moved:
             self.selected = self.preview = None
             self.update()

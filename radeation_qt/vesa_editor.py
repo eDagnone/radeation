@@ -1,15 +1,19 @@
 """Edit one existing standard VESA detailed timing descriptor."""
+from collections.abc import Mapping
+
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QGridLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
+                               QGridLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+
+from .document import EditorDocument, FieldBinding
 
 
-def totals(v):
+def totals(v: Mapping[str, int]) -> tuple[int, int]:
     if 'h_total' in v:
         return v['h_total'], v['v_total']
     return v['h_active'] + v['h_blanking_time'], v['v_active'] + v['v_blanking_time']
 
 
-def regular_totals(values):
+def regular_totals(values: Mapping[str, int]) -> int | None:
     if any(values['miscinfo/' + flag] for flag in
            ('INTERLACE', 'H_REPLICATIONBY2', 'V_REPLICATIONBY2', 'DOUBLECLOCK')):
         return None
@@ -18,7 +22,8 @@ def regular_totals(values):
 
 
 class ModeEditor(QDialog):
-    def __init__(self, document, record, limit, parent=None):
+    def __init__(self, document: EditorDocument, record: Mapping[str, FieldBinding],
+                 limit: float | None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.document, self.record, self.limit = document, record, limit
         self.setWindowTitle(f"Edit VESA mode 0x{record['mode_num'].value:02X}")
@@ -76,7 +81,7 @@ class ModeEditor(QDialog):
             signal.connect(self.update_preview)
         self.update_preview()
 
-    def number(self, key, suffix=''):
+    def number(self, key: str, suffix: str = '') -> QDoubleSpinBox | QSpinBox:
         field = self.record[key]
         scale = 100 if key == 'pixclk' else 1
         box = QDoubleSpinBox() if scale == 100 else QSpinBox()
@@ -93,12 +98,12 @@ class ModeEditor(QDialog):
         self.inputs[key] = box
         return box
 
-    def values(self):
+    def values(self) -> dict[str, int]:
         return {key: int(box.isChecked()) if isinstance(box, QCheckBox)
                 else round(box.value() * (100 if key == 'pixclk' else 1))
                 for key, box in self.inputs.items()}
 
-    def update_preview(self):
+    def update_preview(self) -> None:
         v = self.values()
         h, lines = totals(v)
         self.pixels = regular_totals(v)
@@ -115,14 +120,14 @@ class ModeEditor(QDialog):
         self.preview.setText(text)
         self.error.clear()
 
-    def calculate_clock(self):
+    def calculate_clock(self) -> None:
         clock = round(self.pixels * self.values()['refresh_rate'] / 10000)
         if not 0 < clock <= 65535:
             self.error.setText('The calculated pixel clock is outside the firmware field range.')
             return
         self.inputs['pixclk'].setValue(clock / 100)
 
-    def accept(self):
+    def accept(self) -> None:
         v = self.values()
         if not all(v[k] for k in ('h_active', 'v_active', 'pixclk', 'h_sync_width', 'v_syncwidth')):
             self.error.setText('Active dimensions, sync widths and pixel clock must be positive.')

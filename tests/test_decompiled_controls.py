@@ -10,11 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DecompiledControlTests(unittest.TestCase):
-    def load(self, name='RX580.Asus.8192.170328.rom'):
+    def load(self, name: str = 'RX580.Asus.8192.170328.rom') -> tuple[bytes, dict]:
         data = (ROOT / 'bios' / name).read_bytes()
         return data, engine.export_document(data)
 
-    def test_load_invokes_decompiler_and_delay_edits_round_trip(self):
+    def test_load_invokes_decompiler_and_delay_edits_round_trip(self) -> None:
         for name in ('HD5870.Asus.1024.090914.rom', 'HD7970.XFX.3072.120715.rom',
                      'X1800XT.PowerColor.256.051123.rom'):
             with self.subTest(name=name):
@@ -34,7 +34,7 @@ class DecompiledControlTests(unittest.TestCase):
                 reopened = engine.export_document(output)
                 self.assertEqual(next(f['value'] for f in reopened['fields'] if f['path'] == field['path']), old ^ 1)
 
-    def test_unknown_immediate_cannot_be_unlocked_by_metadata(self):
+    def test_unknown_immediate_cannot_be_unlocked_by_metadata(self) -> None:
         _, doc = self.load()
         field = next(f for f in doc['fields'] if f['path'].startswith('command_constants/') and not f['editable'])
         field['editable'] = True
@@ -42,7 +42,7 @@ class DecompiledControlTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'read-only'):
             engine.import_document(doc)
 
-    def test_voltage_domain_is_enforced_and_metadata_cannot_bypass_it(self):
+    def test_voltage_domain_is_enforced_and_metadata_cannot_bypass_it(self) -> None:
         _, doc = self.load()
         field = next(f for f in doc['fields'] if f['path'] == 'firmware/BootUpVDDCIVoltage')
         self.assertEqual(field['allowed_values'], [800, 850, 900, 950])
@@ -56,7 +56,7 @@ class DecompiledControlTests(unittest.TestCase):
         self.assertEqual(next(f['value'] for f in engine.export_document(engine.import_document(doc))['fields']
                               if f['path'] == field['path']), 900)
 
-    def test_zero_source_voltage_does_not_disable_domain_validation(self):
+    def test_zero_source_voltage_does_not_disable_domain_validation(self) -> None:
         data, doc = self.load()
         original = next(f for f in doc['fields'] if f['path'] == 'firmware/BootUpVDDCIVoltage')
         raw = bytearray(data)
@@ -70,7 +70,7 @@ class DecompiledControlTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'must be one of'):
             engine.import_document(doc)
 
-    def test_lut_and_consumer_edits_use_new_domain(self):
+    def test_lut_and_consumer_edits_use_new_domain(self) -> None:
         _, doc = self.load('HD7970.XFX.3072.120715.rom')
         lookup = {f['path']: f for f in doc['fields']}
         lookup['voltage/objects/0/lut/3/voltage_level_mv']['value'] = 1030
@@ -82,7 +82,7 @@ class DecompiledControlTests(unittest.TestCase):
         self.assertNotIn(1025, fields['firmware/BootUpVDDCVoltage']['allowed_values'])
         self.assertEqual(fields['firmware/BootUpVDDCVoltage']['value'], 1030)
 
-    def test_powerplay_domain_rejects_invalid_memory_voltage(self):
+    def test_powerplay_domain_rejects_invalid_memory_voltage(self) -> None:
         _, doc = self.load('HD7970.XFX.3072.120715.rom')
         field = doc['powerplay']['sections']['vddci_mclk_dependency']['records'][0]['fields']['Voltage']
         self.assertEqual(field['allowed_values'], [875])
@@ -90,7 +90,7 @@ class DecompiledControlTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'must be one of'):
             engine.import_document(doc)
 
-    def test_older_json_without_generated_fields_and_constraints_still_loads(self):
+    def test_older_json_without_generated_fields_and_constraints_still_loads(self) -> None:
         for name in ('RX580.Asus.8192.170328.rom', 'X1800XT.PowerColor.256.051123.rom'):
             data, doc = self.load(name)
             doc.pop('decompiler')
@@ -106,7 +106,7 @@ class DecompiledControlTests(unittest.TestCase):
                         field.pop('choices', None)
             self.assertEqual(engine.import_document(doc), data)
 
-    def test_decompiler_failure_keeps_existing_fields_available(self):
+    def test_decompiler_failure_keeps_existing_fields_available(self) -> None:
         with patch.object(atom_decompile, 'decompile_rom', side_effect=BiosError('bad command')):
             _, doc = self.load()
         self.assertFalse(doc['decompiler']['available'])

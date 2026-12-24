@@ -49,7 +49,7 @@ def mode3_caller_contract(report, path: list[int], sites: list[dict], *, command
         mode3=mode3_effects(report, scope=scope), unsupported_reasons=[])
 
 
-def caller_summaries(report, call_graph, roots, *, command11=None):
+def caller_summaries(report, call_graph, roots, *, command11=None) -> tuple:
     """Summarize calls, never execution. Unknown transfers stay named inputs.
 
     Contracts assume sufficient PS storage, zero reg_block and returning callees.
@@ -65,7 +65,7 @@ def caller_summaries(report, call_graph, roots, *, command11=None):
     transport0 = next((c.command for c in report.consumers if c.table == 0
                        and supported(report, 'root-transport')), None)
 
-    def summarize(path, sites):
+    def summarize(path, sites) -> None:
         parent = path[-2] if len(path) > 1 else None
         scope = '/'.join(f'{s["caller"]}+{s["offset"]:#x}' for s in sites) or str(path[0])
         base = dict(path=path, callsites=sites, scope=scope,
@@ -213,7 +213,7 @@ def caller_summaries(report, call_graph, roots, *, command11=None):
                 dependencies=tuple(dict.fromkeys((*variables(request), *variables(ps0)))))
             result.append(item)
 
-    def walk(path, sites):
+    def walk(path, sites) -> None:
         if path[-1] == 63:
             contract = mode3_caller_contract(report, path, sites, command11=command11)
             if contract is not None:

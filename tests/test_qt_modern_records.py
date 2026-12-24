@@ -17,11 +17,11 @@ NAMES = ('RXVega64.AMD.8192.170320', 'RX5700XT.Dicasver.8192.230213',
 
 class ModernRecordDocumentTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.sources = {name: (ROOT / 'bios' / (name + '.rom')).read_bytes() for name in NAMES}
         cls.exports = {name: engine.export_document(data) for name, data in cls.sources.items()}
 
-    def test_each_field_has_one_binding_and_each_policy_has_its_own_scope(self):
+    def test_each_field_has_one_binding_and_each_policy_has_its_own_scope(self) -> None:
         for name, exported in self.exports.items():
             with self.subTest(sample=name):
                 doc = EditorDocument(exported)
@@ -46,7 +46,7 @@ class ModernRecordDocumentTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'read-only'):
                     doc.set_values({binding.key: binding.value + 1})
 
-    def test_existing_exports_import_and_gain_sections_without_changing_source(self):
+    def test_existing_exports_import_and_gain_sections_without_changing_source(self) -> None:
         for name in NAMES:
             historical = ROOT / 'bios/json' / (name + '.json')
             for omit_sections in (False, True):
@@ -70,7 +70,7 @@ class ModernRecordDocumentTests(unittest.TestCase):
                     self.assertEqual(EditorDocument.load(output).values(), doc.values())
                     self.assertFalse(doc.dirty)
 
-    def test_old_export_compatibility_does_not_allow_tampering(self):
+    def test_old_export_compatibility_does_not_allow_tampering(self) -> None:
         source = self.exports[NAMES[-1]]
         for old in (False, True):
             for change in ('value', 'editable', 'metadata', 'policy', 'remove', 'extra', 'partial'):
@@ -97,7 +97,7 @@ class ModernRecordDocumentTests(unittest.TestCase):
                     with self.assertRaises(BiosError):
                         EditorDocument(doc)
 
-    def test_serialized_section_fields_are_validated_independently(self):
+    def test_serialized_section_fields_are_validated_independently(self) -> None:
         source = self.exports[NAMES[1]]
         for change in ('value', 'editable', 'metadata', 'remove'):
             with self.subTest(change=change):

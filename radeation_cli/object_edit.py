@@ -6,7 +6,7 @@ def u16(data, offset):
     return struct.unpack_from('<H', data, offset)[0]
 
 
-def put(data, offset, value):
+def put(data, offset, value) -> None:
     struct.pack_into('<H', data, offset, value)
 
 
@@ -73,7 +73,7 @@ def parse(data):
     return graph
 
 
-def serialize(graph):
+def serialize(graph) -> bytes:
     data = bytearray(16)
     data[2:4] = graph['revision']
     put(data,4,graph['support'])

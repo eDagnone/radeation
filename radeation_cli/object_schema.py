@@ -3,7 +3,7 @@ import copy
 from .object_edit import u16
 
 
-def refresh_access(data, base, fields):
+def refresh_access(data, base, fields) -> None:
     """Allow stored ACPI enumerations only within validated device-tag records."""
     positions = locations(data)
     for field in fields:
@@ -62,7 +62,7 @@ def locations(data):
     return result
 
 
-def anchor_fields(data,base,fields):
+def anchor_fields(data,base,fields) -> None:
     reverse={offset:key for key,offset in locations(data).items()}
     owners={}
     for field in fields:
@@ -127,7 +127,7 @@ def refresh_fields(data,base,fields):
         section,ident=key[:2]
         function=2 if section=='connectors' else 3
         index=1+max((f['path'][2] for f in refreshed if f['path'][:2]==[6,function]),default=-1)
-        def append_field(name,kind,offset,read_only):
+        def append_field(name,kind,offset,read_only) -> None:
             nonlocal index
             field=copy.deepcopy(template)
             field.update(path=[6,function,index],name=name,kind=kind,offset=base+offset,

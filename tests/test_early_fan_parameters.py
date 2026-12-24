@@ -12,17 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = ('HD2400.268120.rom', 'HD2600XT.RV630_sapphire_agp.rom')
 
 
-def data_for(name):
+def data_for(name: str) -> bytes:
     return (ROOT / 'bios' / name).read_bytes()
 
 
-def fan_fields(document):
+def fan_fields(document: dict) -> list[dict]:
     return [field for field in document['fields'] if field.get('source', {}).get('kind') == 'command'
             and field['source']['index'] == 57 and field['group'].startswith('Cooling /')]
 
 
 class EarlyFanParametersTests(unittest.TestCase):
-    def test_previous_export_accepts_exact_timing_name_upgrade_only(self):
+    def test_previous_export_accepts_exact_timing_name_upgrade_only(self) -> None:
         source = data_for('X1800XT.PowerColor.256.051123.rom')
         baseline = rabit.export_document(source)
         previous = copy.deepcopy(baseline)
@@ -49,7 +49,7 @@ class EarlyFanParametersTests(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaises(BiosError):
                     rabit.import_document(forged)
 
-    def test_historical_atom_export_preserves_edits_and_current_validation(self):
+    def test_historical_atom_export_preserves_edits_and_current_validation(self) -> None:
         source = data_for('X1800XT.PowerColor.256.051123.rom')
         previous = rabit.export_document(source)
         previous.pop('decompiler')
@@ -84,7 +84,7 @@ class EarlyFanParametersTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(BiosError):
                 rabit.import_document(forged)
 
-    def test_real_values_units_and_existing_paths(self):
+    def test_real_values_units_and_existing_paths(self) -> None:
         expected = (([20, 70, 75, 80, 85, 90, 95, 98], [27, 35, 37, 39, 42, 45, 48, 135]),
                     ([50, 60, 70, 75, 80, 85, 90, 95], [37, 53, 66, 83, 101, 135, 135, 135]))
         for name, (temperatures, pwm) in zip(CASES, expected):
@@ -106,7 +106,7 @@ class EarlyFanParametersTests(unittest.TestCase):
                 fw = [field for field in document['fields'] if field.get('source', {}).get('kind') == 'data']
                 self.assertEqual([field['unit'] for field in fw], ['10 kHz', '10 kHz'])
 
-    def test_combined_scalar_and_disjoint_bit_edits_change_only_intended_bits(self):
+    def test_combined_scalar_and_disjoint_bit_edits_change_only_intended_bits(self) -> None:
         for name in CASES:
             with self.subTest(name=name):
                 source = data_for(name)
@@ -132,7 +132,7 @@ class EarlyFanParametersTests(unittest.TestCase):
                     self.assertEqual(actual[field['path']], field['value'])
                 self.assertEqual(engine.import_document(reopened), output)
 
-    def test_relocated_command_preserves_parameters_and_edit_locations(self):
+    def test_relocated_command_preserves_parameters_and_edit_locations(self) -> None:
         for name in CASES:
             source = bytearray(data_for(name))
             image = Image(source)
@@ -153,7 +153,7 @@ class EarlyFanParametersTests(unittest.TestCase):
             expected[target + 0xbc] = 54
             self.assertEqual(output, bytes(expected))
 
-    def test_changed_revision_program_and_framing_refuse_fan_edits(self):
+    def test_changed_revision_program_and_framing_refuse_fan_edits(self) -> None:
         for name in CASES:
             for relative, value in ((3, 3), (0x9c, 0xbd), (0xa0, 5), (0xb9, 1), (0xcc, 0)):
                 with self.subTest(name=name, relative=relative):
@@ -176,7 +176,7 @@ class EarlyFanParametersTests(unittest.TestCase):
                     with self.assertRaises(BiosError):
                         engine.import_document(forged)
 
-    def test_only_authoritatively_optional_fields_may_be_omitted(self):
+    def test_only_authoritatively_optional_fields_may_be_omitted(self) -> None:
         source = data_for(CASES[0])
         document = engine.export_document(source)
         required = [field for field in document['fields'] if not field.get('optional')]
@@ -199,7 +199,7 @@ class EarlyFanParametersTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             engine.import_document(document)
 
-    def test_lm63_controls_preserve_neighbor_bits_and_checksums(self):
+    def test_lm63_controls_preserve_neighbor_bits_and_checksums(self) -> None:
         source = data_for('X1800XT.PowerColor.256.051123.rom')
         document = engine.export_document(source)
         fields = {field['path']: field for field in document['fields']}

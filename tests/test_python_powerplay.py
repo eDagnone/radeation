@@ -16,7 +16,7 @@ SOURCE = ROOT / 'tests/powerplay/reference/HD6970.ATI.2048.101124.rom.input.bin'
 
 
 class PythonPowerPlayTests(unittest.TestCase):
-    def test_package_cli_matches_main_cli(self):
+    def test_package_cli_matches_main_cli(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for command in ('read', 'format'):
@@ -30,7 +30,7 @@ class PythonPowerPlayTests(unittest.TestCase):
                     outputs.append(output.read_bytes())
                 self.assertEqual(*outputs)
 
-    def test_legacy_write_and_ppgen_format_do_not_spawn_processes(self):
+    def test_legacy_write_and_ppgen_format_do_not_spawn_processes(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch('subprocess.run', side_effect=AssertionError('External process')):
             root = Path(directory)
             doc = root / 'edits.json'
@@ -41,7 +41,7 @@ class PythonPowerPlayTests(unittest.TestCase):
             self.assertEqual(powerplay.cli(['format', str(SOURCE), str(output), '--force', '--save-mode', 'ppgen'], atomic_write), 0)
             self.assertEqual(output.read_bytes(), SOURCE.with_name('HD6970.ATI.2048.101124.rom.bin').read_bytes())
 
-    def test_invalid_legacy_write_preserves_output(self):
+    def test_invalid_legacy_write_preserves_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stderr(io.StringIO()):
             root = Path(directory)
             doc, output = root / 'bad.json', root / 'out.bin'

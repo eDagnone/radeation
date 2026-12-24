@@ -188,7 +188,7 @@ int main(int argc, char **argv) {
 '''
 
 
-def build(atom_c, atom_h, output):
+def build(atom_c: Path, atom_h: Path, output: Path) -> None:
     source, header = atom_c.read_text(), atom_h.read_text()
     constants = header[header.index('#define ATOM_BIOS_MAGIC'):header.index('extern int amdgpu_atom_debug;')]
     interpreter = source[source.index('#define ATOM_COND_ABOVE'):source.index('static void atom_get_vbios_name')]

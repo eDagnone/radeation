@@ -51,7 +51,7 @@ class Layout:
         return self.base + field['offset']
 
 
-def layout(data, *, required=False):
+def layout(data, *, required: bool = False):
     image = Image(data)
     pp = image.table('data', 15)
     voltage = next((t for t in image.tables if (t['kind'], t['index']) == ('data', 32)), None)
@@ -100,7 +100,7 @@ def layout(data, *, required=False):
     return Layout(pp['offset'], sections, objects, controller, gpio)
 
 
-def append_fields(data, fields):
+def append_fields(data, fields) -> None:
     shape = layout(data)
     if shape is None or shape.controller not in (0, *CONTROLLERS):
         return
@@ -114,7 +114,7 @@ def append_fields(data, fields):
                            'The stored millivolts are preserved; controller codes clamp to the controller range.'))
 
 
-def validate_voltage_edits(data, result, shape, requested):
+def validate_voltage_edits(data, result, shape, requested) -> None:
     if not requested:
         return
     table = Image(data).table('data', 32)
@@ -128,7 +128,7 @@ def validate_voltage_edits(data, result, shape, requested):
                 raise BiosError('Conflicting GPIO lookup keys and semantic voltage edits')
 
 
-def voltage_patches(data, shape, requested, *, clock_data, normalize=False):
+def voltage_patches(data, shape, requested, *, clock_data, normalize: bool = False):
     if not requested and not normalize:
         return []
     objects = shape.objects
@@ -180,7 +180,7 @@ def voltage_patches(data, shape, requested, *, clock_data, normalize=False):
     return patches
 
 
-def finish(data, result, shape, assign, *, compatibility=False):
+def finish(data, result, shape, assign, *, compatibility: bool = False) -> None:
     clocks = shape.clocks()
     selected = set()
     changed_aliases = set()

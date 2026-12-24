@@ -7,17 +7,17 @@ TV_CLOCKS = ('29.49893 MHz', '28.63636 MHz', '14.31818 MHz', '27 MHz')
 INPUTS = ('Unused', 'Tuner', 'Composite', 'S-Video')
 
 
-def legacy_hardware(data, layout):
+def legacy_hardware(data: bytes, layout: dict) -> dict[str, str]:
     """Use validated directory locations and ignore absent or unfamiliar records."""
     size = min(len(data), layout['pci_images'][0]['size'])
     header = layout['header']
     pcir = layout['pci_images'][0]['pcir']
     details = {}
 
-    def word(offset):
+    def word(offset: int) -> int:
         return int.from_bytes(data[offset:offset + 2], 'little')
 
-    def record(offset, width):
+    def record(offset: int, width: int) -> bytes:
         return data[offset:offset + width] if 0 < offset <= size - width else b''
 
     if layout['kind'] == 'COMBIOS':

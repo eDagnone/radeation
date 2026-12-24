@@ -7,7 +7,7 @@ REF = Path(__file__).parent / 'reference'
 
 
 class TableTests(unittest.TestCase):
-    def test_reference_json_and_canonical_bytes(self):
+    def test_reference_json_and_canonical_bytes(self) -> None:
         paths = list(REF.glob('*.input.bin'))
         self.assertGreaterEqual(len(paths), 33)
         for path in paths:

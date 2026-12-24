@@ -6,6 +6,7 @@ Classification explains current restrictions; it does not certify hardware behav
 """
 import argparse
 from collections import Counter
+from collections.abc import Iterable, Iterator
 import hashlib
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ from radeation_cli import engine
 from radeation_cli.binary import BiosError
 
 
-def restriction(field, metadata=None):
+def restriction(field: dict, metadata: dict | None = None) -> tuple[str, str]:
     meta = metadata or field
     name = field['name'].strip()
     reason = field.get('reason') or field.get('unavailable_reason') or meta.get('unsupported_reason')
@@ -54,7 +55,7 @@ def restriction(field, metadata=None):
     return 'unverified independent setter', 'Native-editor lock retained: no verified independent setter or complete coupling model. Further format evidence is required.'
 
 
-def policy_fields(document):
+def policy_fields(document: dict) -> Iterator[dict]:
     policy = document.get('powerplay')
     if not isinstance(policy, dict):
         return
@@ -74,7 +75,7 @@ def policy_fields(document):
                     yield dict(entry, path=f'pp/{section}/{index}/{name}', name=name, editable=False, reason=reason)
 
 
-def audit(paths, *, verify_roundtrip=False):
+def audit(paths: Iterable[Path], *, verify_roundtrip: bool = False) -> dict:
     results = []
     for path in paths:
         result = dict(rom=path.name)
@@ -113,7 +114,7 @@ def audit(paths, *, verify_roundtrip=False):
                 bioses=results)
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bios-dir', type=Path, default=Path('bios'))
     parser.add_argument('--output', type=Path, required=True)

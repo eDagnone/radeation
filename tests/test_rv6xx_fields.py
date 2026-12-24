@@ -19,7 +19,7 @@ SAMPLES = {
 
 
 class RV6xxFieldTests(unittest.TestCase):
-    def test_native_field_values_and_metadata(self):
+    def test_native_field_values_and_metadata(self) -> None:
         for name, count in SAMPLES.items():
             with self.subTest(rom=name):
                 data = (ROOT / 'bios' / name).read_bytes()
@@ -63,7 +63,7 @@ class RV6xxFieldTests(unittest.TestCase):
                 self.assertIn('powerplay', document)
                 self.assertEqual(engine.import_document(document), data)
 
-    def test_bin_schema_discovery_ignores_exported_documents(self):
+    def test_bin_schema_discovery_ignores_exported_documents(self) -> None:
         name = 'HD3850.RV670sapphire.bin'
         schema = (engine.SCHEMAS / (name + '.json')).read_text()
         data = (ROOT / 'bios' / name).read_bytes()

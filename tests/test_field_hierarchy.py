@@ -11,12 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class HierarchyLayoutTests(unittest.TestCase):
-    def fields(self):
+    def fields(self) -> list[dict]:
         return [dict(path=[0, 0, i], tab='MemInfo', function='Memory Information Block #0 - GDDR5',
                      name=name, value=i, choices=[], editable=bool(i % 2), kind='u16')
                 for i, name in enumerate(('A B', 'A-B', 'A_B', '', 'Reserved'))]
 
-    def test_duplicate_and_empty_names_are_preserved_and_order_independent(self):
+    def test_duplicate_and_empty_names_are_preserved_and_order_independent(self) -> None:
         raw = self.fields()
         fields = field_hierarchy.export_fields(raw)
         self.assertEqual(len(fields), len(raw))
@@ -31,18 +31,18 @@ class HierarchyLayoutTests(unittest.TestCase):
         self.assertEqual([f['path'] for f in restored], [f['path'] for f in raw])
         self.assertEqual(raw, self.fields())
 
-    def test_duplicate_internal_identities_are_rejected(self):
+    def test_duplicate_internal_identities_are_rejected(self) -> None:
         raw = self.fields()
         raw[1]['path'] = raw[0]['path']
         with self.assertRaisesRegex(BiosError, 'Duplicate'):
             field_hierarchy.export_fields(raw)
 
-    def test_unrecognized_paths_and_shapes_are_rejected(self):
+    def test_unrecognized_paths_and_shapes_are_rejected(self) -> None:
         for value in (None, {}, [None], [{'path': [0, 0, 0]}], [{'path': 'unknown'}]):
             with self.subTest(value=value), self.assertRaises(BiosError):
                 field_hierarchy.resolve_fields(value, self.fields())
 
-    def test_unsupported_document_versions_are_rejected_before_decoding(self):
+    def test_unsupported_document_versions_are_rejected_before_decoding(self) -> None:
         for version in ('unsupported', None, 1):
             with self.subTest(version=version), self.assertRaisesRegex(BiosError, 'Expected'):
                 engine.import_document({'format': version})
@@ -51,7 +51,7 @@ class HierarchyLayoutTests(unittest.TestCase):
 @unittest.skipUnless((ROOT / 'bios/HD6970.ATI.2048.101124.rom').exists(), 'Local ROM corpus unavailable')
 class HierarchyRomTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         names = ('HD6970.ATI.2048.101124.rom', 'HD5870.Asus.1024.090914.rom',
                  'HD3450.Asus.512.080905.rom', 'HD6770.172721.rom',
                  'HD2600XT.RV630_sapphire_agp.rom')
@@ -60,7 +60,7 @@ class HierarchyRomTests(unittest.TestCase):
             data = (ROOT / 'bios' / name).read_bytes()
             cls.samples.append((name, data, engine.schema_for(data), engine.export_document(data)))
 
-    def test_all_fields_and_top_level_data_survive(self):
+    def test_all_fields_and_top_level_data_survive(self) -> None:
         for name, data, schema, document in self.samples:
             with self.subTest(rom=name):
                 self.assertEqual(document['format'], field_hierarchy.FORMAT)
@@ -81,7 +81,7 @@ class HierarchyRomTests(unittest.TestCase):
                 self.assertEqual(document.get('powerplay'), engine._powerplay_document(data))
                 self.assertEqual(engine.import_document(document), data)
 
-    def test_scalar_edits_and_compatibility_saves_reopen(self):
+    def test_scalar_edits_and_compatibility_saves_reopen(self) -> None:
         for name, _, _, original in self.samples:
             with self.subTest(rom=name):
                 document = copy.deepcopy(original)
@@ -95,7 +95,7 @@ class HierarchyRomTests(unittest.TestCase):
                     self.assertEqual(actual['value'], field['value'])
                     self.assertEqual(engine.import_document(reopened), output)
 
-    def test_structural_edits_and_string_expansion_reopen(self):
+    def test_structural_edits_and_string_expansion_reopen(self) -> None:
         _, _, _, original = self.samples[0]
         for name, value in (('GetDisplaySurfaceSize', 'Disabled'),
                             ('BIOS Part Number', original['fields'][0]['value'] + 'X')):
@@ -109,7 +109,7 @@ class HierarchyRomTests(unittest.TestCase):
                 self.assertEqual(actual['value'], value)
                 self.assertEqual(engine.import_document(reopened), output)
 
-    def test_missing_duplicate_and_readonly_edits_remain_rejected(self):
+    def test_missing_duplicate_and_readonly_edits_remain_rejected(self) -> None:
         _, _, _, original = self.samples[0]
         for mode in ('missing', 'duplicate', 'readonly', 'wrong_type', 'unknown'):
             doc = copy.deepcopy(original)
@@ -125,7 +125,7 @@ class HierarchyRomTests(unittest.TestCase):
             with self.subTest(mode=mode), self.assertRaises(BiosError):
                 engine.import_document(doc)
 
-    def test_other_real_document_formats_are_unchanged(self):
+    def test_other_real_document_formats_are_unchanged(self) -> None:
         from radeation_cli import gcn, modern, rabit
         for name, backend in (('R9290X.Asus.4096.140805.rom', gcn),
                               ('RX7700XT.XFX.12288.230801.rom', modern),
@@ -136,7 +136,7 @@ class HierarchyRomTests(unittest.TestCase):
                 self.assertEqual(document, backend.export_document(data))
                 self.assertEqual(engine.import_document(document), data)
 
-    def test_readonly_audit_keeps_authoritative_restrictions(self):
+    def test_readonly_audit_keeps_authoritative_restrictions(self) -> None:
         import contextlib
         import io
         from tools.audit_readonly import audit, restriction
@@ -152,7 +152,7 @@ class HierarchyRomTests(unittest.TestCase):
                 self.assertEqual(row['category'], category)
                 self.assertEqual(row['reason'], reason)
 
-    def test_qt_preserves_edits_and_every_binding(self):
+    def test_qt_preserves_edits_and_every_binding(self) -> None:
         from radeation_qt.document import EditorDocument
         _, _, _, original = self.samples[0]
         document = copy.deepcopy(original)

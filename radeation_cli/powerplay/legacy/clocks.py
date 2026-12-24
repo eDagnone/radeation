@@ -30,7 +30,7 @@ FLAGS = {
 
 
 class Clock:
-    def __init__(self, asic, display=0, data=None):
+    def __init__(self, asic: str, display: int = 0, data: bytes | bytearray | None = None) -> None:
         self.kind = ('Evergreen' if asic in ('NI', 'Cayman') else
                      'R600' if asic in ('R600', 'RS690', 'RV630') else asic)
         if self.kind not in LAYOUTS:
@@ -56,7 +56,7 @@ class Clock:
                 for parameter in self.flags:
                     parameter.extract(read(data, 12, 4), asic)
 
-    def encode(self, asic):
+    def encode(self, asic: str) -> bytes:
         output = bytearray(self.size)
         for path, _, _, offset, width in self.layout:
             put(output, offset, width, self.parameters[path].value)
@@ -64,7 +64,7 @@ class Clock:
             put(output, 12, 4, flags_value(self.flags, asic))
         return bytes(output)
 
-    def equals(self, other, asic):
+    def equals(self, other: "Clock", asic: str) -> bool:
         if self.kind != other.kind:
             return False
         if self.kind == 'Sumo':

@@ -19,13 +19,13 @@ ROM = Path(__file__).resolve().parents[1] / 'bios/R9290X.Asus.4096.140805.rom'
 
 class ClockSettingsTests(TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = ROM.read_bytes()
         cls.report = decode_descriptors(cls.data)
         cls.program = decompile_rom(cls.data).to_dict()
         cls.block = next(d for d in cls.report.descriptors if d.id == 'memory-clock-patch')
 
-    def run_clock(self, data=None, clock=40000, select=40000, module=1, extra_reads=()):
+    def run_clock(self, data=None, clock=40000, select=40000, module=1, extra_reads=()) -> tuple:
         data = self.data if data is None else data
         inputs = dict(parameters={'0': 0x2000000 | clock, '1': select},
                       reads=[dict(domain='MMIO', address=0x5cd, values=[module << 16]), *extra_reads])
@@ -40,7 +40,7 @@ class ClockSettingsTests(TestCase):
         self.assertTrue(all(c['difference'] is None for c in check_conversions([explained], result, result)))
         return result, explained
 
-    def test_every_record_mode2_boundary_is_explained_with_nine_returns(self):
+    def test_every_record_mode2_boundary_is_explained_with_nine_returns(self) -> None:
         selected = set()
         for case in setting_cases(self.report):
             if case['table'] != 63 or case['inputs']['parameters']['0'] >> 24 != 2:
@@ -56,7 +56,7 @@ class ClockSettingsTests(TestCase):
                              observe_clock_writes(result)[explained.call])
         self.assertEqual(selected, {r['source']['rom_offset'] for r in self.block.fields['data_records']})
 
-    def test_zero_divisor_through_real_table63_selection(self):
+    def test_zero_divisor_through_real_table63_selection(self) -> None:
         data = bytearray(self.data)
         record = next(r for r in self.block.fields['data_records'] if r['module_id'] == 1)
         offset = record['source']['rom_offset']
@@ -66,7 +66,7 @@ class ClockSettingsTests(TestCase):
         self.assertEqual([c.value for c in explained.conversions], [0] * 9)
         self.assertEqual(explained.writes[-1].known_value & 31, 0)
 
-    def test_maximum_product_and_quotient_byte_truncation(self):
+    def test_maximum_product_and_quotient_byte_truncation(self) -> None:
         data = bytearray(self.data)
         record = next(r for r in self.block.fields['data_records'] if r['module_id'] == 1)
         offset, key = record['source']['rom_offset'], record['clock_range']
@@ -76,7 +76,7 @@ class ClockSettingsTests(TestCase):
         self.assertEqual([c.value for c in explained.conversions[:8]], [expected] * 8)
         self.assertEqual(explained.conversions[0].factor_source.rom_offset, offset + 44)
 
-    def test_each_update_uses_a_fresh_read_and_subtraction_wraps(self):
+    def test_each_update_uses_a_fresh_read_and_subtraction_wraps(self) -> None:
         _, explained = self.run_clock(extra_reads=[
             dict(domain='MMIO', address=0x9dd, values=[0, 0xffffffff, 0x12345678, 0x87654321]),
             dict(domain='MMIO', address=0x9de, values=[1, 2, 3, 4, 0])])
@@ -87,7 +87,7 @@ class ClockSettingsTests(TestCase):
         expected = [(63, w.table_offset, w.domain, w.address, w.value) for w in explained.writes]
         self.assertTrue(all(c['rejected'] for c in prediction_controls(expected, expected)))
 
-    def test_unknown_inputs_and_expression_corruption(self):
+    def test_unknown_inputs_and_expression_corruption(self) -> None:
         selection = predict_settings(self.report, self.block.source.rom_offset, 0x81009c40, reg_block=0).selection
         unknown = predict_clock_payload(self.report, selection, reg_block=0, mode=2)
         self.assertTrue(all(w.value is None for w in unknown))
@@ -102,7 +102,7 @@ class ClockSettingsTests(TestCase):
         self.assertNotEqual(clock_conversions(self.report, selection, request=40000)[0].value,
                             clock_conversions(self.report, selection, request=80000)[0].value)
 
-    def test_fingerprint_source_and_profile_are_guards(self):
+    def test_fingerprint_source_and_profile_are_guards(self) -> None:
         selection = predict_settings(self.report, self.block.source.rom_offset, 0x81009c40, reg_block=0).selection
         consumer = next(c for c in self.report.consumers if c.table == 38)
         for command in (replace(consumer.command, sha256='wrong'), replace(consumer.command, raw='00' * consumer.command.size)):
@@ -116,7 +116,7 @@ class ClockSettingsTests(TestCase):
         with self.assertRaises(ValueError):
             predict_clock_payload(self.report, wrong, reg_block=0, mode=2)
 
-    def test_clock_inputs_must_be_u32(self):
+    def test_clock_inputs_must_be_u32(self) -> None:
         selection = predict_settings(self.report, self.block.source.rom_offset, 0x81009c40, reg_block=0).selection
         for value in (-1, 0x100000000):
             with self.subTest(value=value):
@@ -127,7 +127,7 @@ class ClockSettingsTests(TestCase):
                 with self.assertRaises(ValueError):
                     predict_clock_payload(self.report, selection, reg_block=0, reads=[(0x40, 0xa2f, value)])
 
-    def test_partially_known_named_fields_keep_bit_metadata(self):
+    def test_partially_known_named_fields_keep_bit_metadata(self) -> None:
         selection = predict_settings(self.report, self.block.source.rom_offset, 0x81009c40, reg_block=0).selection
         profile = dict(pci_vendor_id=self.report.pci_vendor_id, pci_device_ids=[self.report.pci_device_id],
                        registers={'MMIO': {str(0x9dd): {'name': 'latency', 'fields': [
@@ -141,7 +141,7 @@ class ClockSettingsTests(TestCase):
                                        known_mask=0xff, known_value=write.known_value & 0xff))
         self.assertEqual(complete['known_mask'], complete['mask'])
 
-    def test_table11_ancestor_bit_test_is_source_linked(self):
+    def test_table11_ancestor_bit_test_is_source_linked(self) -> None:
         program = decompile_rom(self.data, table_index=11, explain=True)
         use = next(u for u in program.meaning.setting_uses if u.get('modes') == (2,))
         expression = use['ancestor_condition_expression']
@@ -156,7 +156,7 @@ class ClockSettingsTests(TestCase):
             reached = {result.visits[e['visit_index'] - 1]['offset'] for e in result.entries if e['table'] == 63}
             self.assertEqual({0x98, 0xa4} <= reached, allowed)
 
-    def test_verifier_requires_one_contract_for_the_full_observed_callsite_path(self):
+    def test_verifier_requires_one_contract_for_the_full_observed_callsite_path(self) -> None:
         case = dict(name='static-mode2-coverage', table=63, seed=0,
                     inputs=dict(parameters={'0': 0x02009c40, '1': 40000},
                         reads=[dict(domain='MMIO', address=0x5cd, values=[1 << 16])]), target_path=[63, 18])
@@ -179,7 +179,7 @@ class ClockSettingsTests(TestCase):
                 self.assertEqual(len(checks), 1)
                 self.assertIsNotNone(checks[0]['difference'])
 
-    def test_verifier_checks_every_ancestor_callsite(self):
+    def test_verifier_checks_every_ancestor_callsite(self) -> None:
         case = dict(name='static-root11-coverage', table=11, seed=0,
                     inputs=dict(parameters={'0': 0x08009c40}), target_path=[11, 63, 18])
         executed = execute(self.data, self.program, 11, 0, case['inputs'])
@@ -195,7 +195,7 @@ class ClockSettingsTests(TestCase):
         self.assertEqual(report['runs'][0]['status'], 'mismatch')
         self.assertTrue(all(c['difference'] for c in report['runs'][0]['static_caller_checks']))
 
-    def test_verifier_marks_explicitly_unresolved_contracts_inconclusive(self):
+    def test_verifier_marks_explicitly_unresolved_contracts_inconclusive(self) -> None:
         case = dict(name='unresolved-static-contract', table=63, seed=0,
                     inputs=dict(parameters={'0': 0x02009c40, '1': 40000}), target_path=[63, 18])
         executed = execute(self.data, self.program, 63, 0, case['inputs'])
@@ -212,7 +212,7 @@ class ClockSettingsTests(TestCase):
             self.assertEqual(report['runs'][0]['status'], 'inconclusive')
             self.assertEqual(report['runs'][0]['static_caller_checks'][0]['status'], 'inconclusive')
 
-    def test_static_explain_never_needs_an_observer_and_keeps_caller_roles(self):
+    def test_static_explain_never_needs_an_observer_and_keeps_caller_roles(self) -> None:
         with patch('tools.gcn_oracle.execute_atom_ir.Machine.call', side_effect=AssertionError('executor called')), \
              patch('radeation_cli.atom_settings.explain_callers', side_effect=AssertionError('observer called')):
             program = decompile_rom(self.data, table_index=63, explain=True, profile='hawaii-memory')
@@ -236,7 +236,7 @@ class ClockSettingsTests(TestCase):
         clock = next(s for s in serialized['settings'] if s['descriptor'] == 'memory-clock-patch')
         self.assertTrue(clock['mode2_payload_writes'][0]['expression'])
 
-    def test_verifier_rejects_missing_clock_or_conversion_predictions(self):
+    def test_verifier_rejects_missing_clock_or_conversion_predictions(self) -> None:
         case = dict(name='mode2-coverage', table=63, seed=0,
                     inputs=dict(parameters={'0': 0x02009c40, '1': 40000},
                         reads=[dict(domain='MMIO', address=0x5cd, values=[1 << 16])]), target_path=[63, 38])

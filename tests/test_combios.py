@@ -18,12 +18,12 @@ FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
 SAMPLES = ('R9700.R300.021024.rom', 'X550.RV370.256.050809.rom')
 
 
-def pll(payload):
+def pll(payload: str) -> combios.Script:
     return combios.decode_script(bytes.fromhex(payload), 0, 'pll', name='fixture')
 
 
 class DecoderTests(unittest.TestCase):
-    def test_mmio_native_widths_and_io_address(self):
+    def test_mmio_native_widths_and_io_address(self) -> None:
         raw = (struct.pack('<HI', 0x0180, 0x12345678)
                + struct.pack('<HI', 0x23c4, 0xabcd)
                + struct.pack('<HII', 0x4180, 0xffff00ff, 0x1200)
@@ -38,7 +38,7 @@ class DecoderTests(unittest.TestCase):
         self.assertEqual(script.instructions[4].operation, 'delay_ticks')
         self.assertEqual(script.instructions[5].operation, 'special_mmio')
 
-    def test_pll_bit7_priority_and_selector_low_bits(self):
+    def test_pll_bit7_priority_and_selector_low_bits(self) -> None:
         script = pll('c1 4d fe f0 03 0d 78563412 00')
         self.assertTrue(script.terminated)
         self.assertEqual([i.size for i in script.instructions], [1, 4, 5, 1])
@@ -47,7 +47,7 @@ class DecoderTests(unittest.TestCase):
         self.assertEqual((masked.shift, masked.and_mask, masked.value), (16, 0xfff0ffff, 0x30000))
         self.assertEqual(script.instructions[2].value, 0x12345678)
 
-    def test_ram_native_widths_and_truncation(self):
+    def test_ram_native_widths_and_truncation(self) -> None:
         script = combios.decode_script(bytes.fromhex('01 3412 0f ff'), 0, 'ram')
         self.assertEqual([i.size for i in script.instructions], [3, 1, 1])
         self.assertTrue(script.terminated)
@@ -61,7 +61,7 @@ class DecoderTests(unittest.TestCase):
                     self.assertEqual(decoded.instructions, ())
                     self.assertIn('Truncated', decoded.diagnostic)
 
-    def test_native_pll_instruction_limit(self):
+    def test_native_pll_instruction_limit(self) -> None:
         accepted = combios.decode_script(b'\x81' * 999 + b'\0', 0, 'pll')
         self.assertTrue(accepted.terminated)
         self.assertEqual(len(accepted.instructions), 1000)
@@ -76,7 +76,7 @@ class DecoderTests(unittest.TestCase):
         self.assertFalse(rejected.terminated)
         self.assertEqual(combios_decompile.recover_parameters([rejected]), [])
 
-    def test_symbolic_known_bits_match_all_unknown_byte_inputs(self):
+    def test_symbolic_known_bits_match_all_unknown_byte_inputs(self) -> None:
         script = pll('4d 00 f0 03 00')
         state = combios_decompile.lift_script(script)['registers'][0]
         possible = [(value & 0xfffffff0) | 3 for value in range(256)]
@@ -90,7 +90,7 @@ class DecoderTests(unittest.TestCase):
         full = combios_decompile.lift_script(pll('0d 78563412 4d 01 f0 03 00'))['registers'][0]
         self.assertEqual((full['known_mask'], full['value']), (0xffffffff, 0x12345378))
 
-    def test_indirect_banks_and_io_aliases_discard_prior_facts(self):
+    def test_indirect_banks_and_io_aliases_discard_prior_facts(self) -> None:
         bank = (struct.pack('<HI', 0x01fc, 0x12345678)
                 + struct.pack('<HI', 0x01f8, 2) + bytes(2))
         script = combios.decode_script(bank, 0, 'mmio')
@@ -102,7 +102,7 @@ class DecoderTests(unittest.TestCase):
         self.assertEqual([r['space'] for r in combios_decompile.lift_script(script)['registers']], ['io'])
         self.assertEqual(combios_decompile.recover_parameters([script]), [])
 
-    def test_parameter_recovery_requires_complete_direct_literal(self):
+    def test_parameter_recovery_requires_complete_direct_literal(self) -> None:
         direct = pll('0d 00000100 00')
         self.assertTrue(combios_decompile.recover_parameters([direct]))
         for script in [pll('0d 00000100'), pll('0d 00000100 ff 00'),
@@ -126,11 +126,11 @@ class DecoderTests(unittest.TestCase):
 
 class RealRomTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         if not all((FIXTURES / name).exists() for name in SAMPLES):
             raise unittest.SkipTest('COMBIOS ROM fixtures unavailable')
 
-    def test_directory_bounds_and_no_scan_of_unreferenced_data(self):
+    def test_directory_bounds_and_no_scan_of_unreferenced_data(self) -> None:
         source = (FIXTURES / SAMPLES[0]).read_bytes()
         scripts, diagnostics = combios.discover(source)
         self.assertFalse(diagnostics)
@@ -147,7 +147,7 @@ class RealRomTests(unittest.TestCase):
         self.assertTrue(combios.discover(data)[1])
         self.assertEqual(combios_decompile.decompile(data)['parameters'], [])
 
-    def test_unverified_native_interpreter_withholds_editable_fields(self):
+    def test_unverified_native_interpreter_withholds_editable_fields(self) -> None:
         # Entry points independently recorded in native-evidence/*.asm.
         for name, entry in ((SAMPLES[0], 0x6cd6), (SAMPLES[1], 0x6f76)):
             data = bytearray((FIXTURES / name).read_bytes())
@@ -160,7 +160,7 @@ class RealRomTests(unittest.TestCase):
             self.assertFalse(any(f['path'].startswith('combios.')
                                  for f in engine.export_document(bytes(data))['fields']))
 
-    def test_misc_pointers_cannot_cross_into_next_directory_table(self):
+    def test_misc_pointers_cannot_cross_into_next_directory_table(self) -> None:
         data = bytearray((FIXTURES / SAMPLES[0]).read_bytes())
         header = int.from_bytes(data[0x48:0x4a], 'little')
         data[header + 0x5e:header + 0x60] = (0x2000).to_bytes(2, 'little')
@@ -172,7 +172,7 @@ class RealRomTests(unittest.TestCase):
         self.assertNotIn('asic_init_3', [script.name for script in scripts])
         self.assertEqual(combios_decompile.decompile(data)['parameters'], [])
 
-    def test_pll_direct_write_helper_is_covered_by_fingerprint(self):
+    def test_pll_direct_write_helper_is_covered_by_fingerprint(self) -> None:
         data = bytearray((FIXTURES / SAMPLES[1]).read_bytes())
         self.assertIsNotNone(combios.native_profile(data))
         self.assertNotEqual(data[0x7489], 0xc3)
@@ -184,7 +184,7 @@ class RealRomTests(unittest.TestCase):
         self.assertFalse(any(f['path'].startswith('combios.')
                              for f in engine.export_document(bytes(data))['fields']))
 
-    def test_opaque_pll_special_withholds_rows_in_affected_stream(self):
+    def test_opaque_pll_special_withholds_rows_in_affected_stream(self) -> None:
         for name in SAMPLES:
             data = bytearray((FIXTURES / name).read_bytes())
             script = next(s for s in combios.discover(data)[0] if s.name == 'pll_init')
@@ -195,7 +195,7 @@ class RealRomTests(unittest.TestCase):
             self.assertFalse(any(f.get('script') == 'pll_init' or f['path'].startswith('combios.pll_init.')
                                  for f in document['fields']))
 
-    def test_cli_disassembly_and_decompilation(self):
+    def test_cli_disassembly_and_decompilation(self) -> None:
         for name in SAMPLES:
             for operation in ('disasm', 'decompile'):
                 with self.subTest(name=name, operation=operation):
@@ -209,7 +209,7 @@ class RealRomTests(unittest.TestCase):
                     if operation == 'decompile':
                         self.assertTrue(output['parameters'])
 
-    def test_exact_previous_export_migration_and_spoof_denial(self):
+    def test_exact_previous_export_migration_and_spoof_denial(self) -> None:
         for name in SAMPLES:
             source = (FIXTURES / name).read_bytes()
             original = engine.export_document(source)
@@ -240,7 +240,7 @@ class RealRomTests(unittest.TestCase):
                 with self.subTest(name=name, metadata=metadata), self.assertRaises(BiosError):
                     engine.import_document(forged)
 
-    def test_each_new_parameter_save_reopen_changes_only_literal_and_integrity(self):
+    def test_each_new_parameter_save_reopen_changes_only_literal_and_integrity(self) -> None:
         for name in SAMPLES:
             source = (FIXTURES / name).read_bytes()
             baseline = engine.export_document(source)
@@ -268,7 +268,7 @@ class RealRomTests(unittest.TestCase):
                             if other['path'] != field['path']:
                                 self.assertEqual(reopened.by_key[other['path']].value, other['value'])
 
-    def test_all_pll_script_storage_is_covered_once_with_source_values(self):
+    def test_all_pll_script_storage_is_covered_once_with_source_values(self) -> None:
         for name in SAMPLES:
             source = (FIXTURES / name).read_bytes()
             document = engine.export_document(source)
@@ -312,7 +312,7 @@ class RealRomTests(unittest.TestCase):
                     with self.assertRaises(BiosError):
                         engine.import_document(forged)
 
-    def test_clock_edits_and_raw_literals_coexist_without_overwrites(self):
+    def test_clock_edits_and_raw_literals_coexist_without_overwrites(self) -> None:
         for name in SAMPLES:
             source = (FIXTURES / name).read_bytes()
             document = engine.export_document(source)
@@ -335,7 +335,7 @@ class RealRomTests(unittest.TestCase):
                 actual = output.read_bytes()
                 self.assertEqual(actual[control['ref_fb'] + 1:control['ref_fb'] + 3], bytes((44, 64)))
 
-    def test_aliased_stream_pointers_do_not_duplicate_editable_storage(self):
+    def test_aliased_stream_pointers_do_not_duplicate_editable_storage(self) -> None:
         for name in SAMPLES:
             data = bytearray((FIXTURES / name).read_bytes())
             header = int.from_bytes(data[0x48:0x4a], 'little')
@@ -358,7 +358,7 @@ class RealRomTests(unittest.TestCase):
                 occupied.update(bits)
             self.assertEqual(engine.import_document(document), bytes(data))
 
-    def test_script_literals_overlapping_native_code_are_read_only(self):
+    def test_script_literals_overlapping_native_code_are_read_only(self) -> None:
         data = bytearray((FIXTURES / SAMPLES[0]).read_bytes())
         header = int.from_bytes(data[0x48:0x4a], 'little')
         data[header + 0x52:header + 0x54] = (0x1000).to_bytes(2, 'little')
@@ -372,7 +372,7 @@ class RealRomTests(unittest.TestCase):
             self.assertIn('overlaps verified native interpreter code', field['reason'])
         self.assertEqual(engine.import_document(document), bytes(data))
 
-    def test_script_literals_overlapping_generated_integrity_are_read_only(self):
+    def test_script_literals_overlapping_generated_integrity_are_read_only(self) -> None:
         data = bytearray((FIXTURES / SAMPLES[0]).read_bytes())
         header = int.from_bytes(data[0x48:0x4a], 'little')
         integrity = int.from_bytes(data[header + 14:header + 16], 'little')
@@ -401,7 +401,7 @@ class RealRomTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             engine.import_document(proposed)
 
-    def test_qt_operand_rows_flags_edit_save_and_reopen(self):
+    def test_qt_operand_rows_flags_edit_save_and_reopen(self) -> None:
         try:
             from PySide6.QtCore import Qt
             from PySide6.QtWidgets import QApplication

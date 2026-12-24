@@ -13,7 +13,7 @@ RX580 = ROOT / 'bios/RX580.Asus.8192.170328.rom'
 
 
 class AutomaticAdjustmentTests(unittest.TestCase):
-    def test_first_edit_undo_redo_reset_and_explicit_precedence(self):
+    def test_first_edit_undo_redo_reset_and_explicit_precedence(self) -> None:
         doc = EditorDocument.load(RX580)
         original = copy.deepcopy(doc.data)
         baseline = doc.values()
@@ -52,7 +52,7 @@ class AutomaticAdjustmentTests(unittest.TestCase):
         self.assertEqual(power.value, power.original)
         self.assertFalse(power.automatically_changed)
 
-    def test_rejected_transactions_preserve_requests_preview_and_origins(self):
+    def test_rejected_transactions_preserve_requests_preview_and_origins(self) -> None:
         doc = EditorDocument.load(RX580)
         for edited in (False, True):
             if edited:
@@ -68,7 +68,7 @@ class AutomaticAdjustmentTests(unittest.TestCase):
                 self.assertEqual((doc.data, doc.values(), [b.automatic for b in doc.bindings],
                                   doc.undo_stack, doc.redo_stack), before)
 
-    def test_real_power_limits_roundtrip_exact_storage_and_metadata(self):
+    def test_real_power_limits_roundtrip_exact_storage_and_metadata(self) -> None:
         names = ('RX580.Asus.8192.170328.rom', 'R9290X.Asus.4096.140805.rom',
                  'R7260X.Asus.2048.140611.rom', 'HD7970.XFX.3072.120715.rom')
         for name in names:
@@ -123,7 +123,7 @@ class AutomaticAdjustmentTests(unittest.TestCase):
                 self.assertEqual([{k: v for k, v in b.entry.items() if k != 'value'}
                                   for b in doc.bindings], metadata)
 
-    def test_modern_and_combios_have_no_automatic_editable_proposals(self):
+    def test_modern_and_combios_have_no_automatic_editable_proposals(self) -> None:
         for filename in ('RXVega64.AMD.8192.170320.rom', 'RX5700XT.Dicasver.8192.230213.rom',
                          'RX6700XT.Biostar.12288.210125.rom', 'RX7700XT.XFX.12288.230801.rom',
                          'RX9070XT.PowerColor.16384.250813.rom', 'R9700.R300.021024.rom'):
@@ -132,7 +132,7 @@ class AutomaticAdjustmentTests(unittest.TestCase):
                 self.assertEqual(doc._automatic_values({}), {})
                 self.assertEqual(engine.import_document(doc.data), (ROOT / 'bios' / filename).read_bytes())
 
-    def test_exact_allowlist_scaled_signed_storage_and_clock_instances(self):
+    def test_exact_allowlist_scaled_signed_storage_and_clock_instances(self) -> None:
         def binding(key, value, **metadata):
             return FieldBinding(key, dict(value=value, **metadata), key.rsplit('/', 1)[-1],
                                 '', 'PowerPlay', True, value)
@@ -176,10 +176,10 @@ except ImportError:
 @unittest.skipUnless(HAS_QT, 'Install requirements-qt.txt for Qt integration checks')
 class AutomaticAdjustmentQtTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_main_window_typing_colors_editability_and_undo(self):
+    def test_main_window_typing_colors_editability_and_undo(self) -> None:
         window = MainWindow()
         self.assertTrue(window.open_path(str(RX580)))
         window.show()

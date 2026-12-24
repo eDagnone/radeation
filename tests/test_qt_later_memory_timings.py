@@ -23,10 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class LaterMemoryTimingTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_names_and_conversion_evidence_survive_bios_and_json_import(self):
+    def test_names_and_conversion_evidence_survive_bios_and_json_import(self) -> None:
         cases = (
             ('X1800XT.PowerColor.256.051123.rom', '.timings.trcdr', 'tRCDRD', 'MCLK_Hz'),
             ('RX580.Asus.8192.170328.rom', '/trcdr', 'tRCDRD', 'time_seconds = value / command_clock_Hz'),

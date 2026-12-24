@@ -7,7 +7,7 @@ UPP and the supplied ROMs. All returned offsets refer to the complete source.
 import struct
 
 
-def _fletcher32(raw):
+def _fletcher32(raw: bytes | bytearray) -> int:
     low = high = 0xffff
     for (word,) in struct.iter_unpack('<H', raw):
         low += word
@@ -19,7 +19,7 @@ def _fletcher32(raw):
     return (high << 16) | low
 
 
-def _directory(data, offset):
+def _directory(data: bytes | bytearray, offset: int) -> list[tuple[int, int, int]] | None:
     if offset < 0 or offset + 16 > len(data) or data[offset:offset + 4] != b'$PSP':
         return None
     checksum, count, flags = struct.unpack_from('<III', data, offset + 4)
@@ -32,7 +32,7 @@ def _directory(data, offset):
             for i in range(count)]
 
 
-def discover(data):
+def discover(data: bytes | bytearray) -> list[dict]:
     """Return validated physical PowerPlay payloads, preserving redundant slots."""
     if len(data) < 512 or len(data) > 16 * 1024 * 1024 or data[:4] != b'\xaa\x55\xaa\x55':
         return []

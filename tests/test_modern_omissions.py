@@ -12,17 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ModernOmissionsTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = (ROOT / 'bios/RX5700XT.Dicasver.8192.230213.rom').read_bytes()
         cls.image = Image(cls.data)
 
-    def decode(self, data=None):
+    def decode(self, data: bytes | bytearray | None = None) -> dict:
         data = self.data if data is None else bytes(data)
         with patch.object(modern, '_decompiler', return_value=dict(available=False)):
             document = modern.export_document(data)
         return {field['path']: field for field in document['fields']}
 
-    def test_exact_audited_strings_and_svid2_records(self):
+    def test_exact_audited_strings_and_svid2_records(self) -> None:
         fields = self.decode()
         for name, offset, value in [
                 ('bios_part_number', 0x18c, 'xxx-xxx-xxx'),
@@ -49,7 +49,7 @@ class ModernOmissionsTests(unittest.TestCase):
         self.assertEqual(len(voltage), 20)
         self.assertFalse(any(f.get('unit') == 'mV' for f in voltage))
 
-    def test_packed_fields_isolate_siblings_and_modern_payload(self):
+    def test_packed_fields_isolate_siblings_and_modern_payload(self) -> None:
         prefix = 'roms/0/VoltageObject_Info/objects/1/'
         for byte, trim, slope in [(0xfc, 0, 7), (0xe3, 3, 0), (0x06, 2, 1)]:
             data = bytearray(self.data)
@@ -62,7 +62,7 @@ class ModernOmissionsTests(unittest.TestCase):
                 self.assertEqual(fields[prefix + 'offset_trim']['size'], 1)
                 self.assertEqual(fields[prefix + 'loadline_slope']['size'], 1)
 
-    def test_strings_require_valid_pointers_and_bounded_terminators(self):
+    def test_strings_require_valid_pointers_and_bounded_terminators(self) -> None:
         for pointer in (0x6e, self.image.header + 16):
             for start in (1, 0x6f, self.image.header, 0xffff):
                 data = bytearray(self.data)
@@ -86,7 +86,7 @@ class ModernOmissionsTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             self.decode(data)
 
-    def test_voltage_object_sizes_must_progress_within_the_table(self):
+    def test_voltage_object_sizes_must_progress_within_the_table(self) -> None:
         table = self.image.table('data', 32)
         for position, size in [(table['offset'] + 6, 0), (table['offset'] + 6, 3),
                                (table['offset'] + 6, table['size']), (0xde12, 11), (0xde12, 13)]:
@@ -99,7 +99,7 @@ class ModernOmissionsTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             self.decode(data)
 
-    def test_unknown_voltage_revisions_and_modes_stay_raw(self):
+    def test_unknown_voltage_revisions_and_modes_stay_raw(self) -> None:
         table = self.image.table('data', 32)
         for revision, mode in [(99, 7), (1, 7), (2, 99)]:
             data = bytearray(self.data)
@@ -115,7 +115,7 @@ class ModernOmissionsTests(unittest.TestCase):
                 raw = next(t for t in document['roms'][0]['tables'] if t['index'] == 32 and t['kind'] == 'data')
                 self.assertEqual(raw['raw_hex'], data[table['offset']:table['offset'] + table['size']].hex())
 
-    def test_embedded_rom_instances_have_absolute_offsets_and_distinct_paths(self):
+    def test_embedded_rom_instances_have_absolute_offsets_and_distinct_paths(self) -> None:
         copies = [(0x40000, self.data), (0x120000, self.data)]
         container = bytearray(b'\xff' * 0x180000)
         container[:4] = b'\xaa\x55\xaa\x55'
@@ -131,7 +131,7 @@ class ModernOmissionsTests(unittest.TestCase):
                                    ('VoltageObject_Info/objects/1/offset_trim', 0xde14)]:
                 self.assertEqual(found[f'roms/{base:x}/{suffix}']['offset'], base + offset)
 
-    def test_old_exports_can_omit_only_new_fields(self):
+    def test_old_exports_can_omit_only_new_fields(self) -> None:
         with patch.object(modern, '_decompiler', return_value=dict(available=False)):
             current = modern.export_document(self.data)
             self.assertEqual(modern.import_document(current), self.data)

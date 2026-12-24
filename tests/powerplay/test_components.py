@@ -9,7 +9,7 @@ REF = Path(__file__).parent / 'reference'
 
 
 class ComponentTests(unittest.TestCase):
-    def test_default_component_bytes(self):
+    def test_default_component_bytes(self) -> None:
         expected = json.loads((REF / 'layouts.json').read_text())
         for asic in ('R600', 'RV630', 'RS780', 'Kong', 'Evergreen', 'Sumo', 'NI', 'Cayman', 'SI'):
             nonclock = NonClock(asic)
@@ -22,7 +22,7 @@ class ComponentTests(unittest.TestCase):
             fan = Fan('Cayman', revision)
             self.assertEqual(len(fan.encode('Cayman')), 14 if revision == 1 else 16)
 
-    def test_reference_components(self):
+    def test_reference_components(self) -> None:
         for path in REF.glob('*.input.bin'):
             data = path.read_bytes()
             doc = json.loads(path.with_name(path.name.removesuffix('.input.bin') + '.json').read_text())
@@ -49,7 +49,7 @@ class ComponentTests(unittest.TestCase):
                         for key, p in fan.parameters.items():
                             self.assertEqual(p.describe(asic), doc['parameters'][f'fanTableConfig.{key}'])
 
-    def test_fan_absence_normalizes_rpm(self):
+    def test_fan_absence_normalizes_rpm(self) -> None:
         thermal = Thermal('Cayman', data=bytes([12, 0, 0, 0x83, 10, 60, 255, 255]))
         self.assertEqual(thermal.parameters['fanMaxRPM'].value, 6000)
         self.assertEqual(thermal.encode('Cayman'), bytes([12, 0, 0, 0x80, 0, 0, 0, 0]))

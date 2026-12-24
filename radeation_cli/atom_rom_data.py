@@ -9,7 +9,7 @@ def classify_spans(raw: bytes, table: dict, report: dict) -> tuple[list[dict], l
     """Recognize bounded frames at known boundaries; leave arbitrary suffixes unknown."""
     classified, unknown = [], []
 
-    def container(start: int, size: int, reachable: bool):
+    def container(start: int, size: int, reachable: bool) -> None:
         payload = start + 3
         classified.append(dict(
             id=f"t{table['index']}+{start:#x}", table_index=table['index'],

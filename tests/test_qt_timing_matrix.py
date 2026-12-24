@@ -16,7 +16,7 @@ from radeation_qt.timing_matrix import timing_page
 
 class TimingMatrixTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
     def load_matrix(self, prefix):
@@ -25,7 +25,7 @@ class TimingMatrixTests(unittest.TestCase):
         self.page = timing_page(self.doc)
         return self.page.findChild(QTableView).model()
 
-    def test_shared_threshold_transaction(self):
+    def test_shared_threshold_transaction(self) -> None:
         model = self.load_matrix('HD5870.Asus.1024')
         index = model.index(model.frequencies.index(90000), model.names.index('tRAS'))
         fields = model.targets(index)
@@ -41,7 +41,7 @@ class TimingMatrixTests(unittest.TestCase):
         self.doc.undo()
         self.assertEqual(self.doc.values(), before)
 
-    def test_gcn_multi_block_mixed_values(self):
+    def test_gcn_multi_block_mixed_values(self) -> None:
         model = self.load_matrix("HD7970")
         name, clock = next(key for key, fields in model.cells.items()
                            if len({f.value for f in fields}) > 1)
@@ -56,7 +56,7 @@ class TimingMatrixTests(unittest.TestCase):
         self.doc.undo()
         self.assertEqual(index.data(), expected)
 
-    def test_wheel_axes(self):
+    def test_wheel_axes(self) -> None:
         self.load_matrix('RX580')
         self.page.resize(650, 240)
         self.page.show()
@@ -73,7 +73,7 @@ class TimingMatrixTests(unittest.TestCase):
             self.assertGreater(moving.value(), 0)
             self.assertEqual(fixed.value(), before)
 
-    def test_packed_and_decoded(self):
+    def test_packed_and_decoded(self) -> None:
         model = self.load_matrix('HD6970.ATI')
         self.assertIn('MC_SEQ_RAS_TIMING', model.names)
         self.assertFalse(model.flags(model.index(0, 0)) & Qt.ItemIsEditable)

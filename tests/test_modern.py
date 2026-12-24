@@ -14,11 +14,11 @@ NAMES = ('RXVega64.AMD.8192.170320', 'RX5700XT.Dicasver.8192.230213',
 
 class ModernBiosTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = {name: (ROOT / 'bios' / (name+'.rom')).read_bytes() for name in NAMES}
         cls.docs = {name: engine.export_document(data) for name,data in cls.data.items()}
 
-    def test_all_modern_sources_roundtrip_and_cover_exact_table_bytes(self):
+    def test_all_modern_sources_roundtrip_and_cover_exact_table_bytes(self) -> None:
         for name,doc in self.docs.items():
             with self.subTest(name=name):
                 data=self.data[name]
@@ -45,7 +45,7 @@ class ModernBiosTests(unittest.TestCase):
                         self.assertLess(read['read_offset'],field['offset']+field['size'])
                         self.assertLess(field['offset'],read['read_offset']+read['read_size'])
 
-    def test_container_instances_and_revision_specific_reserved_slots(self):
+    def test_container_instances_and_revision_specific_reserved_slots(self) -> None:
         for name in NAMES[-2:]:
             self.assertEqual([r['offset'] for r in self.docs[name]['roms']],[0x40000,0x120000])
         fields=self.docs[NAMES[-1]]['fields']
@@ -53,19 +53,19 @@ class ModernBiosTests(unittest.TestCase):
         self.assertTrue(any(f['name']=='pplib_pptable_id' and f['value']>0 for f in fields))
         self.assertFalse(any(t['name']=='PowerPlayInfo' for r in self.docs[NAMES[-1]]['roms'] for t in r['tables']))
 
-    def test_variable_length_memory_modules_decode_actual_sizes_and_part_numbers(self):
+    def test_variable_length_memory_modules_decode_actual_sizes_and_part_numbers(self) -> None:
         for name,size,part in zip(NAMES[:3],(8192,8192,12288),('KHA843801B','K4Z80325BC','K4ZAF325BM')):
             fields=self.docs[name]['fields']
             self.assertEqual(next(f['value'] for f in fields if f['name']=='memory_size'),size)
             self.assertEqual(next(f['value'] for f in fields if f['name']=='dram_pnstring'),part)
 
-    def test_memory_types_match_authoritative_enum(self):
+    def test_memory_types_match_authoritative_enum(self) -> None:
         for name,expected,label in ((NAMES[0],0x60,'HBM2'),(NAMES[1],0x70,'GDDR6'),(NAMES[-1],0x70,'GDDR6')):
             field=next(f for f in self.docs[name]['fields'] if f['name']=='vram_type')
             self.assertEqual(field['value'],expected)
             self.assertEqual(next(c['label'] for c in field['choices'] if c['value']==expected),label)
 
-    def test_value_metadata_source_and_save_mode_changes_rejected(self):
+    def test_value_metadata_source_and_save_mode_changes_rejected(self) -> None:
         name=NAMES[2]
         for operation in ('value','editable','source','missing'):
             doc=copy.deepcopy(self.docs[name])
@@ -78,7 +78,7 @@ class ModernBiosTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             engine.import_document(self.docs[name],save_mode='atombios')
 
-    def test_unknown_table_revision_keeps_raw_without_assuming_field_layout(self):
+    def test_unknown_table_revision_keeps_raw_without_assuming_field_layout(self) -> None:
         data=bytearray(self.data[NAMES[2]])
         table=Image(data).table('data',28)
         data[table['offset']+3]=99
@@ -86,7 +86,7 @@ class ModernBiosTests(unittest.TestCase):
         self.assertFalse(any(f['group'].startswith('VRAM_Info') for f in doc['fields']))
         self.assertTrue(any(t['name']=='VRAM_Info' and t['revision']==99 for t in doc['roms'][0]['tables']))
 
-    def test_unknown_master_directory_revision_is_not_interpreted(self):
+    def test_unknown_master_directory_revision_is_not_interpreted(self) -> None:
         for slot in (30,32):
             data=bytearray(self.data[NAMES[2]])
             image=Image(data)
@@ -97,7 +97,7 @@ class ModernBiosTests(unittest.TestCase):
                 with self.assertRaises(BiosError):
                     modern.export_document(bytes(data))
 
-    def test_bad_module_length_and_truncated_firmware_table_rejected(self):
+    def test_bad_module_length_and_truncated_firmware_table_rejected(self) -> None:
         for bad in ('module','firmware'):
             data=bytearray(self.data[NAMES[2]])
             image=Image(data)

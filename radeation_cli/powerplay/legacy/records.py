@@ -1,4 +1,6 @@
 """Packed thermal, dependency, voltage-limit, and leakage records."""
+from collections.abc import Iterable, Sequence
+from typing import TypeVar
 from dataclasses import dataclass
 from .binary import PowerPlayError, pack, read
 
@@ -8,10 +10,10 @@ class RecordLayout:
     widths: tuple[int, ...]
 
     @property
-    def size(self):
+    def size(self) -> int:
         return sum(self.widths)
 
-    def decode(self, data):
+    def decode(self, data: bytes | bytearray) -> list[list[int]]:
         if len(data) % self.size:
             raise PowerPlayError("Truncated record")
         records = []
@@ -23,7 +25,7 @@ class RecordLayout:
             records.append(record)
         return records
 
-    def encode(self, records):
+    def encode(self, records: Iterable[Sequence[int]]) -> bytes:
         output = bytearray()
         for record in records:
             if len(record) != len(self.widths):
@@ -37,10 +39,10 @@ THERMAL = RecordLayout((1, 1, 1))
 DEPENDENCY = RecordLayout((3, 2))
 LIMIT = RecordLayout((3, 3, 2, 2))
 class LeakageLayout(RecordLayout):
-    def decode(self, data):
+    def decode(self, data: bytes | bytearray) -> list[list[int]]:
         return [[voltage, leakage & 0xffffff] for voltage, leakage in super().decode(data)]
 
-    def encode(self, records):
+    def encode(self, records: Iterable[Sequence[int]]) -> bytes:
         output = bytearray(super().encode(records))
         for offset in range(5, len(output), 6):
             output[offset] = 0
@@ -50,7 +52,10 @@ class LeakageLayout(RecordLayout):
 LEAKAGE = LeakageLayout((2, 4))
 
 
-def remove_records(records, indices):
+_Record = TypeVar("_Record")
+
+
+def remove_records(records: Sequence[_Record], indices: list[int]) -> list[_Record]:
     if not isinstance(indices, list):
         raise PowerPlayError("Record indices must be a list")
     if any(type(i) is not int or not 0 <= i < len(records) for i in indices):

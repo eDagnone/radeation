@@ -10,16 +10,16 @@ from radeation_qt.document import EditorDocument
 SAMPLE = Path(__file__).resolve().parents[1] / 'bios/X1800XT.PowerColor.256.051123.rom'
 
 
-def field(document, path):
+def field(document: dict, path: str) -> dict:
     return next(item for item in document['fields'] if item['path'] == path)
 
 
 class EarlyReadonlyTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.source = SAMPLE.read_bytes()
         self.original = rabit.export_document(self.source)
 
-    def test_stored_settings_roundtrip_without_changing_other_payload(self):
+    def test_stored_settings_roundtrip_without_changing_other_payload(self) -> None:
         edits = {
             'firmware.max_engine_clock': 70001,
             'firmware.max_memory_clock': 81001,
@@ -45,7 +45,7 @@ class EarlyReadonlyTests(unittest.TestCase):
         self.assertEqual(sum(output[:document['bios']['pci_images'][0]['size']]) & 255, 0)
         self.assertEqual(rabit.import_document(reopened), output)
 
-    def test_invalid_values_are_rejected(self):
+    def test_invalid_values_are_rejected(self) -> None:
         for path, values in (
             ('firmware.max_engine_clock', (-1, 2**32, True, 1.5)),
             ('firmware.max_memory_clock', (-1, 2**32, True, 1.5)),
@@ -60,7 +60,7 @@ class EarlyReadonlyTests(unittest.TestCase):
                     with self.assertRaises(BiosError):
                         rabit.import_document(document)
 
-    def test_derived_and_activation_fields_keep_explained_locks(self):
+    def test_derived_and_activation_fields_keep_explained_locks(self) -> None:
         for path in ('firmware.asic_max_engine_clock', 'powerplay.0.voltage_mv'):
             entry = field(self.original, path)
             self.assertFalse(entry['editable'])
@@ -70,7 +70,7 @@ class EarlyReadonlyTests(unittest.TestCase):
             with self.assertRaisesRegex(BiosError, 'read-only'):
                 rabit.import_document(document)
 
-    def test_inactive_state_temperature_remains_locked(self):
+    def test_inactive_state_temperature_remains_locked(self) -> None:
         source = bytearray(self.source)
         offset = field(self.original, 'powerplay.0.maximum_temperature')['offset']
         source[offset] = 0
@@ -83,7 +83,7 @@ class EarlyReadonlyTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'read-only'):
             rabit.import_document(document)
 
-    def test_qt_bindings_follow_backend_permissions(self):
+    def test_qt_bindings_follow_backend_permissions(self) -> None:
         editor = EditorDocument(self.original)
         bindings = {binding.entry.get('path'): binding for binding in editor.bindings}
         for path in ('firmware.max_engine_clock', 'firmware.max_memory_clock',
@@ -110,7 +110,7 @@ class EarlyReadonlyTests(unittest.TestCase):
                     entry.pop('allowed_values', None)
         return document
 
-    def test_previous_access_metadata_supports_noop_and_value_edits(self):
+    def test_previous_access_metadata_supports_noop_and_value_edits(self) -> None:
         document = self.previous_export()
         self.assertEqual(rabit.import_document(document), self.source)
         changes = {'firmware.max_engine_clock': 70001,
@@ -123,7 +123,7 @@ class EarlyReadonlyTests(unittest.TestCase):
         for path, value in changes.items():
             self.assertEqual(field(reopened, path)['value'], value)
 
-    def test_previous_metadata_does_not_authorize_tampering_or_locked_edits(self):
+    def test_previous_metadata_does_not_authorize_tampering_or_locked_edits(self) -> None:
         for key, value in (('offset', 1000), ('size', 2), ('kind', 'bytes'),
                            ('editable', 'true'), ('editable', 0), ('reason', 'invented')):
             document = self.previous_export()

@@ -7,7 +7,7 @@ import unittest
 
 from radeation_cli.atom_capabilities import capability, supported
 from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_descriptors import decode_descriptors
+from radeation_cli.atom_descriptors import DescriptorReport, decode_descriptors
 from radeation_cli.atom_setting_callers import caller_summaries
 from radeation_cli.atom_settings import (conditional_settings, explain_callers, explain_clock_callers,
     observe_setting_writes, observe_clock_writes, predict_settings, predict_clock_payload)
@@ -23,17 +23,17 @@ ROMS = dict(hawaii='R9290X.Asus.4096.140805.rom', tahiti='R9280X.Sapphire.3072.1
 
 class StructuralSettingsTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = {name: (ROOT / 'bios' / file).read_bytes() for name, file in ROMS.items()}
         cls.reports = {name: decode_descriptors(data) for name, data in cls.data.items()}
 
-    def changed(self, chip, kind, table, offset, raw):
+    def changed(self, chip: str, kind: str, table: int, offset: int, raw: bytes) -> DescriptorReport:
         data = bytearray(self.data[chip])
         start = Image(data).table(kind, table)['offset'] + offset
         data[start:start + len(raw)] = raw
         return decode_descriptors(bytes(data))
 
-    def test_variants_and_schema_are_independent(self):
+    def test_variants_and_schema_are_independent(self) -> None:
         for chip, report in self.reports.items():
             self.assertEqual(report.applicability, 'supported')
             for name in ('table18', 'table30-transport', 'table63-mode01', 'table63-mode2'):
@@ -46,7 +46,7 @@ class StructuralSettingsTests(unittest.TestCase):
         self.assertTrue(all('shift_count' not in d.fields for d in modules))
         self.assertEqual(capability(self.reports['tonga'], 'table31-transport').variant, 'tonga')
 
-    def test_critical_register_rom_offset_branch_and_revision_mutations_reject_only_dependents(self):
+    def test_critical_register_rom_offset_branch_and_revision_mutations_reject_only_dependents(self) -> None:
         for table, offset, raw, dependent in ((63, 0x34, b'\xac\x0a', 'table63-mode01'),
                 (30, 0xbe, b'\x17\x00', 'table30-transport'),
                 (63, 0x1c, b'\x4a\x00', 'table63-mode2'),
@@ -60,7 +60,7 @@ class StructuralSettingsTests(unittest.TestCase):
         self.assertTrue(supported(report, 'memory-clock-patch-schema'))
         self.assertFalse(conditional_settings(report))
 
-    def test_conversion_change_does_not_disable_mode01(self):
+    def test_conversion_change_does_not_disable_mode01(self) -> None:
         report = self.changed('tonga', 'command', 38, 0x1b, b'\xff')
         self.assertFalse(supported(report, 'table63-mode2'))
         self.assertTrue(supported(report, 'table63-mode01'))
@@ -70,7 +70,7 @@ class StructuralSettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             predict_clock_payload(report, selection, reg_block=0, mode=2)
 
-    def test_unrelated_profile_and_root_changes_leave_settings_supported(self):
+    def test_unrelated_profile_and_root_changes_leave_settings_supported(self) -> None:
         for kind, table, offset, raw in (('data', 31, 0, struct.pack('<H', 96)),
                 ('command', 0, 6, b'\xff')):
             report = self.changed('hawaii', kind, table, offset, raw)
@@ -81,7 +81,7 @@ class StructuralSettingsTests(unittest.TestCase):
         self.assertTrue(supported(report, 'table63-mode2'))
         self.assertFalse(any('-caller-' in c['name'] for c in generate_cases(report)))
 
-    def test_unreachable_trailing_bytes_are_not_a_hash_gate(self):
+    def test_unreachable_trailing_bytes_are_not_a_hash_gate(self) -> None:
         table = Image(self.data['tonga']).table('command', 63)
         report = self.changed('tonga', 'command', 63, 0, struct.pack('<H', table['size'] + 2))
         self.assertTrue(supported(report, 'table63-mode01'))
@@ -90,13 +90,13 @@ class StructuralSettingsTests(unittest.TestCase):
         after = next(c.command for c in report.consumers if c.table == 63)
         self.assertNotEqual(before.sha256, after.sha256)
 
-    def test_v8_module_cannot_run_into_following_block(self):
+    def test_v8_module_cannot_run_into_following_block(self) -> None:
         report = self.changed('tonga', 'data', 28, 24, struct.pack('<H', 178))
         self.assertFalse(supported(report, 'vram-schema'))
         self.assertFalse(any(d.kind == 'vram-module' for d in report.descriptors))
         self.assertFalse(supported(report, 'table30-transport'))
 
-    def test_one_invalid_block_does_not_hide_the_other(self):
+    def test_one_invalid_block_does_not_hide_the_other(self) -> None:
         report = self.reports['tonga']
         block = next(d for d in report.descriptors if d.id == 'memory-adjust')
         data = bytearray(self.data['tonga'])
@@ -108,7 +108,7 @@ class StructuralSettingsTests(unittest.TestCase):
         clock = next(d for d in report.descriptors if d.id == 'memory-clock-patch')
         self.assertTrue(predict_settings(report, clock.source.rom_offset, 40000, reg_block=0).writes)
 
-    def test_invalid_clock_block_preserves_real_adjust_callers(self):
+    def test_invalid_clock_block_preserves_real_adjust_callers(self) -> None:
         block = next(d for d in self.reports['tonga'].descriptors if d.id == 'memory-clock-patch')
         data = bytearray(self.data['tonga'])
         struct.pack_into('<H', data, block.source.rom_offset, 1)
@@ -117,7 +117,7 @@ class StructuralSettingsTests(unittest.TestCase):
         self.assertTrue(supported(report, 'table30-transport'))
         self.assertEqual(len([c for c in generate_cases(report) if '-caller-' in c['name']]), 3)
 
-    def test_invalid_decoding_propagates_and_no_empty_module_support(self):
+    def test_invalid_decoding_propagates_and_no_empty_module_support(self) -> None:
         report = self.changed('tonga', 'command', 63, 6, b'\xff')
         self.assertEqual(capability(report, 'table63-mode01').status, 'invalid')
         report = self.changed('tonga', 'data', 28, 16, b'\x00')
@@ -127,7 +127,7 @@ class StructuralSettingsTests(unittest.TestCase):
             tuning = module.source.rom_offset + 0x16
             self.assertFalse(any(r.rom_offset <= tuning < r.rom_offset + r.size for r in module.unknown_ranges))
 
-    def test_v8_per_tile_block_stops_at_remap_boundary(self):
+    def test_v8_per_tile_block_stops_at_remap_boundary(self) -> None:
         report = self.reports['tonga']
         block = next(d for d in report.descriptors if d.id == 'memory-per-tile')
         image = Image(self.data['tonga'])
@@ -142,7 +142,7 @@ class StructuralSettingsTests(unittest.TestCase):
         self.assertFalse(supported(report, 'memory-per-tile'))
         self.assertTrue(supported(report, 'memory-clock-patch'))
 
-    def test_tonga_programming_saved_bit_and_fresh_reads(self):
+    def test_tonga_programming_saved_bit_and_fresh_reads(self) -> None:
         report = self.reports['tonga']
         data = self.data['tonga']
         program = decompile_rom(data).to_dict()
@@ -160,7 +160,7 @@ class StructuralSettingsTests(unittest.TestCase):
         self.assertTrue(all(w.value & 0x20000000 for w in clock.writes[2:]))
         self.assertEqual([(63,w.table_offset,w.domain,w.address,w.value) for w in clock.writes], observe_clock_writes(result)[clock.call])
 
-    def test_tonga_loop_uses_fresh_module_and_source_contract_each_iteration(self):
+    def test_tonga_loop_uses_fresh_module_and_source_contract_each_iteration(self) -> None:
         report, data = self.reports['tonga'], self.data['tonga']
         program = decompile_rom(data)
         result = execute(data, program.to_dict(), 30, 0, {'reads':[
@@ -178,7 +178,7 @@ class StructuralSettingsTests(unittest.TestCase):
         result.entries[0]['reg_block'] = 1
         self.assertEqual(check_static_callers(uses, result, explanations)[0]['status'], 'inconclusive')
 
-    def test_schema_evidence_rejects_mutated_sources_and_metadata(self):
+    def test_schema_evidence_rejects_mutated_sources_and_metadata(self) -> None:
         report = self.reports['tonga']
         program = decompile_rom(self.data['tonga'])
         for field, value in (('ordinal', 12), ('tuning_set_id', 15), ('module_size', 14)):
@@ -197,7 +197,7 @@ class StructuralSettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             conditional_settings(changed)
 
-    def test_hawaii_names_remain_pci_guarded(self):
+    def test_hawaii_names_remain_pci_guarded(self) -> None:
         for chip in ('tahiti', 'tonga'):
             report = self.reports[chip]
             block = next(d for d in report.descriptors if d.id == 'memory-clock-patch')

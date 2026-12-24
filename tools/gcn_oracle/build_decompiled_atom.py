@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from radeation_cli.atom_ir import Function
 from radeation_cli.atom_decompile import decompile_rom, render_function
 
 
@@ -60,7 +61,7 @@ static int call_table(unsigned index,struct atom_context *ctx,uint32_t *PS,unsig
 '''
 
 
-def adapt(function):
+def adapt(function: Function) -> str:
     text = render_function(function)
     if not function.complete:
         raise ValueError('cannot compile incomplete decompilation')
@@ -85,7 +86,7 @@ def adapt(function):
     return text
 
 
-def build(rom, oracle_source, output):
+def build(rom: Path, oracle_source: Path, output: Path) -> None:
     program = decompile_rom(rom.read_bytes())
     functions = '\n\n'.join(adapt(f) for f in program.functions)
     dispatch = '\nstatic int call_table(unsigned index,struct atom_context *ctx,uint32_t *PS,unsigned PS_count) {\n switch(index) {\n'

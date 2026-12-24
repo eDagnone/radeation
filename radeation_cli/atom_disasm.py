@@ -126,7 +126,7 @@ def decode_instruction(data: bytes, offset: int) -> dict:
     """Decode one instruction; no register state or execution is inferred."""
     cursor = offset
 
-    def read(size):
+    def read(size: int) -> int:
         nonlocal cursor
         if cursor < 6 or cursor + size > len(data):
             raise BiosError('truncated command operand')
@@ -134,7 +134,7 @@ def decode_instruction(data: bytes, offset: int) -> dict:
         cursor += size
         return value
 
-    def operand(space, alignment):
+    def operand(space: int, alignment: int) -> dict:
         size = _WIDTH[alignment] if space == 5 else 2 if space in (0, 4) else 1
         start = cursor
         value = read(size)
@@ -297,7 +297,7 @@ def disassemble_rom(data: bytes, table_index: int | None = None) -> dict:
                 tables=reports, invalid_tables=image.invalid_tables, diagnostics=image.diagnostics)
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--table', type=int, help='command directory index (default: all)')
@@ -311,7 +311,7 @@ def main():
     return int(bool(report['invalid_tables']) or any(t['errors'] for t in report['tables']))
 
 
-def format_listing(report):
+def format_listing(report: dict) -> str:
     lines = [f"SHA256 {report['source_sha256']}", report['analysis']]
     lines.extend(report.get('diagnostics', []))
     for table in report['tables']:

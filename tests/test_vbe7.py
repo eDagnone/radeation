@@ -22,10 +22,10 @@ def source(case):
     return data
 
 
-def apply_args(document, case):
+def apply_args(document, case) -> None:
     fields = {f['path']: f for f in document['fields']}
     sections = document['powerplay']['sections']
-    def pp(section, name, value, index=0):
+    def pp(section, name, value, index=0) -> None:
         sections[section]['records'][index]['fields'][name]['value'] = value
     for arg in case['args']:
         key, value = arg.split('=', 1)
@@ -75,7 +75,7 @@ def apply_args(document, case):
 
 
 class Vbe7ParityTests(unittest.TestCase):
-    def test_original_executable_saves(self):
+    def test_original_executable_saves(self) -> None:
         for case in ORACLE['cases']:
             with self.subTest(case=case['name']):
                 data = source(case)
@@ -84,7 +84,7 @@ class Vbe7ParityTests(unittest.TestCase):
                 output = engine.import_document(document, save_mode='vbe7')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), case['output_sha256'])
 
-    def test_lossless_and_old_documents(self):
+    def test_lossless_and_old_documents(self) -> None:
         for sha in {c['input_sha256'] for c in ORACLE['cases']}:
             data = source({'input_sha256': sha})
             doc = engine.export_document(data)
@@ -92,7 +92,7 @@ class Vbe7ParityTests(unittest.TestCase):
             doc['fields'] = [f for f in doc['fields'] if f['path'] not in vbe7.PATHS]
             self.assertEqual(engine.import_document(doc), data)
 
-    def test_semantic_metadata_and_conflicts(self):
+    def test_semantic_metadata_and_conflicts(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'hd7770-fresh/voltage-last')
         original = engine.export_document(source(case))
         for key, value in [('offset', 0), ('size', 4), ('value', True), ('value', -1), ('value', 65536)]:
@@ -108,7 +108,7 @@ class Vbe7ParityTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'Conflicting'):
             engine.import_document(doc)
 
-    def test_combined_clock_and_voltage_uses_final_boost_activity(self):
+    def test_combined_clock_and_voltage_uses_final_boost_activity(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'r9280x-cases/noop')
         original = source(case)
         for clock in (0, 1):
@@ -128,7 +128,7 @@ class Vbe7ParityTests(unittest.TestCase):
             self.assertEqual(vbe7.integer(active, shape.objects[16] + 8), 1201)
             self.assertEqual(vbe7.integer(active, shape.objects[17] + 8), 1202)
 
-    def test_dependency_sync_and_preserved_efi_in_lossless(self):
+    def test_dependency_sync_and_preserved_efi_in_lossless(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'r9280x-cases/core-last')
         data = source(case)
         doc = engine.export_document(data)
@@ -144,7 +144,7 @@ class Vbe7ParityTests(unittest.TestCase):
         self.assertEqual(engine.export_document(output)['pci_images'], doc['pci_images'])
         self.assertEqual(output[doc['pci_images'][0]['size']:], data[doc['pci_images'][0]['size']:])
 
-    def test_controller_and_lookup_key_conflicts(self):
+    def test_controller_and_lookup_key_conflicts(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'hd7770-fresh/voltage-last')
         for suffix in ('regulator_id', 'lut/0/voltage_gpio_reg_val'):
             doc = engine.export_document(source(case))
@@ -154,7 +154,7 @@ class Vbe7ParityTests(unittest.TestCase):
             with self.subTest(suffix=suffix), self.assertRaisesRegex(BiosError, 'Conflicting'):
                 engine.import_document(doc)
 
-    def test_bounds_and_unsupported_controller(self):
+    def test_bounds_and_unsupported_controller(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'hd7770-fresh/noop')
         data = source(case)
         shape = vbe7.layout(data)
@@ -176,7 +176,7 @@ class Vbe7ParityTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             engine.export_document(bytes(malformed))
 
-    def test_compatibility_checksum_uses_legacy_header_length(self):
+    def test_compatibility_checksum_uses_legacy_header_length(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'hd7770-fresh/noop')
         data = bytearray(source(case))
         data[2] += 1
@@ -184,7 +184,7 @@ class Vbe7ParityTests(unittest.TestCase):
         self.assertEqual(sum(output[:data[2] * 512]) % 256, 0)
         self.assertEqual(output[0x21], 0x5b)
 
-    def test_real_cli(self):
+    def test_real_cli(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'r9280x-cases/core-last')
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)

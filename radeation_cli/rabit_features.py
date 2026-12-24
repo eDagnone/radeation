@@ -8,8 +8,8 @@ TV_SUPPORT_KEYS = ('ntsc', 'pal', 'pal_m', 'pal_60', 'ntsc_j',
                    'scart_rgb', 'pal_cn', 'pal_n')
 
 
-def add_combios_tv(data, tv, add):
-    def flag(path, name, offset, low):
+def add_combios_tv(data, tv, add) -> None:
+    def flag(path, name, offset, low) -> None:
         item = add(path, 'Features', name, offset, 1, low=low, bits=1)
         item['choices'] = [dict(value=0, label='Disabled'), dict(value=1, label='Enabled')]
 
@@ -41,7 +41,7 @@ def parse_features(data, *, atom, header, device_class, add, table):
     def word(offset):
         return int.from_bytes(span(offset, 2), 'little')
 
-    def flag(path, name, offset, *, low=0, value=None, editable=True, reason=None, numeric=False):
+    def flag(path, name, offset, *, low=0, value=None, editable: bool = True, reason=None, numeric: bool = False):
         item = add(path, 'Features', name, offset, 1, low=low, bits=1,
                    editable=editable, reason=reason)
         if value is not None:
@@ -126,7 +126,7 @@ def parse_features(data, *, atom, header, device_class, add, table):
     return metadata
 
 
-def _parse_fan(data, header, add, table):
+def _parse_fan(data, header, add, table) -> dict | None:
     from .atom_disasm import decode_instruction
 
     def word(offset):
@@ -215,12 +215,12 @@ def _parse_fan(data, header, add, table):
     return dict(scale=scale, polarity=polarity, points=points)
 
 
-def normalize_features(result, source, metadata, changed_paths):
+def normalize_features(result, source, metadata, changed_paths) -> None:
     """Apply the companion bytes changed by native feature handlers."""
     def word(data, offset):
         return int.from_bytes(data[offset:offset + 2], 'little')
 
-    def put(offset, value):
+    def put(offset, value) -> None:
         result[offset:offset + 2] = value.to_bytes(2, 'little')
 
     supported = metadata.get('supported')

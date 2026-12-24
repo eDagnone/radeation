@@ -1,13 +1,14 @@
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QSortFilterProxyModel, Qt
-from PySide6.QtGui import QAction, QColor, QKeySequence, QPalette
+from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QKeySequence, QPalette
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QScrollArea, QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from .document import EditorDocument, curves
+from .document import EditorDocument, FieldBinding, curves
 from .display import DisplayPage
 from .timing_matrix import timing_page
 from .clock_editor import ClockContextPanel
@@ -16,7 +17,7 @@ from .widgets import CurveWidget, CurveValueModel, EditableTable, FieldModel, Sp
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.document = None
         self.setWindowTitle('Radeation BIOS Editor')
@@ -42,22 +43,22 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('Ready. Source files are never overwritten.')
         self.refresh()
 
-    def confirm_discard(self):
+    def confirm_discard(self) -> bool:
         return not self.document or not self.document.dirty or QMessageBox.question(
             self, 'Unsaved edits', 'Discard edits made since the last save?',
             QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel) == QMessageBox.Discard
 
-    def closeEvent(self, event):
+    def closeEvent(self, event: QCloseEvent) -> None:
         event.accept() if self.confirm_discard() else event.ignore()
 
-    def open_dialog(self):
+    def open_dialog(self) -> None:
         if not self.confirm_discard():
             return
         path, _ = QFileDialog.getOpenFileName(self, 'Open BIOS / JSON', str(Path.cwd() / 'bios'), 'BIOS and JSON (*.rom *.bin *.json);;All files (*)')
         if path:
             self.open_path(path)
 
-    def open_path(self, path):
+    def open_path(self, path: str | Path) -> bool:
         try:
             document = EditorDocument.load(path)
         except Exception as error:
@@ -86,7 +87,7 @@ class MainWindow(QMainWindow):
         self.refresh()
         return True
 
-    def curves_page(self, document):
+    def curves_page(self, document: EditorDocument) -> QWidget:
         for callback in getattr(self, 'curve_callbacks', []):
             if callback in document.listeners:
                 document.listeners.remove(callback)
@@ -138,7 +139,7 @@ class MainWindow(QMainWindow):
         self.curve_callbacks = [callback for callback in document.listeners if callback not in before]
         return page
 
-    def table_page(self, bindings, category):
+    def table_page(self, bindings: list[FieldBinding], category: str) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
         controls = QHBoxLayout()
@@ -157,7 +158,7 @@ class MainWindow(QMainWindow):
             layout.addWidget(QLabel('This BIOS has no supported decoded fields in this category. Check Other fields for recovered legacy names.'))
         model = FieldModel(self.document, bindings)
         class Filter(QSortFilterProxyModel):
-            def filterAcceptsRow(self, row, parent):
+            def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
                 b = model.bindings[row]
                 return (group.currentIndex() == 0 or b.group == group.currentText()) and search.text().lower() in ' '.join((b.key, b.group, b.name, str(b.value), b.entry.get('description', ''))).lower()
         proxy = Filter(page)
@@ -175,7 +176,7 @@ class MainWindow(QMainWindow):
         view.horizontalHeader().setStretchLastSection(True)
         model.dataChanged.connect(lambda *_: self.statusBar().showMessage('Changes validated.'))
         original_set = model.setData
-        def set_data(index, value, role=Qt.EditRole):
+        def set_data(index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
             result = original_set(index, value, role)
             if not result and model.last_error:
                 QMessageBox.warning(self, 'Edit rejected', model.last_error)
@@ -184,7 +185,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(view)
         return page
 
-    def refresh(self):
+    def refresh(self) -> None:
         enabled = self.document is not None
         for title, action in self.actions.items():
             action.setEnabled(title == 'Open…' or enabled)
@@ -203,15 +204,15 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{'* ' if self.document.dirty else ''}{self.document.source_path.name if self.document.source_path else 'BIOS'} — Radeation BIOS Editor")
             self.statusBar().showMessage(f'{count} changed fields · {self.document.data.get("format")} · source preserved')
 
-    def undo(self):
+    def undo(self) -> None:
         if self.document:
             self.document.undo()
 
-    def redo(self):
+    def redo(self) -> None:
         if self.document:
             self.document.redo()
 
-    def save(self, rom):
+    def save(self, rom: bool) -> None:
         if not self.document:
             return
         suffix = '.edited.rom' if rom else '.edited.json'
@@ -225,7 +226,7 @@ class MainWindow(QMainWindow):
         except Exception as error:
             QMessageBox.critical(self, 'Save failed', str(error))
 
-    def review(self):
+    def review(self) -> None:
         if not self.document:
             return
         dialog = QDialog(self)
@@ -243,7 +244,7 @@ class MainWindow(QMainWindow):
 
 
 
-def configure_theme(application):
+def configure_theme(application: QApplication) -> None:
     application.setStyle('Fusion')
     palette = application.palette()
     for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
@@ -253,7 +254,7 @@ def configure_theme(application):
     application.setStyleSheet('QWidget { font-size: 13px; selection-background-color: HIGHLIGHT_COLOR; selection-color: HIGHLIGHT_FOREGROUND; } QMenu::item:selected { background: HIGHLIGHT_COLOR; color: HIGHLIGHT_FOREGROUND; } QMainWindow, QDialog { background: #152231; color: #e1ebf4; } QMainWindow QLabel, QDialog QLabel, QDialog QCheckBox, QStatusBar { color: #e1ebf4; } QToolBar { spacing: 8px; padding: 8px; } QTabWidget::pane { border: 1px solid #405366; } QLineEdit, QComboBox, QDoubleSpinBox { padding: 5px; }'.replace('HIGHLIGHT_COLOR', HIGHLIGHT).replace('HIGHLIGHT_FOREGROUND', HIGHLIGHT_TEXT))
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
     application = QApplication(argv)
     configure_theme(application)

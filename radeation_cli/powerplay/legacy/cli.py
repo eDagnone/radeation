@@ -1,5 +1,6 @@
 """Standalone Python CLI with atomic output and input-alias protection."""
 import argparse
+from collections.abc import Sequence
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ from .binary import PowerPlayError
 from .document import canonicalize_table, read_document, write_table
 
 
-def atomic_write(destination, data, force=False):
+def atomic_write(destination: str | Path, data: bytes, force: bool = False) -> None:
     destination = Path(destination)
     temporary = None
     try:
@@ -27,7 +28,7 @@ def atomic_write(destination, data, force=False):
             temporary.unlink(missing_ok=True)
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='powerplay', description='Read and structurally edit legacy PowerPlay tables')
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('read', 'write', 'format'):

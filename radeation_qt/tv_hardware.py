@@ -1,22 +1,28 @@
 """Read-only TV evidence from the opened ROM, separate from proposed edits."""
 
+from collections.abc import Iterable, Mapping
+
+from .document import FieldBinding
+
 CAP = 'other/multimedia_capability_info_table/'
 CONFIG = 'other/multimedia_config_info_table/'
 OUTPUTS = ('features.tv_enabled', 'displays/support/tv1_support', 'displays/support/tv2_support')
 DEFAULTS = ('tv.standard', 'displays/tv/standard', 'other/tv_standard/bootup_tv_standard')
 
 
-def choice(binding, value):
+def choice(binding: FieldBinding, value: object) -> str:
     return next((c['label'].strip() for c in binding.entry.get('choices', [])
                  if c['value'] == value), f'Unknown ({value})')
 
 
-def hardware_report(fields, flags, legacy=None):
-    def original(key):
+def hardware_report(fields: Mapping[str, FieldBinding], flags: Iterable[FieldBinding],
+                    legacy: Mapping[str, str] | None = None
+                    ) -> tuple[list[tuple[str, str]], dict[str, list[str]], list[str]]:
+    def original(key: str) -> object:
         b = fields.get(key)
         return b.original if b else None
 
-    def label(key):
+    def label(key: str) -> str:
         return choice(fields[key], original(key)) if original(key) is not None else 'Unknown'
 
     outputs = [fields[k] for k in OUTPUTS if original(k) is not None]

@@ -40,10 +40,10 @@ def consumer_values(document, field):
 
 class SharedClockRecordsTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def assert_byte_scope(self, original, output, document, keys):
+    def assert_byte_scope(self, original, output, document, keys) -> None:
         table = Image(original).table('data', 15)
         allowed = {0x21} | automatic_edit_offsets(document, original)
         for key in keys:
@@ -55,7 +55,7 @@ class SharedClockRecordsTests(unittest.TestCase):
         self.assertTrue(diff)
         self.assertFalse(diff - allowed)
 
-    def test_generated_dependency_keeps_request_history_and_direct_edit_origin(self):
+    def test_generated_dependency_keeps_request_history_and_direct_edit_origin(self) -> None:
         document = EditorDocument.load(ROOT / 'bios/HD7770.Asus.2048.130410.rom')
         source = 'pp/clocks/0/EngineClock'
         dependency = document.by_key['pp/vddc_sclk_dependency/2/Clock']
@@ -97,7 +97,7 @@ class SharedClockRecordsTests(unittest.TestCase):
         document.set_values({dependency.key: ''})
         self.assertEqual(dependency.value, original)
 
-    def test_drag_updates_every_reference_without_editing_equal_records(self):
+    def test_drag_updates_every_reference_without_editing_equal_records(self) -> None:
         cases = (
             ('HD7770.Asus.2048.130410.rom', 'Core frequency', 'EngineClock', 0),
             ('HD7770.Asus.2048.130410.rom', 'Core frequency', 'EngineClock', 2),
@@ -159,7 +159,7 @@ class SharedClockRecordsTests(unittest.TestCase):
                             self.assertEqual(reopened.by_key[generated.key].value, generated.value)
                 graph.close()
 
-    def test_dialog_applies_only_checked_shared_thresholds(self):
+    def test_dialog_applies_only_checked_shared_thresholds(self) -> None:
         path = ROOT / 'bios/HD7770.Asus.2048.130410.rom'
         document = EditorDocument.load(path)
         before = document.values()

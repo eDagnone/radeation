@@ -11,7 +11,7 @@ FIRMWARE_SAMPLES = {
 FIRMWARE_FIELDS = {2242003002: (8, 4), 2242003001: (12, 4), 2242003000: (46, 2)}
 
 
-def refresh_firmware_fields(image, fields):
+def refresh_firmware_fields(image, fields) -> None:
     table = next((t for t in image.tables if (t['kind'], t['index']) == ('data', 4)), None)
     device = image.u16(image.pcir + 6)
     if (device & 0xfff0) not in (0x94c0, 0x9580):
@@ -36,7 +36,7 @@ def refresh_firmware_fields(image, fields):
                      source=dict(kind='data', index=4, relative=relative, offset=offset, size=4, bits=32))
 
 
-def firmware_schema(image, schemas):
+def firmware_schema(image, schemas) -> dict:
     table = image.table('data', 4)
     sample = FIRMWARE_SAMPLES.get((table['format'], table['revision']))
     template = next((schema for schema in schemas if schema['sample'] == sample), None)

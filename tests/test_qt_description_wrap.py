@@ -21,20 +21,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DescriptionWrapTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_large_tables_size_only_visible_rows_on_show_scroll_filter_and_edit(self):
+    def test_large_tables_size_only_visible_rows_on_show_scroll_filter_and_edit(self) -> None:
         class Model(QAbstractTableModel):
-            def __init__(self):
+            def __init__(self) -> None:
                 super().__init__()
                 self.read_rows = set()
                 self.description = 'A wrapped description with enough words to fill several lines. ' * 3
 
-            def rowCount(self, parent=None):
+            def rowCount(self, parent=None) -> int:
                 return 10000
 
-            def columnCount(self, parent=None):
+            def columnCount(self, parent=None) -> int:
                 return 2
 
             def data(self, index, role=Qt.DisplayRole):
@@ -49,11 +49,11 @@ class DescriptionWrapTests(unittest.TestCase):
                 return not self.odd_only or row % 2 == 1
 
         class Table(Spreadsheet):
-            def __init__(self):
+            def __init__(self) -> None:
                 self.sized_rows = []
                 super().__init__()
 
-            def resizeRowToContents(self, row):
+            def resizeRowToContents(self, row) -> None:
                 self.sized_rows.append(row)
                 super().resizeRowToContents(row)
 
@@ -136,7 +136,7 @@ class DescriptionWrapTests(unittest.TestCase):
         self.assertGreater(len(table.sized_rows), 0)
         self.assertLess(len(table.sized_rows), 100)
 
-    def test_r9700_descriptions_fit_at_initial_size_and_after_resizing(self):
+    def test_r9700_descriptions_fit_at_initial_size_and_after_resizing(self) -> None:
         window = MainWindow()
         self.addCleanup(window.close)
         self.assertTrue(window.open_path(str(ROOT / 'bios/R9700.R300.021024.rom')))

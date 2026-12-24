@@ -74,7 +74,7 @@ VEGA20_NAMES = {'sHeader': 'header', 'PowerSavingClockTable': 'power_saving_cloc
                 'OverDrive8Table': 'overdrive_table', 'smcPPTable': 'smc_pptable'}
 
 
-def generate(headers):
+def generate(headers) -> dict:
     for name, expected in HEADER_SHA256.items():
         if hashlib.sha256((headers/name).read_bytes()).hexdigest() != expected:
             raise ValueError(f"Header {name} differs from its pinned source")
@@ -92,7 +92,7 @@ def generate(headers):
             probe.write_text(includes)
             ast=json.loads(subprocess.check_output(['clang','-I',str(headers),'-Xclang','-ast-dump=json','-fsyntax-only',str(probe)]))
             nodes={}; records={}; aliases={}
-            def visit(node):
+            def visit(node) -> None:
                 if 'id' in node: nodes[node['id']]=node
                 if node.get('kind')=='RecordDecl' and node.get('completeDefinition') and node.get('name'):
                     records['struct '+node['name']]=node
@@ -115,7 +115,7 @@ def generate(headers):
             # Resolve encoding from the declaration's own source offset. A
             # global member-name lookup confuses QuadraticFixedPoint_t.a with
             # QuadraticInt_t.a, which have different numeric encodings.
-            def float32_declaration(field):
+            def float32_declaration(field) -> bool:
                 if field['type']['qualType'] == 'float':
                     return True
                 offset = field.get('loc', {}).get('offset')
@@ -129,7 +129,7 @@ def generate(headers):
                         return True
                 return False
             fields=[]
-            def walk(type_name, expression='', path='', encoding=None):
+            def walk(type_name, expression='', path='', encoding=None) -> None:
                 array=re.fullmatch(r'([^\[]+)\[(\d+)\](.*)',type_name)
                 if array:
                     for i in range(int(array[2])): walk(array[1]+array[3],f'{expression}[{i}]',f'{path}/{i}', encoding)

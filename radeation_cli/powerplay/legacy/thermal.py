@@ -12,12 +12,12 @@ TYPES = {'None': 0, 'LM63': 1, 'LM64': 5, 'Internal': 7, 'Internal770': 8,
 
 
 @lru_cache(maxsize=1)
-def layouts():
+def layouts() -> dict[str, dict]:
     return json.loads(Path(__file__).with_name('thermal.json').read_text())
 
 
 class Thermal:
-    def __init__(self, asic, kind='None', data=None):
+    def __init__(self, asic: str, kind: str = 'None', data: bytes | bytearray | None = None) -> None:
         if kind not in TYPES:
             raise PowerPlayError(f'Unknown thermal controller {kind}')
         if data is not None:
@@ -41,7 +41,7 @@ class Thermal:
                 else:
                     p.extract(value, asic)
 
-    def encode(self, asic):
+    def encode(self, asic: str) -> bytes:
         output = bytearray(self.base)
         absent = self.parameters.get('fanNotPresent')
         for spec in self.specs:

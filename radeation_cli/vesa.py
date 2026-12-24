@@ -23,7 +23,7 @@ def append_fields(data, schema):
            for t in image.tables if (t['kind'], t['index']) != ('data', 0)):
         return schema
 
-    def add(row, slot, name, offset, bits=16, readonly=False, bit=None):
+    def add(row, slot, name, offset, bits=16, readonly: bool = False, bit=None) -> None:
         schema['fields'].append(dict(
             path=[103, row, slot], tab='Displays', function=f'VESA {row}' if row >= 0 else 'Limits',
             name=name, kind={16: 'u16', 8: 'u8', 1: 'bits'}[bits], bits=bits,
@@ -46,7 +46,7 @@ def append_fields(data, schema):
     return schema
 
 
-def append_rabit(data, fields):
+def append_rabit(data, fields) -> None:
     """Share the same record offsets with the early ATOM exporter."""
     for field in append_fields(data, {'fields': []})['fields']:
         if field['function'] == 'TV':
@@ -65,7 +65,7 @@ def append_rabit(data, fields):
                    bits=field['bits'], low=field['low_bit'] or 0, editable=not field['read_only'])
 
 
-def append_tv(image, tables, schema):
+def append_tv(image, tables, schema) -> None:
     # ATOM_ANALOG_TV_INFO v1.1/v1.2 share a header. Later ROMs reuse slot 8.
     tv = tables.get(8)
     if not tv or (tv['format'], tv['revision'], tv['size']) not in ((1, 1, 72), (1, 2, 92)):

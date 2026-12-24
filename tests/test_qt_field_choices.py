@@ -19,20 +19,20 @@ from radeation_qt.widgets import CurveWidget, FieldModel, Spreadsheet
 
 
 class ChoiceDocument:
-    def __init__(self, entry):
+    def __init__(self, entry) -> None:
         self.binding = FieldBinding('voltage', entry, 'Voltage', 'Memory', 'Fields', True, entry['value'])
         self.listeners = []
 
-    def set_values(self, proposals):
+    def set_values(self, proposals) -> None:
         self.binding.entry['value'] = self.binding.parse(proposals['voltage'])
 
 
 class FieldChoiceTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def open_editor(self, entry):
+    def open_editor(self, entry) -> tuple:
         doc = ChoiceDocument(entry)
         model = FieldModel(doc, [doc.binding])
         proxy = QSortFilterProxyModel()
@@ -47,7 +47,7 @@ class FieldChoiceTests(unittest.TestCase):
         self.app.processEvents()
         return doc, view, model, proxy, view.findChild(QComboBox)
 
-    def test_discrete_editor_lists_only_valid_values_and_commits_keyboard_selection(self):
+    def test_discrete_editor_lists_only_valid_values_and_commits_keyboard_selection(self) -> None:
         doc, view, model, proxy, editor = self.open_editor(dict(
             value=850, bits=16, allowed_values=[800, 850, 950],
             choices=[dict(value=800, label='800 mV'), dict(value=850, label='850 mV'),
@@ -63,7 +63,7 @@ class FieldChoiceTests(unittest.TestCase):
         self.assertEqual(doc.binding.value, 950)
         self.assertIn('Expected one of', model.last_error)
 
-    def test_choice_hints_still_allow_unlisted_numeric_values(self):
+    def test_choice_hints_still_allow_unlisted_numeric_values(self) -> None:
         doc, view, model, proxy, editor = self.open_editor(dict(
             value=850, bits=16, choices=[dict(value=800, label='800 mV')]))
         self.assertIsNotNone(editor)
@@ -74,7 +74,7 @@ class FieldChoiceTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(doc.binding.value, 925)
 
-    def test_discrete_parser_accepts_labels_and_reset_but_rejects_outside_subset(self):
+    def test_discrete_parser_accepts_labels_and_reset_but_rejects_outside_subset(self) -> None:
         doc = ChoiceDocument(dict(value=850, bits=16, allowed_values=[800, 850, 950],
                                   choices=[dict(value=950, label='950 mV')]))
         self.assertEqual(doc.binding.parse('950 mV'), 950)
@@ -82,7 +82,7 @@ class FieldChoiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doc.binding.parse(900)
 
-    def test_original_outside_table_is_visible_and_resettable(self):
+    def test_original_outside_table_is_visible_and_resettable(self) -> None:
         doc, view, model, proxy, editor = self.open_editor(dict(
             value=860, bits=16, allowed_values=[875]))
         self.assertEqual(editor.currentIndex(), -1)
@@ -93,7 +93,7 @@ class FieldChoiceTests(unittest.TestCase):
         self.assertEqual(doc.binding.value, 860)
         self.assertFalse(model.setData(model.index(0, 2), 861))
 
-    def test_table_edit_refreshes_choices_and_survives_save_and_undo(self):
+    def test_table_edit_refreshes_choices_and_survives_save_and_undo(self) -> None:
         document = EditorDocument.load(Path(__file__).resolve().parents[1]
                                        / 'bios/HD7970.XFX.3072.120715.rom')
         table = 'voltage/objects/0/lut/3/voltage_level_mv'
@@ -111,7 +111,7 @@ class FieldChoiceTests(unittest.TestCase):
         document.undo()
         self.assertEqual(document.by_key[consumer].entry['allowed_values'], original_choices)
 
-    def test_voltage_drag_snaps_to_supported_table_value(self):
+    def test_voltage_drag_snaps_to_supported_table_value(self) -> None:
         document = EditorDocument.load(Path(__file__).resolve().parents[1]
                                        / 'bios/RX580.Asus.8192.170328.rom')
         binding = document.by_key['firmware/BootUpVDDCIVoltage']

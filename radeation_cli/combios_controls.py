@@ -14,7 +14,7 @@ REFRESH = (
 )
 
 
-def discover(data, header, size):
+def discover(data, header, size) -> dict:
     """Return control locations; values are read separately when saving."""
     def span(offset, width):
         if offset < 0x50 or offset + width > size:
@@ -104,7 +104,7 @@ def discover(data, header, size):
                 native_regions=native_regions, alternate_region=alternate_region, inactive=inactive)
 
 
-def add_fields(data, controls, add, *, legacy_timings=False):
+def add_fields(data, controls, add, *, legacy_timings: bool = False) -> None:
     for name, location in controls['fonts'].items():
         field = add('display.font.' + name, 'VGA fonts', name + ' VGA font',
                     location['offset'], location['size'], kind='bytes',
@@ -145,7 +145,7 @@ def timing_value(data, offsets, low):
     return min((data[at] >> low & 15 for at in offsets if data[at] >> low & 15), default=0)
 
 
-def normalize(result, source, controls, changed):
+def normalize(result, source, controls, changed) -> None:
     if {'radedit.cas', 'radedit.ddr_div'} & changed:
         timing = controls['timing']
         cas = result[timing[0]] & 15 if 'radedit.cas' in changed else timing_value(source, timing, 0)
@@ -159,7 +159,7 @@ def normalize(result, source, controls, changed):
             result[at:at + 16] = result[base + glyph * 16:base + glyph * 16 + 16]
 
 
-def normalize_clocks(result, source, layout, changed):
+def normalize_clocks(result, source, layout, changed) -> None:
     control = layout['clock_control']
     feedback = control['ref_fb']
     clock = layout['clock']
@@ -192,7 +192,7 @@ def normalize_clocks(result, source, layout, changed):
         result[feedback + byte] = encoded
 
 
-def validate_regions(controls, protected):
+def validate_regions(controls, protected) -> None:
     """Control payloads must not alias headers, other tables, or native code."""
     script_regions = [(script['offset'], script['size']) for script in controls['scripts']]
     for index, (left, width) in enumerate(script_regions):

@@ -67,7 +67,7 @@ def parse_states(data, image, add, table):
     return records
 
 
-def normalize_clocks(result, records, clock):
+def normalize_clocks(result, records, clock) -> None:
     default = None
     for record in records:
         if not result[record + 19]:

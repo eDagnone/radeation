@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
 from radeation_cli import engine
@@ -23,25 +24,25 @@ class FieldBinding:
     automatic: bool = False
 
     @property
-    def value(self):
+    def value(self) -> object:
         if self.preview_values is not None:
             return self.preview_values.get(self.key, self.entry['value'])
         return self.entry['value']
 
     @property
-    def automatically_changed(self):
+    def automatically_changed(self) -> bool:
         return self.value != self.original and (not self.editable or self.automatic
                                                 or self.value != self.entry['value'])
 
     @property
-    def unit(self):
+    def unit(self) -> str:
         return self.entry.get('unit', '')
 
     @property
-    def reason(self):
+    def reason(self) -> str:
         return self.entry.get('reason', self.entry.get('unavailable_reason', 'Structural or unsupported field'))
 
-    def parse(self, value):
+    def parse(self, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             value = copy.deepcopy(self.original)
         if isinstance(self.original, int) and not isinstance(self.original, bool):
@@ -105,7 +106,7 @@ CLOCK_PAIRS = {
 }
 
 
-def storage_maximum(entry):
+def storage_maximum(entry: dict) -> int:
     bits = entry.get('bits') or entry.get('size', 0) * 8
     if not bits:
         raise ValueError('Numeric limit has no storage width')
@@ -113,7 +114,7 @@ def storage_maximum(entry):
 
 
 class EditorDocument:
-    def __init__(self, document, source_path=None):
+    def __init__(self, document: dict, source_path: str | Path | None = None) -> None:
         self.source_path = Path(source_path).resolve() if source_path else None
         # The backend reconstructs authoritative permissions from the embedded ROM.
         rom = engine.import_document(document)
@@ -198,7 +199,7 @@ class EditorDocument:
         self.saved_values = self.values()
 
     @classmethod
-    def load(cls, path):
+    def load(cls, path: str | Path) -> EditorDocument:
         path = Path(path)
         raw = path.read_bytes()
         document = json.loads(raw) if path.suffix.lower() == '.json' else engine.export_document(raw)
@@ -206,18 +207,18 @@ class EditorDocument:
             raise ValueError('Open a complete exported BIOS JSON, not a recovered schema or oracle capture')
         return cls(document, path)
 
-    def values(self):
+    def values(self) -> dict[str, object]:
         return {b.key: copy.deepcopy(b.value) for b in self.bindings}
 
     @property
-    def dirty(self):
+    def dirty(self) -> bool:
         return self.values() != self.saved_values
 
-    def notify(self):
+    def notify(self) -> None:
         for listener in self.listeners:
             listener()
 
-    def _effective_fields(self, effective):
+    def _effective_fields(self, effective: dict) -> dict[str, dict]:
         fields = {str(field['path']): field for field in effective.get('fields', [])}
         pp = effective.get('powerplay')
         if isinstance(pp, dict):
@@ -229,13 +230,13 @@ class EditorDocument:
                         fields[f'pp/{section}/{index}/{name}'] = entry
         return fields
 
-    def _generated_values(self, fields):
+    def _generated_values(self, fields: dict[str, dict]) -> dict[str, object]:
         return {b.key: fields[b.key]['value'] for b in self.bindings
                 if b.key in fields and fields[b.key]['value'] != b.entry['value']
                 and (not b.editable or (b.key.startswith('pp/vddc_sclk_dependency/')
                                        and b.name == 'Clock'))}
 
-    def _apply_values(self, states):
+    def _apply_values(self, states: list[tuple[FieldBinding, ValueState]]) -> None:
         previous = [(binding, binding.entry['value']) for binding, _ in states]
         try:
             for binding, state in states:
@@ -259,7 +260,7 @@ class EditorDocument:
         self.preview_values.clear()
         self.preview_values.update(preview)
 
-    def set_values(self, proposals, label='Edit'):
+    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit') -> bool:
         direct = {}
         for key, value in proposals.items():
             binding = self.by_key[key]
@@ -290,7 +291,7 @@ class EditorDocument:
             self.notify()
         return bool(changes)
 
-    def undo(self):
+    def undo(self) -> None:
         if self.undo_stack:
             command = self.undo_stack[-1]
             self._apply_values([(change.binding, change.before) for change in command.changes])
@@ -298,7 +299,7 @@ class EditorDocument:
             self.redo_stack.append(command)
             self.notify()
 
-    def redo(self):
+    def redo(self) -> None:
         if self.redo_stack:
             command = self.redo_stack[-1]
             self._apply_values([(change.binding, change.after) for change in command.changes])
@@ -306,10 +307,10 @@ class EditorDocument:
             self.undo_stack.append(command)
             self.notify()
 
-    def changes(self):
+    def changes(self) -> list[tuple[FieldBinding, object, object]]:
         return [(b, b.original, b.value) for b in self.bindings if b.value != b.original]
 
-    def save(self, path, rom=False):
+    def save(self, path: str | Path, rom: bool = False) -> None:
         path = Path(path).resolve()
         if path == self.source_path:
             raise ValueError('Choose a new destination. The opened source is never overwritten.')
@@ -330,7 +331,7 @@ class EditorDocument:
         self.saved_values = self.values()
         self.notify()
 
-    def _automatic_values(self, direct):
+    def _automatic_values(self, direct: Mapping[str, object]) -> dict[str, int]:
         values = {binding.key: direct.get(binding.key, binding.value) for binding in self.bindings}
         proposals = {}
         for binding in self.bindings:
@@ -374,12 +375,12 @@ class PlotPoint:
     index_reference: FieldBinding | None = None
     x_reference: FieldBinding | None = None
 
-    def x_binding(self, document):
+    def x_binding(self, document: EditorDocument) -> FieldBinding | None:
         if self.x_reference:
             return document.by_key.get(f'pp/{self.lookup_section}/{self.x_reference.value}/Vdd')
         return self.x
 
-    def binding(self, document):
+    def binding(self, document: EditorDocument) -> FieldBinding | None:
         if self.reference:
             return document.by_key.get(f'pp/{self.lookup_section}/{self.reference.value}/Vdd')
         return self.y
@@ -410,10 +411,10 @@ class CurveSeries:
     clock_record_axis: bool = False
     voltage_x: bool = False
 
-    def plot_traces(self):
+    def plot_traces(self) -> list[PlotTrace]:
         return self.traces or [PlotTrace('Fan duty', 'left', [PlotPoint(x, y, i) for i, (x, y) in enumerate(self.points)], self.y_scale)]
 
-    def sidebar_bindings(self, document):
+    def sidebar_bindings(self, document: EditorDocument) -> list[FieldBinding]:
         keys = {b.key for b in self.sources or []}
         x_keys = set()
         for trace in self.plot_traces():
@@ -427,7 +428,7 @@ class CurveSeries:
         return [document.by_key[key] for key in sorted(keys, key=lambda key: (key not in x_keys, key))]
 
 
-def _modern_curves(document):
+def _modern_curves(document: EditorDocument) -> list[CurveSeries]:
     result = []
     bindings = {b.entry['path']: b for b in document.bindings}
     navi_clocks = {
@@ -442,12 +443,14 @@ def _modern_curves(document):
         identity = f"{family} policy at 0x{policy['offset']:x}"
         suffix = f" (0x{policy['offset']:x})" if len(document.data['powerplay']) > 1 else ''
 
-        def records(section):
+        def records(section: str) -> list[dict[str, FieldBinding]]:
             return [{name: bindings[entry['path']] for name, entry in row['fields'].items()}
                     for row in policy['sections'].get(section, {}).get('records', [])]
 
-        def add_table(section, field, title, scale=1, voltage=False, count=None,
-                      context=(), note='', x_label='Stored table entry index'):
+        def add_table(section: str, field: str, title: str, scale: float = 1,
+                      voltage: bool = False, count: int | None = None,
+                      context: Iterable[FieldBinding] = (), note: str = '',
+                      x_label: str = 'Stored table entry index') -> None:
             rows = records(section)
             plotted = rows if count is None else rows[:count]
             if not plotted or any(field not in row for row in plotted):
@@ -511,7 +514,7 @@ def _modern_curves(document):
     return result
 
 
-def curves(document):
+def curves(document: EditorDocument) -> list[CurveSeries]:
     if document.data.get('bios', {}).get('display_only'):
         return []
     if document.data.get('format') == 'atombios-rabit-v1':
@@ -552,9 +555,9 @@ def curves(document):
         return _modern_curves(document)
     result = []
     lookup = document.by_key
-    def section_fields(section):
+    def section_fields(section: str) -> list[FieldBinding]:
         return [b for b in document.bindings if b.key.startswith(f'pp/{section}/') and '/header/' not in b.key]
-    def context(names):
+    def context(names: Collection[str]) -> list[FieldBinding]:
         return [b for b in document.bindings if b.key.startswith('pp/') and b.name in names]
     # PP7 indices name voltage lookup entries, not positions in another dependency table.
     caps = lookup.get('pp/header/0/PlatformCaps')

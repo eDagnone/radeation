@@ -5,7 +5,10 @@ Linux amdgpu/atom.c. This reader never executes bytecode or accesses hardware.
 Only proven immediate MMIO or audited indirect SMC assignments receive editable
 register bitfields.
 """
-from .binary import BiosError
+from collections.abc import Iterator
+
+from .binary import BiosError, Image
+from .gcn_fields import Fields
 
 
 # Linux v6.12 smu_7_0_1, smu_7_1_1 and smu_7_1_3 register headers.
@@ -29,7 +32,7 @@ _CLOCK = {
 }
 
 
-def _smc_io(image):
+def _smc_io(image: Image) -> bool:
     table = next((t for t in image.tables if t['kind'] == 'data' and t['index'] == 23), None)
     if table is None:
         return False
@@ -70,13 +73,13 @@ _FAN = {
 }
 
 
-def _operands(image, table):
+def _operands(image: Image, table: dict) -> Iterator[dict[str, int | None]]:
     """Walk an instruction prefix, stopping at control flow or unknown opcodes."""
     start, end = table['offset'], table['offset'] + table['size']
     cursor, port, register_base = start + 6, 0, 0
     selector = None
 
-    def read(size):
+    def read(size: int) -> tuple[int, int]:
         nonlocal cursor
         if cursor + size > end:
             raise BiosError('ATOM command operand exceeds its containing table')
@@ -146,7 +149,7 @@ def _operands(image, table):
                        if port == 5 and selector is not None else None)
 
 
-def parse(image, fields):
+def parse(image: Image, fields: Fields) -> None:
     smc_io = (image.u16(image.pcir + 4) == 0x1002 and
               image.u16(image.pcir + 6) in _SMC_CLOCK_DEVICES and _smc_io(image))
     for table in image.tables:

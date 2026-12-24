@@ -20,7 +20,7 @@ MOCK_ASSUMPTIONS = [
 
 def generate_cases(report: DescriptorReport):
     cases = []
-    def add(name, table, reason, inputs, evidence, path=None, offset=None, boundary=False):
+    def add(name, table, reason, inputs, evidence, path=None, offset=None, boundary: bool = False) -> None:
         needs = {30:('table30-transport',), 0:('table30-transport', 'root-transport'),
                  27:('profiling',), 69:('efuse-shifts',), 47:('signed-mask-shift',)}
         for name_required in needs.get(table, ()):
@@ -33,7 +33,7 @@ def generate_cases(report: DescriptorReport):
             case['target_offset'] = offset
         cases.append(case)
 
-    def reads(*pairs):
+    def reads(*pairs) -> list[dict]:
         return [dict(domain='MMIO', address=address, values=[value]) for address, value in pairs]
 
     modules = [d for d in report.descriptors if d.kind == 'vram-module']
@@ -79,7 +79,7 @@ def generate_cases(report: DescriptorReport):
     return cases
 
 
-def retained_failures(investigation):
+def retained_failures(investigation) -> list[dict]:
     """Keep the original observations as separate requests with original inputs."""
     return [dict(name=f'original-t{row["table"]}-s{row["seed"]}', table=row['table'], seed=row['seed'],
                  inputs=row.get('inputs', {}), original_failure=True,
@@ -88,7 +88,7 @@ def retained_failures(investigation):
             for row in investigation['original_failures']]
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--report', type=Path, required=True)

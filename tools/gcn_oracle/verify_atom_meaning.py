@@ -12,7 +12,7 @@ from pathlib import Path
 from radeation_cli.atom_decompile import decompile_rom
 
 
-def check_frame(summary, frame):
+def check_frame(summary: dict, frame: dict) -> tuple[list[dict], list[dict]]:
     if not summary['has_analyzed_return'] or frame['parameter_count'] < summary['required_ps_dwords']:
         return [], []
     checked, failures = [], []
@@ -34,7 +34,7 @@ def check_frame(summary, frame):
     return checked, failures
 
 
-def verify(rom, execution_report, profile=None):
+def verify(rom: Path, execution_report: dict, profile: dict | str | None = None) -> dict:
     data = rom.read_bytes()
     source_hash = hashlib.sha256(data).hexdigest()
     if source_hash != execution_report['source_sha256']:
@@ -82,7 +82,7 @@ def verify(rom, execution_report, profile=None):
                        'the check does not establish their completeness.')
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--execution-report', type=Path, required=True)

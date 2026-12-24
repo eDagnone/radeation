@@ -57,7 +57,7 @@ def parameters(image):
     relatives = {0x37: 0x0d, 0x3f: 0x15, 0x47: 0x1d, 0xbc: 0x4e, 0xc4: 0x56}
     result = []
 
-    def add(relative, low, bits, name, unit, description):
+    def add(relative, low, bits, name, unit, description) -> None:
         if compact:
             base = next((base for base in sorted(relatives, reverse=True) if relative >= base), None)
             relative = relatives[base] + relative - base

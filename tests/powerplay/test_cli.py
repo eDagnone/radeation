@@ -11,11 +11,11 @@ SOURCE = ROOT / 'tests/powerplay/reference/HD6970.ATI.2048.101124.rom.input.bin'
 
 
 class CliTests(unittest.TestCase):
-    def run_cli(self, *args):
+    def run_cli(self, *args: str | Path) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ, PYTHONPATH=str(ROOT))
         return subprocess.run([sys.executable, '-m', 'radeation_cli.powerplay.legacy', *map(str, args)], env=env, capture_output=True, text=True)
 
-    def test_read_write_format(self):
+    def test_read_write_format(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             doc, table, canonical = [Path(directory) / name for name in ('doc.json', 'out.bin', 'format.bin')]
             for args in (('read', SOURCE, doc), ('write', SOURCE, doc, table), ('format', SOURCE, canonical)):
@@ -24,7 +24,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(table.read_bytes(), canonical.read_bytes())
             self.assertEqual(json.loads(doc.read_text())['format'], 'atombios-powerplay-v1')
 
-    def test_output_safety_and_error_cleanup(self):
+    def test_output_safety_and_error_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'source.bin'
@@ -45,7 +45,7 @@ class CliTests(unittest.TestCase):
             self.assertFalse(list(root.glob('.powerplay-*')))
             self.assertEqual(self.run_cli('format', source, output, '--force').returncode, 0)
 
-    def test_document_cannot_be_output(self):
+    def test_document_cannot_be_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             doc = Path(directory) / 'edit.json'
             doc.write_text('{"format":"atombios-powerplay-v1"}')

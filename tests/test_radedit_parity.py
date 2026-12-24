@@ -19,7 +19,7 @@ CORPUS = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
 SOURCE = ROOT / 'tools/external/radedit/radedit11d-src'
 
 
-def fixture():
+def fixture() -> bytes:
     data = bytearray(base_combios())
     data[0x186:0x188] = (0x5144).to_bytes(2, 'little')
     data[0x100] = 4
@@ -37,7 +37,7 @@ def fixture():
 
 
 class ControlTests(unittest.TestCase):
-    def test_timing_controls_require_a_supported_legacy_device(self):
+    def test_timing_controls_require_a_supported_legacy_device(self) -> None:
         for device in (0x4e44, 0x5b60, 0x4150, 0x4e48, 0xffff):
             data = bytearray(base_combios())
             data[0x186:0x188] = device.to_bytes(2, 'little')
@@ -54,7 +54,7 @@ class ControlTests(unittest.TestCase):
         self.assertFalse(field(doc, 'boot.mclk')['editable'])
         self.assertFalse(any(f['path'].startswith('radedit.') for f in doc['fields']))
 
-    def test_timing_changes_recompute_clocks_with_gui_slider_rounding(self):
+    def test_timing_changes_recompute_clocks_with_gui_slider_rounding(self) -> None:
         data = bytearray(fixture())
         data[0x288:0x28a] = (15950).to_bytes(2, 'little')
         data[0x28a:0x28c] = (18050).to_bytes(2, 'little')
@@ -74,7 +74,7 @@ class ControlTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'metadata range'):
             rabit.import_document(doc)
 
-    def test_early_headers_noop_and_clock_write(self):
+    def test_early_headers_noop_and_clock_write(self) -> None:
         for revision in (4, 7, 8):
             data = bytearray(fixture())
             data[0x100] = revision
@@ -88,7 +88,7 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(int.from_bytes(edited[0x28a:0x28c], 'little'), 40500)
             self.assertEqual(sum(edited[:edited[2] * 512]) % 256, 0)
 
-    def test_font_bytes_and_alternate_sync(self):
+    def test_font_bytes_and_alternate_sync(self) -> None:
         data = fixture()
         for name, size in (('8x8', 2048), ('8x16', 4096)):
             doc = rabit.export_document(data)
@@ -102,7 +102,7 @@ class ControlTests(unittest.TestCase):
                 self.assertEqual(edited[0x3001:0x3011], raw[65 * 16:66 * 16])
             self.assertEqual(rabit.import_document(rabit.export_document(edited)), edited)
 
-    def test_every_refresh_choice_and_high_bit_replacement(self):
+    def test_every_refresh_choice_and_high_bit_replacement(self) -> None:
         for index, (resolution, values, _) in enumerate(REFRESH):
             for value in values:
                 data = bytearray(fixture())
@@ -111,7 +111,7 @@ class ControlTests(unittest.TestCase):
                 field(doc, 'display.refresh.' + resolution)['value'] = value
                 self.assertEqual(rabit.import_document(doc)[0x549 + index * 4], value)
 
-    def test_invalid_values_and_forged_aliases(self):
+    def test_invalid_values_and_forged_aliases(self) -> None:
         for path, value in (('display.font.8x8', 'zz'), ('display.font.8x16', 'ff'),
                             ('display.font.8x8', 123), ('radedit.cas', 4),
                             ('radedit.ddr_div', 0), ('display.refresh.800x600', 32),
@@ -125,7 +125,7 @@ class ControlTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             rabit.import_document(doc)
 
-    def test_overlaps_bounds_and_ambiguous_discovery(self):
+    def test_overlaps_bounds_and_ambiguous_discovery(self) -> None:
         for pointer in (0, 0x100, 0x200, 0x280, 0x400, 0x500, 0x2000, 0x7fff):
             data = bytearray(fixture())
             data[0x506:0x508] = pointer.to_bytes(2, 'little')
@@ -142,7 +142,7 @@ class ControlTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             rabit.export_document(bytes(data))
 
-    def test_timing_aliases_and_clock_conflicts(self):
+    def test_timing_aliases_and_clock_conflicts(self) -> None:
         for path, value, expected in (('radedit.cas', 3, 0x23), ('radedit.ddr_div', 1, 0x12)):
             doc = rabit.export_document(fixture())
             field(doc, path)['value'] = value
@@ -154,7 +154,7 @@ class ControlTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'separate imports'):
             rabit.import_document(doc)
 
-    def test_cli_export_edit_import_and_decompile(self):
+    def test_cli_export_edit_import_and_decompile(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             source, document, output = (Path(tmp) / name for name in ('source.rom', 'edit.json', 'result.rom'))
             source.write_bytes(fixture())
@@ -173,7 +173,7 @@ class ControlTests(unittest.TestCase):
             lifted = json.loads(run('combios', 'decompile', output, '--json'))
             self.assertEqual(next(f['value'] for f in lifted['controls'] if f['path'] == 'display.refresh.640x480'), 16)
 
-    def test_pll_truncation_and_refresh_structure(self):
+    def test_pll_truncation_and_refresh_structure(self) -> None:
         data = bytearray(fixture())
         data[0x146:0x148] = (0x7fff).to_bytes(2, 'little')
         data[0x7fff] = 0x0a
@@ -189,7 +189,7 @@ class ControlTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'overlap'):
             rabit.export_document(bytes(data))
 
-    def test_decompiler_reveals_controls_without_claiming_old_native_effects(self):
+    def test_decompiler_reveals_controls_without_claiming_old_native_effects(self) -> None:
         result = combios_decompile.decompile(fixture())
         paths = {f['path'] for f in result['controls']}
         self.assertIn('display.font.8x16', paths)
@@ -203,7 +203,7 @@ class ControlTests(unittest.TestCase):
                      'Optional RadEdit source, clang++ and BIOS corpus are required')
 class RadEditOracleTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         (ROOT / '.audit').mkdir(exist_ok=True)
         cls.temp = tempfile.TemporaryDirectory(prefix='radedit-oracle-', dir=ROOT / '.audit')
         cls.scratch = Path(cls.temp.name)
@@ -230,7 +230,7 @@ class RadEditOracleTests(unittest.TestCase):
             raise unittest.SkipTest('No shared early Radeon BIOS corpus samples')
 
     @classmethod
-    def tearDownClass(cls):
+    def tearDownClass(cls) -> None:
         cls.temp.cleanup()
 
     def oracle(self, path, operation, value):
@@ -239,7 +239,7 @@ class RadEditOracleTests(unittest.TestCase):
                        check=True, capture_output=True)
         return output.read_bytes()
 
-    def test_editor_and_standalone_decompile_have_no_editable_bit_overlap(self):
+    def test_editor_and_standalone_decompile_have_no_editable_bit_overlap(self) -> None:
         for path, doc, _ in self.samples:
             result = combios_decompile.decompile(path.read_bytes())
             for name, fields in (('editor', doc['fields']),
@@ -255,7 +255,7 @@ class RadEditOracleTests(unittest.TestCase):
                             self.assertFalse(bit in occupied, (path.name, name, item['path'], occupied.get(bit)))
                             occupied[bit] = item['path']
 
-    def test_all_controls_against_original_core(self):
+    def test_all_controls_against_original_core(self) -> None:
         comparisons = 0
         for path, original, info in self.samples:
             data = path.read_bytes()
@@ -311,7 +311,7 @@ class RadEditOracleTests(unittest.TestCase):
                 comparisons += 1
         self.assertGreater(comparisons, 20)
 
-    def test_fingerprints_only_exclude_fixed_control_payloads(self):
+    def test_fingerprints_only_exclude_fixed_control_payloads(self) -> None:
         for path, doc, _ in self.samples:
             source = path.read_bytes()
             if combios.native_profile(source) is None:
@@ -328,7 +328,7 @@ class RadEditOracleTests(unittest.TestCase):
             changed[font_code + 6:font_code + 8] = (0x7489).to_bytes(2, 'little')
             self.assertIsNone(combios.native_profile(changed))
 
-    def test_trailing_bytes_and_prior_json_migration(self):
+    def test_trailing_bytes_and_prior_json_migration(self) -> None:
         for path, doc, _ in self.samples:
             source = path.read_bytes()
             legacy = rabit.export_document(source, _radedit_controls=False)
@@ -344,7 +344,7 @@ class RadEditOracleTests(unittest.TestCase):
                 self.assertEqual(edited[size:], source[size:])
                 self.assertEqual(sum(edited[:size]) % 256, 0)
 
-    def test_new_clock_models_match_radedit_quantization(self):
+    def test_new_clock_models_match_radedit_quantization(self) -> None:
         tested = 0
         for path, original, info in self.samples:
             control = original['bios']['clock_control']

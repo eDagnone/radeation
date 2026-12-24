@@ -5,8 +5,10 @@ YAABE is only a development oracle. Register encodings remain encoded values.
 """
 import json
 from pathlib import Path
+from typing import Any
 
-from .binary import BiosError
+from .binary import BiosError, Image
+from .gcn_fields import Fields
 from .memory_timing_names import MODE_REGISTER_TIMING_NAMES, timing_name
 
 _LAYOUTS = json.loads(Path(__file__).with_name('gcn_vram_layouts.json').read_text())
@@ -27,7 +29,7 @@ _CYCLE_REFERENCE = ('https://github.com/Eliovp/amdmemorytweak/blob/'
                     '616184b07bcae346f67c5d71d263e315d4b6b422/linux/AmdMemTweak.cpp')
 
 
-def _timing_description(type_name, field, label):
+def _timing_description(type_name: str, field: str, label: str) -> str | None:
     """Attach timing semantics only where the register profile identifies them."""
     direct = ((type_name == 'mc_seq_ras_timing_6_0'
                and field in ('trcdw', 'trcdwa', 'trcdr', 'trcdra', 'trrd', 'trc'))
@@ -55,12 +57,12 @@ def _timing_description(type_name, field, label):
     return None
 
 
-def _reserved(name):
+def _reserved(name: str) -> bool:
     return any(word in name.lower() for word in ('rsv', 'reserve', 'rfu', 'unknown'))
 
 
 class _Parser:
-    def __init__(self, image, fields, table):
+    def __init__(self, image: Image, fields: Fields, table: dict) -> None:
         self.image = image
         self.fields = fields
         self.base = table['offset']
@@ -68,22 +70,22 @@ class _Parser:
         self.gmc = _LAYOUTS['pci_gmc'].get(str(image.u16(image.pcir + 6)))
         self.modules = []
 
-    def span(self, offset, size, start=None, end=None):
+    def span(self, offset: int, size: int, start: int | None = None, end: int | None = None) -> bytes:
         start = self.base if start is None else start
         end = self.end if end is None else end
         if offset < start or size < 0 or offset + size > end:
             raise BiosError(f'VRAM range {offset:#x}+{size:#x} exceeds its containing structure')
         return self.image.span(offset, size)
 
-    def uint(self, offset, size=2):
+    def uint(self, offset: int, size: int = 2) -> int:
         return int.from_bytes(self.span(offset, size), 'little')
 
-    def add(self, path, group, name, offset, size, **kwargs):
+    def add(self, path: str, group: str, name: str, offset: int, size: int, **kwargs: Any) -> dict:
         self.span(offset, size)
         return self.fields.add(path, group, name, offset, size, **kwargs)
 
-    def union(self, path, group, name, offset, type_name, *, editable=True,
-              reason=None, raw=True):
+    def union(self, path: str, group: str, name: str, offset: int, type_name: str, *,
+              editable: bool = True, reason: str | None = None, raw: bool = True) -> None:
         shape = _UNIONS[type_name]
         if raw:
             self.add(path + '/raw', group, name, offset, shape['size'], editable=False,
@@ -100,7 +102,7 @@ class _Parser:
                      description=_timing_description(type_name, field, label),
                      signed=type_name == 'gddr5_mr2' and not reserved)
 
-    def module(self, number, offset, version, bound):
+    def module(self, number: int, offset: int, version: int, bound: int) -> int:
         minimum = 33 if version == 7 else 45
         self.span(offset, minimum, end=bound)
         size = self.uint(offset + 4)
@@ -166,7 +168,8 @@ class _Parser:
         self.modules.append(memory_type)
         return end
 
-    def register(self, path, group, index, offset, *, timing=None, memory_type=None, indirect=False):
+    def register(self, path: str, group: str, index: int, offset: int, *,
+                 timing: str | None = None, memory_type: int | None = None, indirect: bool = False) -> None:
         if timing:
             shape = _TIMING_TYPES.get(index)
             if index == 0xA2A and timing == 'polaris':
@@ -207,7 +210,7 @@ class _Parser:
         self.add(path + '/raw', group, name, offset, 4, editable=False,
                  reason='Unknown or ambiguous register layout; retained as a raw word')
 
-    def block(self, name, offset, bound):
+    def block(self, name: str, offset: int, bound: int) -> None:
         self.span(offset, 4, end=bound)
         index_size, stride = self.uint(offset), self.uint(offset + 2)
         if index_size < 3 or index_size % 3 or stride < 4 or stride % 4:
@@ -286,7 +289,7 @@ class _Parser:
             row += 1
             position += stride
 
-    def remap(self, offset, tiles, bound):
+    def remap(self, offset: int, tiles: int, bound: int) -> None:
         self.span(offset, tiles * 34, end=bound)
         for tile in range(tiles):
             start = offset + tile * 34
@@ -303,7 +306,7 @@ class _Parser:
                                'mc_seq_bit_remap_b0_d0_6_0')
 
 
-def parse(image, fields):
+def parse(image: Image, fields: Fields) -> None:
     """Add fields from the live master-directory VRAM pointer, if present."""
     table = next((t for t in image.tables if t['kind'] == 'data' and t['index'] == 28), None)
     if table is None:

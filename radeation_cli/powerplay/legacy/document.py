@@ -10,13 +10,13 @@ LABELS = {'None': 0, 'Battery': 1, 'Balanced': 3, 'Performance': 5}
 DEFAULT_CLOCKS = {'R600': 1, 'RV630': 3, 'RS780': 1, 'Kong': 8, 'Evergreen': 3, 'NI': 3, 'Cayman': 3, 'SI': 3}
 
 
-def index(value, count, name='index'):
+def index(value: object, count: int, name: str = 'index') -> int:
     if type(value) is not int or not 0 <= value < count:
         raise PowerPlayError(f'Invalid {name}')
     return value
 
 
-def operate(table, operation):
+def operate(table: Table, operation: dict) -> None:
     if not isinstance(operation, dict):
         raise PowerPlayError('Each operation must be an object')
     action = operation.get('action')
@@ -92,11 +92,11 @@ def operate(table, operation):
         raise PowerPlayError(f'Unknown operation: {action}')
 
 
-def read_document(data):
+def read_document(data: bytes | bytearray) -> dict:
     return Table.parse(data).describe()
 
 
-def write_table(data, document):
+def write_table(data: bytes | bytearray, document: dict) -> bytes:
     if not isinstance(document, dict) or document.get('format') != 'atombios-powerplay-v1':
         raise PowerPlayError('Unknown JSON format')
     table = Table.parse(data)
@@ -119,5 +119,5 @@ def write_table(data, document):
         raise PowerPlayError(f'Malformed PowerPlay edit: {error}') from error
 
 
-def canonicalize_table(data):
+def canonicalize_table(data: bytes | bytearray) -> bytes:
     return Table.parse(data).encode()

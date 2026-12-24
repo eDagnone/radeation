@@ -23,7 +23,7 @@ class BiosError(ValueError):
 
 
 class Image:
-    def __init__(self, data: bytes, *, strict: bool = True):
+    def __init__(self, data: bytes, *, strict: bool = True) -> None:
         self.data = bytes(data)
         if len(data) < 512 or len(data) > 16 * 1024 * 1024:
             raise BiosError('ROM length must be between 512 bytes and 16 MiB')

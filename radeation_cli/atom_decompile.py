@@ -8,17 +8,22 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
 import re
+from typing import Literal, TYPE_CHECKING
 
 from .atom_disasm import disassemble_rom, disassemble_table
 from .atom_ir import (BasicBlock, Expr, Function, Operation, Program, Source,
                       Terminator, binary, constant, intrinsic, variable)
 from .binary import BiosError, Image
 from .atom_rom_data import classify_spans
+
+if TYPE_CHECKING:
+    from .atom_routine_summary import SummaryLimits
 
 
 _SPECIAL_WS = {0x40: ('quotient', 32), 0x41: ('remainder', 32),
@@ -86,19 +91,21 @@ def _extract(value: Expr, operand: dict) -> Expr:
 
 
 class _Lifter:
-    def __init__(self, table: dict, raw: bytes, present: set[int]):
+    def __init__(self, table: dict, raw: bytes, present: set[int]) -> None:
         self.table, self.raw, self.present = table, raw, present
         self.operations: list[Operation] = []
         self.source: Source | None = None
         self.serial = 0
         self.flag_expressions: dict[tuple[int, str], Expr] = {}
 
-    def emit(self, kind, *, target=None, value=None, arguments=(), name='',
-             volatile=False, details=None):
+    def emit(self, kind: Literal['assign', 'read', 'write', 'call', 'effect', 'noop', 'unlifted'],
+             *, target: Expr | None = None, value: Expr | None = None,
+             arguments: Iterable[Expr] = (), name: str = '', volatile: bool = False,
+             details: dict | None = None) -> None:
         self.operations.append(Operation(kind, self.source, target, value,
                                          tuple(arguments), name, volatile, details or {}))
 
-    def temporary(self, value: Expr, *, read=False, volatile=False, stem='t') -> Expr:
+    def temporary(self, value: Expr, *, read: bool = False, volatile: bool = False, stem: str = 't') -> Expr:
         self.serial += 1
         target = variable(f'{stem}_{self.source.table_offset:04x}_{self.serial}', value.bits)
         self.emit('read' if read else 'assign', target=target, value=value, volatile=volatile)
@@ -136,7 +143,7 @@ class _Lifter:
     def read(self, operand: dict) -> Expr:
         return _extract(self.read_full(operand), operand)
 
-    def write(self, operand: dict, value: Expr, saved: Expr | None):
+    def write(self, operand: dict, value: Expr, saved: Expr | None) -> None:
         space, index = operand['space'], operand['value']
         if operand['bits'] != 32:
             if saved is None:
@@ -280,7 +287,7 @@ def _condition(name: str, equal: Expr | None = None, above: Expr | None = None) 
 
 
 def _recover_flags(blocks: list[BasicBlock], instructions: dict[int, dict],
-                   expressions: dict[tuple[int, str], Expr]):
+                   expressions: dict[tuple[int, str], Expr]) -> None:
     """Unique reaching definitions only. Calls conservatively clobber both flags."""
     predecessors = defaultdict(set)
     for block in blocks:
@@ -607,10 +614,10 @@ def render_function(function: Function, annotations: dict[tuple[int, int], list[
     emitted_sources = set()
     gotos = 0
 
-    def append(text: str, indent: int = 2):
+    def append(text: str, indent: int = 2) -> None:
         lines.append(' ' * indent + text)
 
-    def source_marker(source: Source, indent: int):
+    def source_marker(source: Source, indent: int) -> None:
         if source.table_offset in emitted_sources:
             return
         emitted_sources.add(source.table_offset)
@@ -625,7 +632,7 @@ def render_function(function: Function, annotations: dict[tuple[int, int], list[
                    f'{" at " + hex(address) if address is not None else ""}; '
                    f'{fields + "; " if fields else ""}symbolic execution is not guaranteed */', indent)
 
-    def operations(block: BasicBlock, indent: int):
+    def operations(block: BasicBlock, indent: int) -> None:
         by_source = defaultdict(list)
         for operation in block.operations:
             by_source[operation.source.table_offset].append(operation)
@@ -637,16 +644,16 @@ def render_function(function: Function, annotations: dict[tuple[int, int], list[
             elif block.terminator.source != source:
                 source_marker(source, indent)
 
-    def term_marker(block: BasicBlock, indent: int):
+    def term_marker(block: BasicBlock, indent: int) -> None:
         if block.terminator.source:
             source_marker(block.terminator.source, indent)
 
-    def goto(target: int, indent: int):
+    def goto(target: int, indent: int) -> None:
         nonlocal gotos
         gotos += 1
         append(f'goto {_label(target)};', indent)
 
-    def terminal(block: BasicBlock, indent: int):
+    def terminal(block: BasicBlock, indent: int) -> None:
         term = block.terminator
         term_marker(block, indent)
         if term.kind == 'return':
@@ -757,7 +764,7 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
                   summary_parameters: dict[int, int] | None = None,
                   summary_context: dict[str, int] | None = None,
                   summary_read_constraints: dict[tuple[str, int], tuple[int, int] | int] | None = None,
-                  summary_limits=None) -> Program:
+                  summary_limits: SummaryLimits | None = None) -> Program:
     """Decompile each present table. Optional may-effects analyze only one bounded entry."""
     image = Image(data)
     profile = _load_profile(data, image, profile)

@@ -1,4 +1,5 @@
 """Legacy PPGen table ownership, parsing, and canonical serialization."""
+from collections.abc import Sequence
 from dataclasses import dataclass
 import hashlib
 from .binary import PowerPlayError, extract_table, pack, put, read, span
@@ -38,12 +39,12 @@ class State:
     active_count: int | None = None
 
     @property
-    def count(self):
+    def count(self) -> int:
         return len(self.clocks) if self.active_count is None else self.active_count
 
 
 class Table:
-    def __init__(self, asic, variable=False):
+    def __init__(self, asic: str, variable: bool = False) -> None:
         if asic not in ASICS:
             raise PowerPlayError(f'Unsupported ASIC {asic}')
         self.asic = asic
@@ -62,7 +63,7 @@ class Table:
         self.source = b''
         self.max_clocks = 16
 
-    def append_record(self, key, values):
+    def append_record(self, key: str, values: Sequence[int]) -> None:
         _, codec, _, fields = RECORD_TABLES[key]
         codec.encode([values])
         record = [Parameter(name, label, value) for (name, label), value in zip(fields, values)]
@@ -70,7 +71,7 @@ class Table:
             self.records[key] = []
         self.records[key].append(record)
 
-    def all_parameters(self):
+    def all_parameters(self) -> dict[str, Parameter]:
         result = dict(self.parameters)
         result.update({f'thermalController.{key}': p for key, p in self.thermal.parameters.items()})
         if self.fan:
@@ -89,12 +90,12 @@ class Table:
                 result.update({f'{root}.{array}[{i}].{member}[{j}]': p for j, p in enumerate(record)})
         return result
 
-    def describe(self):
+    def describe(self) -> dict:
         return {'format': 'atombios-powerplay-v1', 'source_sha256': hashlib.sha256(self.source).hexdigest(),
                 'asic': self.asic, 'parameters': {key: p.describe(self.asic) for key, p in self.all_parameters().items()},
                 'operations': []}
 
-    def default_clock_count(self):
+    def default_clock_count(self) -> int:
         if self.asic == 'Kong':
             return next(p.value for p in self.parameters.values() if p.name == 'NumberOfActiveHardwareLevels')
         if self.asic == 'Sumo':
@@ -105,7 +106,7 @@ class Table:
         return counts[self.asic]
 
     @classmethod
-    def parse(cls, data):
+    def parse(cls, data: bytes | bytearray) -> "Table":
         source = extract_table(data)
         raw = source[:read(source, 0, 2)]
         span(raw, 0, 37)
@@ -184,7 +185,7 @@ class Table:
             table._parse_records(raw, 'cacLeakage', 78)
         return table
 
-    def _parse_records(self, raw, key, offset):
+    def _parse_records(self, raw: bytes, key: str, offset: int) -> None:
         start = read(raw, offset, 2)
         if start:
             count = read(raw, start, 1)
@@ -192,7 +193,7 @@ class Table:
             for values in codec.decode(span(raw, start + 1, count * codec.size)):
                 self.append_record(key, values)
 
-    def _record_bytes(self, key):
+    def _record_bytes(self, key: str) -> bytes:
         records = self.records[key]
         if records is None:
             return b''
@@ -204,7 +205,7 @@ class Table:
         output = RECORD_TABLES[key][1].encode(values)
         return output if key == 'customThermalPolicy' else pack(len(records), 1) + output
 
-    def encode(self):
+    def encode(self) -> bytes:
         if not self.states or any(not state.clocks or state.count <= 0 or state.count > len(state.clocks) for state in self.states):
             raise PowerPlayError('A table requires states with clocks')
         counts = {state.count for state in self.states}

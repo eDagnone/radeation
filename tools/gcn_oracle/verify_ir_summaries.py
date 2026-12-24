@@ -48,7 +48,7 @@ def observation_paths(result):
     return paths
 
 
-def raw_observations(result):
+def raw_observations(result) -> list[dict]:
     if 'raw-hardware-events-v1' not in getattr(result, 'capabilities', ()):
         raise ValueError('independent oracle lacks raw-hardware-events-v1 capability')
     paths = observation_paths(result)
@@ -76,7 +76,7 @@ def predict(summary, reads, bindings):
         bound = dict(bindings)
         cursor, writes, calls, hardware = 0, [], [], []
         seen_names, seen_identities = set(), set()
-        def consume(effects, repeated=False):
+        def consume(effects, repeated: bool = False) -> None:
             nonlocal cursor
             for effect in effects:
                 if effect.guard is not None and not expression_value(effect.guard, bound):
@@ -199,7 +199,7 @@ def compare_prediction(predicted, result):
     return found or difference(predicted['calls'], [(c['table'], c['parameter_base']) for c in descendant_invocations], 'calls')
 
 
-def validate_summary(summary, program, data):
+def validate_summary(summary, program, data) -> None:
     canonical = summarize_routine(program, data, summary.table_index,
                                  entry_parameters=dict(summary.entry_parameters),
                                  entry_context=dict(summary.entry_context), entry_scratch=dict(summary.entry_scratch), read_constraints={(d, a): (m, v) for d, a, m, v in summary.read_constraints}, limits=summary.limits)
@@ -228,7 +228,7 @@ def cases(data):
                 dict(domain='MMIO', address=0x180, values=[test, divisor])]))
 
 
-def verify(rom, oracle=None, compiled=None, *, selected_cases=None):
+def verify(rom, oracle=None, compiled=None, *, selected_cases=None) -> dict:
     data = rom.read_bytes()
     program = decompile_rom(data)
     executable_ir = program.to_dict()
@@ -291,7 +291,7 @@ def verify(rom, oracle=None, compiled=None, *, selected_cases=None):
                 limitation='Each executor independently supplies physical raw reads, including selectors; predictions use no observed return/write values and compare full state plus ordered mixed hardware events.')
 
 
-def main():
+def main() -> bool:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--oracle', type=Path)

@@ -29,10 +29,10 @@ CASES = (
 
 class EarlyAtiGraphTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_numeric_timing_and_tv_cells_accept_integer_edits(self):
+    def test_numeric_timing_and_tv_cells_accept_integer_edits(self) -> None:
         for filename, *_ in CASES:
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
@@ -90,7 +90,7 @@ class EarlyAtiGraphTests(unittest.TestCase):
                     self.assertEqual(reopened.by_key[key].value, values[-1])
                 window.close()
 
-    def test_device_fields_edit_through_table_save_and_reopen(self):
+    def test_device_fields_edit_through_table_save_and_reopen(self) -> None:
         for (filename, *_), device_id in zip(CASES, (0x7101, 0x5b62, 0x4e44)):
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
@@ -115,7 +115,7 @@ class EarlyAtiGraphTests(unittest.TestCase):
                 self.assertTrue(reopened.by_key['boot.sclk'].editable)
                 window.close()
 
-    def test_memory_and_features_edit_undo_save_and_reopen(self):
+    def test_memory_and_features_edit_undo_save_and_reopen(self) -> None:
         for filename, *_ in CASES:
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
@@ -158,7 +158,7 @@ class EarlyAtiGraphTests(unittest.TestCase):
                     self.assertEqual(reopened.by_key[key].value, value)
                 window.close()
 
-    def test_graphs_draw_edit_undo_and_save(self):
+    def test_graphs_draw_edit_undo_and_save(self) -> None:
         for filename, title, expected, key in CASES:
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()

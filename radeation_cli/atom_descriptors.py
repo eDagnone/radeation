@@ -5,6 +5,7 @@ certify a register value, module, or configuration for physical hardware.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 import json
@@ -104,7 +105,7 @@ class DescriptorReport:
     consumer_matches: tuple[ConsumerMatch, ...] = ()
     indirect_source: RawRange | None = None
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         return asdict(self)
 
 
@@ -119,7 +120,7 @@ def decode_descriptors(data: bytes) -> DescriptorReport:
         report.diagnostics.append(str(error))
         return report
 
-    def span(offset, size):
+    def span(offset: int, size: int) -> RawRange:
         raw = image.span(offset, size)
         return RawRange(offset, size, raw.hex(), sha256(raw).hexdigest())
 
@@ -139,10 +140,12 @@ def decode_descriptors(data: bytes) -> DescriptorReport:
     except BiosError:
         pass
 
-    def finish():
+    def finish() -> DescriptorReport:
         descriptors = {d.id: d for d in report.descriptors}
         caps = []
-        def add(name, tables=(), dependencies=(), valid=True, reason='', schemas=(), unavailable_status='invalid'):
+        def add(name: str, tables: tuple[int, ...] = (), dependencies: tuple[str, ...] = (),
+                valid: bool = True, reason: str = '', schemas: tuple[DecodedDescriptor, ...] = (),
+                unavailable_status: str = 'invalid') -> None:
             evidence = tuple(matches[t] for t in tables)
             deps = [next(c for c in caps if c.name == n) for n in dependencies]
             status = (unavailable_status if not valid else 'invalid' if any(m.status == 'invalid' for m in evidence) or
@@ -218,7 +221,7 @@ def decode_descriptors(data: bytes) -> DescriptorReport:
                                 else 'unsupported-consumer')
         return report
 
-    def consumer(table, offsets, claim):
+    def consumer(table: int, offsets: Iterable[int], claim: str) -> ConsumerEvidence:
         if table == 30 and matches[30].variant == 'tonga':
             offsets = (9, 0xb8, 0xbb, 0xc0, 0xc2, 0xc7)
             claim = 'table62 module pointer; PS0=module[0x16]<<24 (tuning set ID); data28+u16(+4); calls table18'
@@ -277,7 +280,7 @@ def decode_descriptors(data: bytes) -> DescriptorReport:
         EntryRequirement('signed-mask-shift', 47, 'MMIO[0xaf0] low byte <= 30 for reference-defined signed mask construction', (mask_consumer,)),
     ]
 
-    def within(table, offset, size):
+    def within(table: dict, offset: int, size: int) -> RawRange:
         if offset < table['offset'] or offset + size > table['offset'] + table['size']:
             raise BiosError(f'descriptor range {offset:#x}+{size:#x} exceeds data table {table["index"]}')
         return span(offset, size)
@@ -429,7 +432,7 @@ def assess_inputs(report: DescriptorReport, result, reference) -> InputAssessmen
     blocks = {d.source.rom_offset for d in report.descriptors if d.kind == 'init-register-block'}
     findings = []
     requirements = {r.id for r in report.requirements}
-    def record(requirement, value, supported, evidence):
+    def record(requirement: str, value: int | dict[str, int], supported: bool, evidence: dict) -> None:
         if requirement not in requirements:
             return
         findings.append(dict(requirement=requirement, value=value,
@@ -464,7 +467,7 @@ def assess_inputs(report: DescriptorReport, result, reference) -> InputAssessmen
     return InputAssessment(classification, tuple(findings))
 
 
-def target_visited(result, path, offset=None):
+def target_visited(result, path: list[int], offset: int | None = None) -> bool:
     """Check the actual invocation ancestry, including incomplete prefixes."""
     stack, seen = [], set()
     for visit in result.visits:

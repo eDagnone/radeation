@@ -14,7 +14,7 @@ from radeation_cli.powerplay.legacy.document import read_document, write_table
 VECTORS = ROOT / 'tests/powerplay/reference/edits/vectors.json.gz'
 
 
-def compare_case(raw, case):
+def compare_case(raw: bytes, case: dict) -> str | None:
     try:
         actual = write_table(raw, case['document'])
     except PowerPlayError as error:
@@ -28,7 +28,7 @@ def compare_case(raw, case):
     return f'binary mismatch at {first}, Python length {len(actual)}, expected length {len(expected)}'
 
 
-def compare_source(raw, expected):
+def compare_source(raw: bytes, expected: dict) -> str | None:
     try:
         actual = read_document(raw)
     except PowerPlayError as error:
@@ -40,7 +40,7 @@ def compare_source(raw, expected):
     return None
 
 
-def verify(payload):
+def verify(payload: dict) -> list[dict[str, str]]:
     failures = []
     for source, expected in payload['source_documents'].items():
         error = compare_source(bytes.fromhex(payload['sources'][source]), expected)
@@ -53,7 +53,7 @@ def verify(payload):
     return failures
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     payload = json.loads(gzip.decompress(VECTORS.read_bytes()))

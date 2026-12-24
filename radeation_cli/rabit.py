@@ -55,7 +55,7 @@ def supports(data):
     return data[0x30:0x3a] == b' 761295520'
 
 
-def _parse(data, *, radedit_controls=True):
+def _parse(data, *, radedit_controls: bool = True) -> tuple:
     if len(data) > 65536:
         raise BiosError('RaBiT support is limited to early ROM images up to 64 KiB')
     images = pci_images(data)
@@ -275,7 +275,7 @@ def _parse(data, *, radedit_controls=True):
     return layout, fields.items, pp_records
 
 
-def export_document(data, *, _radedit_controls=True):
+def export_document(data, *, _radedit_controls: bool = True) -> dict:
     layout, fields, _ = _parse(data, radedit_controls=_radedit_controls)
     decompiler = None
     if layout['kind'] == 'ATOM':
@@ -617,14 +617,14 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
     return output
 
 
-def _normalize_identity(result, source, layout):
+def _normalize_identity(result, source, layout) -> None:
     # Device-tab handlers 0x411330, 0x411450 and 0x411c10 keep aliases
     # synchronized only when each alias matches the identity being replaced.
     atom = layout['kind'] == 'ATOM'
     header = layout['header']
     pcir = layout['pci_images'][0]['pcir']
 
-    def update_aliases(primary, aliases):
+    def update_aliases(primary, aliases) -> None:
         old, new = source[primary:primary + 2], result[primary:primary + 2]
         if old != new:
             for offset in aliases:
@@ -652,7 +652,7 @@ def _normalize_identity(result, source, layout):
     update_aliases(vendor, (0x74, 0x76, pcir + 4))
 
 
-def _normalize_clocks(result, source, layout, records, *, changed_only=False):
+def _normalize_clocks(result, source, layout, records, *, changed_only: bool = False) -> None:
     atom = layout['kind'] == 'ATOM'
     clock = layout['clock']
     width, step = (4, 500) if atom else (2, 50)

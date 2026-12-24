@@ -4,6 +4,7 @@ This executes semantic expressions and CFG edges, never original ATOM opcodes.
 Its mock IO matches build_atom_interpreter.py for differential verification.
 """
 import operator
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 
 from radeation_cli.binary import Image
@@ -32,15 +33,16 @@ class ExecutionResult:
     physical_reads: list = field(default_factory=list)
     hardware_events: list = field(default_factory=list)
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         return asdict(self)
 
-    def semantic(self):
+    def semantic(self) -> dict:
         return dict(writes=self.writes, final=self.final, calls=self.calls)
 
 
 class Machine:
-    def __init__(self, data, program, seed=0, max_steps=20000, inputs=None):
+    def __init__(self, data: bytes, program: dict, seed: int = 0,
+                 max_steps: int = 20000, inputs: dict | None = None) -> None:
         self.data, self.image = data, Image(data)
         self.functions = {f['table']['index']: f for f in program['functions']}
         self.ctx = dict.fromkeys(('quotient', 'remainder', 'data_block', 'shift', 'fb_base',
@@ -69,7 +71,7 @@ class Machine:
             self.read_overrides[key] = [[value & MASK for value in item['values']], 0]
         self.methods = self.iio_methods()
 
-    def iio_methods(self):
+    def iio_methods(self) -> dict[int, bytes]:
         table = next((t for t in self.image.tables if t['kind'] == 'data' and t['index'] == 23), None)
         if table is None:
             return {}
@@ -90,7 +92,7 @@ class Machine:
             p += 3
         return methods
 
-    def hardware_event(self, event, domain, address, value):
+    def hardware_event(self, event: str, domain: str, address: int, value: int) -> None:
         record = dict(event=event, sequence=len(self.hardware_events),
                       visit_index=len(self.visits) - 1,
                       call=self.call_stack[-1] if self.call_stack else 0,
@@ -101,7 +103,7 @@ class Machine:
         if event == 'read':
             self.physical_reads.append(record.copy())
 
-    def physical_read(self, domain, address):
+    def physical_read(self, domain: str, address: int) -> int:
         if domain == 'MMIO' and 0x80 <= address <= 0x8e and address % 2 == 0:
             value = self.selectors[(address - 0x80) // 2]
             self.hardware_event('read', domain, address, value)
@@ -118,7 +120,7 @@ class Machine:
         self.reads.append(dict(visit_index=len(self.visits) - 1, table=self.site[0], offset=self.site[1], domain=domain, address=address, value=value))
         return value
 
-    def physical_write(self, domain, address, value):
+    def physical_write(self, domain: str, address: int, value: int) -> None:
         value &= MASK
         if domain == 'MMIO' and 0x80 <= address <= 0x8e and address % 2 == 0:
             self.selectors[(address - 0x80) // 2] = value
@@ -127,7 +129,7 @@ class Machine:
         self.write_events.append(dict(visit_index=len(self.visits) - 1,
                                       call=self.visits[-1]["call"], write_index=len(self.trace) - 1))
 
-    def iio(self, method, index, attr, value):
+    def iio(self, method: int, index: int, attr: int, value: int) -> int:
         if method not in self.methods:
             return 0
         raw, p, temp = self.methods[method], 0, 0xcdcdcdcd
@@ -163,18 +165,18 @@ class Machine:
                     raise ExecutionStopped('unsupported IIO operation')
                 temp &= MASK
 
-    def reg_read(self, mode, address, attr):
+    def reg_read(self, mode: int, address: int, attr: int) -> int:
         if mode == 0:
             return self.physical_read('MMIO', address)
         return self.iio(mode & 0x7f, address, attr, 0) if mode & 0x80 else 0
 
-    def reg_write(self, mode, address, attr, value):
+    def reg_write(self, mode: int, address: int, attr: int, value: int) -> None:
         if mode == 0:
             self.physical_write('MMIO', address, value << 2 if address == 0 else value)
         elif mode & 0x80:
             self.iio(mode & 0xff, address, attr, value)
 
-    def intrinsic(self, name, args, local):
+    def intrinsic(self, name: str, args: Sequence[int], local: dict) -> int | None:
         if name in ('u8', 'u16', 'u32', 'u64'):
             return args[0] & ((1 << int(name[1:])) - 1)
         if name == 'extract':
@@ -240,7 +242,7 @@ class Machine:
             return 0
         raise ExecutionStopped(f'unknown semantic intrinsic {name}')
 
-    def expression(self, expr, local):
+    def expression(self, expr: dict, local: dict) -> int | None:
         kind, value, args = expr['kind'], expr['value'], expr['args']
         if kind == 'constant':
             result = value
@@ -265,7 +267,7 @@ class Machine:
             raise ExecutionStopped(f'unknown expression {kind}')
         return result & ((1 << expr['bits']) - 1) if isinstance(result, int) else result
 
-    def assign(self, target, value, local):
+    def assign(self, target: dict, value: int, local: dict) -> None:
         name = target['value']
         value &= (1 << target['bits']) - 1
         if name.startswith('ctx.'):
@@ -273,7 +275,7 @@ class Machine:
         else:
             local[name] = value
 
-    def call(self, index, base=0, count=256, depth=0):
+    def call(self, index: int, base: int = 0, count: int = 256, depth: int = 0) -> None:
         if depth >= 16:
             raise ExecutionStopped('call depth bound')
         if index not in self.functions:
@@ -331,7 +333,7 @@ class Machine:
             else:
                 raise ExecutionStopped('invalid CFG terminator')
 
-    def result(self, error=None):
+    def result(self, error: str | None = None) -> ExecutionResult:
         classification = 'complete'
         if error:
             classification = ('truncated' if 'bound' in error else

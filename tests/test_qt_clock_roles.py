@@ -23,15 +23,15 @@ ASUS = 'HD3450.Asus.512.080905.rom'
 
 class ClockRoleTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def graph(self, name=ASUS):
+    def graph(self, name=ASUS) -> tuple:
         document = EditorDocument.load(ROOT / 'bios' / name)
         series = next(g for g in curves(document) if g.clock_record_axis)
         return document, CurveWidget(document, series)
 
-    def test_real_rom_roles_are_state_references_not_clock_ranking(self):
+    def test_real_rom_roles_are_state_references_not_clock_ranking(self) -> None:
         document, widget = self.graph()
         labels = clock_record_labels(document)
         self.assertEqual(labels[0], 'Boot')
@@ -48,11 +48,11 @@ class ClockRoleTests(unittest.TestCase):
         self.assertEqual(labels[2].splitlines(),
                          ['Perf · Medium', 'UVD Vid · Lo/Medium', 'MVC Vid · Lo/Medium'])
 
-    def test_regex_shortening_is_case_insensitive_and_not_word_limited(self):
+    def test_regex_shortening_is_case_insensitive_and_not_word_limited(self) -> None:
         self.assertEqual(shorten_clock_label('PERFORMANCE high Low viDeo POWER LowPower'),
                          'Perf Hi Lo Vid Pwr LoPwr')
 
-    def test_unknown_unreferenced_and_unrecognized_levels_keep_numeric_index(self):
+    def test_unknown_unreferenced_and_unrecognized_levels_keep_numeric_index(self) -> None:
         document, widget = self.graph()
         document.set_values({'pp/nonclock/0/Classification': 0x800})
         self.assertEqual(widget.x_ticks()[0], (0, '0\n3D Lo'))
@@ -69,7 +69,7 @@ class ClockRoleTests(unittest.TestCase):
         del state['ClockInfoIndex2']
         self.assertNotIn('Lo', widget.x_ticks()[1][1])
 
-    def test_edits_undo_redo_refresh_existing_graph_and_do_not_change_serialization(self):
+    def test_edits_undo_redo_refresh_existing_graph_and_do_not_change_serialization(self) -> None:
         document, widget = self.graph()
         baseline = document.values()
         document.set_values({'pp/nonclock/1/Classification': 1})
@@ -87,7 +87,7 @@ class ClockRoleTests(unittest.TestCase):
         self.assertEqual(document.values(), baseline)
         self.assertEqual(engine.import_document(document.data), (ROOT / 'bios' / ASUS).read_bytes())
 
-    def test_painted_labels_stay_between_midpoints_and_above_axis_title(self):
+    def test_painted_labels_stay_between_midpoints_and_above_axis_title(self) -> None:
         for filename in (ASUS, 'HD6770.172721.rom', 'HD6970.Powercolor.2048.110110.rom'):
             for width in (460, 1000):
                 for font_size in (9, 16):
@@ -112,7 +112,7 @@ class ClockRoleTests(unittest.TestCase):
                                 self.assertLessEqual(layout.lineAt(j).naturalTextWidth(), rect.width() - 8 + 0.01)
                         widget.close()
 
-    def test_full_window_scrolls_labels_without_forcing_window_taller(self):
+    def test_full_window_scrolls_labels_without_forcing_window_taller(self) -> None:
         window = MainWindow()
         self.assertTrue(window.open_path(str(ROOT / 'bios' / ASUS)))
         tab = next(i for i in range(window.curve_tabs.count())

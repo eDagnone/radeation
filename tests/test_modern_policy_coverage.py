@@ -18,14 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests/powerplay/reference/modern'
 
 
-def decode(data):
+def decode(data: bytes | bytearray) -> tuple[dict, dict[str, dict]]:
     fields = Fields(data)
     policies = modern_policy.decode(data, [dict(offset=0, size=len(data))], fields)
     return policies[0], {field['name']: field for field in fields.items}
 
 
 class ModernPolicyCoverageTests(unittest.TestCase):
-    def test_real_extracted_values_and_distinct_navi24_tail(self):
+    def test_real_extracted_values_and_distinct_navi24_tail(self) -> None:
         for name, family, version, fan, controller in (
                 ('vega20', 'vega20', 3, 4950, 1462),
                 ('navi21', 'navi21', 6, 3300, 2146),
@@ -47,13 +47,13 @@ class ModernPolicyCoverageTests(unittest.TestCase):
         self.assertEqual(fields['smc_pptable/PerPartDroopModelGfxDfll/4/c']['offset'], 0x622)
         self.assertIn('/v6.18/', fields['smc_pptable/PerPartDroopModelGfxDfll/4/c']['definition']['reference'])
 
-    def test_fixture_identities(self):
+    def test_fixture_identities(self) -> None:
         for record in json.loads((FIXTURES / 'provenance.json').read_text()):
             data = (FIXTURES / record['file']).read_bytes()
             self.assertEqual(len(data), record['size'])
             self.assertEqual(hashlib.sha256(data).hexdigest(), record['sha256'])
 
-    def test_unknown_versions_and_sizes_do_not_decode_smu(self):
+    def test_unknown_versions_and_sizes_do_not_decode_smu(self) -> None:
         for name, version_at in [('vega20', 474), ('navi23', 802), ('navi24-v6', 802)]:
             original = (FIXTURES / (name + '.bin')).read_bytes()
             for case in ('atom', 'wrapper', 'smu', 'size', 'offset'):
@@ -75,7 +75,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
                     self.assertFalse(any(key.startswith('smc_pptable/') for key in fields))
                     self.assertEqual(policy['raw_hex'], data.hex())
 
-    def test_nested_versions_are_independently_bounded(self):
+    def test_nested_versions_are_independently_bounded(self) -> None:
         for name, revision_at, prefix in [('vega20', 34, 'power_saving_clock/'),
                                           ('vega20', 167, 'overdrive_table/'),
                                           ('navi24-v6', 46, 'power_saving_clock/'),
@@ -88,7 +88,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
                 self.assertEqual([key for key in fields if key.startswith(prefix)], [prefix + 'revision'])
                 self.assertIn('smc_pptable', policy['decoded_sections'])
 
-    def test_float32_presentation_keeps_bits_and_is_json_safe(self):
+    def test_float32_presentation_keeps_bits_and_is_json_safe(self) -> None:
         for name, member in [('vega20', 'smc_pptable/qAvfsGb/0/a'),
                               ('navi24-v6', 'smc_pptable/qAvfsGb/0/a')]:
             original = (FIXTURES / (name + '.bin')).read_bytes()
@@ -110,7 +110,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
                         self.assertEqual(math.copysign(1, field['decoded_value']), -1)
         self.assertNotIn('encoding', fields['smc_pptable/FeaturesToRun/0'])
 
-    def test_signed_storage_remains_signed_and_read_only(self):
+    def test_signed_storage_remains_signed_and_read_only(self) -> None:
         data = bytearray((FIXTURES / 'navi23.bin').read_bytes())
         member = next(field for field in modern_policy.LAYOUTS['navi22']['fields']
                       if field['name'] == 'smc_pptable/FuzzyFan_ErrorSetDelta')
@@ -121,7 +121,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
         self.assertTrue(field['signed'])
         self.assertFalse(field['editable'])
 
-    def test_native_float_storage_uses_the_same_lossless_presentation(self):
+    def test_native_float_storage_uses_the_same_lossless_presentation(self) -> None:
         layout = copy.deepcopy(modern_policy.LAYOUTS['vega20'])
         member = next(field for field in layout['fields'] if field['name'] == 'smc_pptable/qAvfsGb/0/a')
         member['type'] = 'float'
@@ -135,7 +135,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
         self.assertIn('raw 32-bit encoding', field['description'])
         json.dumps(policy, allow_nan=False)
 
-    def test_feature_words_keep_unknown_bits_and_captured_labels(self):
+    def test_feature_words_keep_unknown_bits_and_captured_labels(self) -> None:
         data = bytearray((FIXTURES / 'navi23.bin').read_bytes())
         data[806:810] = (0xffffffff).to_bytes(4, 'little')
         _, fields = decode(data)
@@ -143,7 +143,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
         self.assertEqual(field['value'], 0xffffffff)
         self.assertEqual(field['bit_names']['0'], 'DPM_PREFETCHER')
 
-    def test_exported_metadata_cannot_mutate_the_pinned_registry(self):
+    def test_exported_metadata_cannot_mutate_the_pinned_registry(self) -> None:
         data = (FIXTURES / 'navi24-v6.bin').read_bytes()
         policy, fields = decode(data)
         fields['smc_pptable/FeaturesToRun/0']['bit_names']['0'] = 'tampered'
@@ -152,7 +152,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
         self.assertEqual(fresh_fields['smc_pptable/FeaturesToRun/0']['bit_names']['0'], 'DPM_PREFETCHER')
         self.assertEqual(fresh_policy['supported_smu_versions'], [5, 6])
 
-    def test_unchanged_historical_exports_and_current_tampering(self):
+    def test_unchanged_historical_exports_and_current_tampering(self) -> None:
         for name in ('vega20', 'navi24-v6'):
             data = (FIXTURES / (name + '.bin')).read_bytes()
             policy, fields = decode(data)
@@ -180,7 +180,7 @@ class ModernPolicyCoverageTests(unittest.TestCase):
                 with self.assertRaises(BiosError):
                     modern.import_document(tampered)
 
-    def test_captured_accesses_and_negative_controls(self):
+    def test_captured_accesses_and_negative_controls(self) -> None:
         manifest = json.loads((ROOT / 'tools/gcn_oracle/mpt_field_manifest.json').read_text())
         self.assertTrue(check(manifest, list(modern_policy.LAYOUTS.values()))['covered'])
         layouts = copy.deepcopy(list(modern_policy.LAYOUTS.values()))

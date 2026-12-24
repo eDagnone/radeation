@@ -2,6 +2,7 @@
 from pathlib import Path
 import shutil
 import struct
+from collections.abc import Mapping
 import subprocess
 import tempfile
 import unittest
@@ -18,12 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / 'analysis/atom-symbolic/reference'
 
 
-def command(body, ws=2, ps=0):
+def command(body: str, ws: int = 2, ps: int = 0) -> bytes:
     body=bytes.fromhex(body)
     return struct.pack('<HBBBB', len(body)+6, 1, 1, ws, ps)+body
 
 
-def fixture(commands):
+def fixture(commands: Mapping[int, bytes]) -> bytes:
     data=bytearray(0x4000)
     data[:3]=b'\x55\xaa\x20'
     struct.pack_into('<H',data,0x18,0x80)
@@ -45,7 +46,7 @@ def fixture(commands):
 
 
 class StateExecutionTests(unittest.TestCase):
-    def test_per_invocation_workspace_and_shifted_parameters(self):
+    def test_per_invocation_workspace_and_shifted_parameters(self) -> None:
         data=fixture({0:command('03 05 00 09000000 02 05 01 03000000 52 01 02 02 02 00 5b',ps=4),
                       1:command('03 05 00 05000000 2c 05 00 04000000 3a 2000 5b')})
         result=execute(data,decompile_rom(data).to_dict(),0,0)
@@ -59,7 +60,7 @@ class StateExecutionTests(unittest.TestCase):
         self.assertNotIn((0,24,6),edges(result))
 
 
-    def test_read_override_sequences_and_selector_state(self):
+    def test_read_override_sequences_and_selector_state(self) -> None:
         data=fixture({0:command('01 05 8200 34120000 02 00 00 8300 02 00 01 8300 02 00 02 8300 5b')})
         inputs={'reads':[dict(domain='MMIO',address=0x83,values=[9,4])]}
         result=execute(data,decompile_rom(data).to_dict(),0,0,inputs)
@@ -73,7 +74,7 @@ class StateExecutionTests(unittest.TestCase):
 
 
 
-    def test_jump_and_eot_visits_include_both_branch_edges(self):
+    def test_jump_and_eot_visits_include_both_branch_edges(self) -> None:
         data=fixture({0:command('3d 05 00 03000000 44 1a00 2c 05 00 01000000 43 0600 5b')})
         result=execute(data,decompile_rom(data).to_dict(),0,0)
         self.assertEqual(result.final['parameters'][0],3)
@@ -85,13 +86,13 @@ class StateExecutionTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which('cc') and (REFERENCE/'atom.c').exists(), 'C compiler and saved Linux reference required')
 class ThreeExecutorTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.tmp=tempfile.TemporaryDirectory()
         cls.directory=Path(cls.tmp.name)
         build_reference(REFERENCE/'atom.c',REFERENCE/'atom.h',cls.directory/'oracle')
 
     @classmethod
-    def tearDownClass(cls):
+    def tearDownClass(cls) -> None:
         cls.tmp.cleanup()
 
     def compare(self,data,inputs=None):
@@ -110,24 +111,24 @@ class ThreeExecutorTests(unittest.TestCase):
             self.assertIsNone(execution_difference(results[0], result, require_reads=True))
         return results[0]
 
-    def test_all_executors_capture_child_workspace_before_free(self):
+    def test_all_executors_capture_child_workspace_before_free(self) -> None:
         data=fixture({0:command('03 05 00 09000000 02 05 01 03000000 52 01 02 02 02 00 5b',ps=4),
                       1:command('03 05 00 05000000 2c 05 00 04000000 3a 2000 5b')})
         result=self.compare(data)
         self.assertEqual(result.calls[0]['workspace'],[5,0])
         self.assertEqual(result.calls[1]['workspace'],[9,0])
 
-    def test_all_executors_capture_scratch_selectors_and_read_sequence(self):
+    def test_all_executors_capture_scratch_selectors_and_read_sequence(self) -> None:
         data=fixture({0:command('04 05 00 efbeadde 01 05 8200 34120000 02 00 00 8300 02 00 01 8300 5b')})
         result=self.compare(data,{'reads':[dict(domain='MMIO',address=0x83,values=[9,4])]})
         self.assertEqual(result.final['scratch'][0],0xdeadbeef)
         self.assertEqual(result.final['selectors'][1],0x1234)
         self.assertEqual(result.final['parameters'][:2],[9,4])
 
-    def test_all_executors_preserve_loop_instruction_visits(self):
+    def test_all_executors_preserve_loop_instruction_visits(self) -> None:
         self.compare(fixture({0:command('3d 05 00 03000000 44 1a00 2c 05 00 01000000 43 0600 5b')}))
 
-    def test_undefined_shift_keeps_prefix_and_never_matches(self):
+    def test_undefined_shift_keeps_prefix_and_never_matches(self) -> None:
         for shift in (31,32,255):
             data=fixture({0:command(f'02 00 00 8300 03 05 43 {shift:02x}000000 02 02 00 44 5b')})
             rom=self.directory/'undefined.rom'
@@ -144,13 +145,13 @@ class ThreeExecutorTests(unittest.TestCase):
                 self.assertEqual(observed.hardware_events,result.hardware_events)
                 self.assertEqual(len(observed.physical_reads),1)
 
-    def test_pll_and_mc_overrides_are_separate_domains(self):
+    def test_pll_and_mc_overrides_are_separate_domains(self) -> None:
         data=fixture({0:command('02 06 00 10 02 07 01 10 5b')})
         result=self.compare(data,{'reads':[dict(domain='PLL',address=16,values=[9]),
                                           dict(domain='MC',address=16,values=[4])]})
         self.assertEqual(result.final['parameters'][:2],[9,4])
 
-    def test_raw_selector_reads_and_nested_repeated_calls_have_call_identity(self):
+    def test_raw_selector_reads_and_nested_repeated_calls_have_call_identity(self) -> None:
         data=fixture({0:command('01 05 8200 34120000 52 01 52 01 02 00 02 8200 5b'),
                       1:command('02 00 00 8200 02 00 01 8300 5b')})
         result=self.compare(data)
@@ -161,7 +162,7 @@ class ThreeExecutorTests(unittest.TestCase):
                          [(2,1),(2,1),(3,1),(3,1),(1,0)])
         self.assertEqual([r['value'] for r in result.physical_reads if r['address']==0x82],[0x1234]*3)
 
-    def test_iio_selector_reads_are_independent_physical_events(self):
+    def test_iio_selector_reads_are_independent_physical_events(self) -> None:
         data=bytearray(fixture({0:command('01 05 8200 78563412 37 0500 02 00 00 1000 01 05 1000 05000000 5b')}))
         methods=bytes.fromhex('01 05 02 8200 03 8400 02 8300 09 0000 01 85 02 8200 03 8600 09 0000')
         struct.pack_into('<HBB',data,0x200,4+24*2,1,1)
@@ -174,14 +175,14 @@ class ThreeExecutorTests(unittest.TestCase):
         self.assertEqual(result.final['accesses'],1)
         self.assertEqual(len(result.reads),1)
 
-    def test_long_poll_read_override_is_not_truncated_at_256_values(self):
+    def test_long_poll_read_override_is_not_truncated_at_256_values(self) -> None:
         data=fixture({0:command('02 00 00 8300 3d 05 00 00000000 49 0600 5b')})
         values=[1]*300+[0]
         result=self.compare(data,{'reads':[dict(domain='MMIO',address=0x83,values=values)]})
         self.assertEqual([r['value'] for r in result.physical_reads],values)
         self.assertEqual(result.final['accesses'],301)
 
-    def test_legacy_write_protocol_is_unchanged_without_state_option(self):
+    def test_legacy_write_protocol_is_unchanged_without_state_option(self) -> None:
         rom=self.directory/'legacy.rom'
         rom.write_bytes(fixture({0:command('01 05 1000 07000000 5b')}))
         build_rendered(rom,self.directory/'oracle/atom_oracle.c',self.directory/'compiled')

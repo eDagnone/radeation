@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROMS = ('R9290X.Asus.4096.140805.rom', 'R9280X.Sapphire.3072.140727.rom', 'R9285.Gigabyte.2048.F4.rom')
 
 
-def install_table(data, index, raw):
+def install_table(data: bytes | bytearray, index: int, raw: bytes | bytearray) -> bytes:
     changed = bytearray(data)
     offset = data[:0x10000].find(b'\xff' * max(512, len(raw)))
     if offset < 0:
@@ -33,11 +33,11 @@ def install_table(data, index, raw):
     return bytes(changed)
 
 
-def command(body, workspace=0, parameter_bytes=0):
+def command(body: bytes, workspace: int = 0, parameter_bytes: int = 0) -> bytes:
     return (len(body) + 6).to_bytes(2, 'little') + bytes([1, 1, workspace, parameter_bytes]) + body
 
 
-def changed_layout(data, *, change_constant=False, renumber=False):
+def changed_layout(data: bytes, *, change_constant: bool = False, renumber: bool = False) -> bytes:
     image = Image(data)
     table = image.table('command', 48)
     raw = image.span(table['offset'], table['size'])
@@ -65,7 +65,7 @@ def changed_layout(data, *, change_constant=False, renumber=False):
 
 class IRRoutineSummaryTests(TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = (ROOT / 'bios' / ROMS[0]).read_bytes()
         cls.program = decompile_rom(cls.data)
 
@@ -74,7 +74,7 @@ class IRRoutineSummaryTests(TestCase):
         return summarize_routine(self.program if data == self.data else decompile_rom(data), data, table,
                                  entry_context=dict(reg_block=0, io_mode=0), **kwargs)
 
-    def check(self, data, table, inputs, summary=None):
+    def check(self, data, table, inputs, summary=None) -> tuple:
         program = self.program if data == self.data else decompile_rom(data)
         summary = summary or self.summary(data, table)
         result = execute(data, program.to_dict(), table, 0, inputs)
@@ -83,7 +83,7 @@ class IRRoutineSummaryTests(TestCase):
         self.assertIsNone(compare_prediction(predicted, result))
         return predicted, result
 
-    def test_declared_entry_parameters_require_storage(self):
+    def test_declared_entry_parameters_require_storage(self) -> None:
         empty = self.summary(table=59, entry_parameters={})
         self.assertEqual(empty.required_parameter_dwords, 0)
 
@@ -99,7 +99,7 @@ class IRRoutineSummaryTests(TestCase):
         self.assertEqual(len(read.returning_paths), 1)
         self.assertEqual(read.returning_paths[0].workspace, (variable('entry.PS[100]'),))
 
-    def test_real_corpus_paths_outputs_context_and_order(self):
+    def test_real_corpus_paths_outputs_context_and_order(self) -> None:
         for name in ROMS:
             data = (ROOT / 'bios' / name).read_bytes()
             summary = self.summary(data)
@@ -130,7 +130,7 @@ class IRRoutineSummaryTests(TestCase):
                 self.assertTrue(all(e.method_instruction and e.method_source.raw and e.method_instruction.raw for e in indirect))
             self.check(data, 59, {})
 
-    def test_tahiti_conditional_fresh_reads_and_zero_divisor(self):
+    def test_tahiti_conditional_fresh_reads_and_zero_divisor(self) -> None:
         data = (ROOT / 'bios' / ROMS[1]).read_bytes()
         summary = self.summary(data)
         for test, divisor in ((0, 0x200000), (0x100000, 0), (0x100000, 0x200000)):
@@ -140,7 +140,7 @@ class IRRoutineSummaryTests(TestCase):
             if test and not divisor:
                 self.assertEqual(predicted['parameters'][0], 0)
 
-    def test_valid_encoded_layout_renumber_and_constant_changes(self):
+    def test_valid_encoded_layout_renumber_and_constant_changes(self) -> None:
         inputs = dict(reads=[dict(domain='MMIO', address=0x83, values=[0xffffff, 0])])
         baseline, _ = self.check(self.data, 48, inputs)
         for renumber in (False, True):
@@ -152,7 +152,7 @@ class IRRoutineSummaryTests(TestCase):
         predicted, _ = self.check(changed, 48, inputs)
         self.assertNotEqual(predicted['parameters'], baseline['parameters'])
 
-    def test_synthetic_shifted_caller_preserves_own_workspace(self):
+    def test_synthetic_shifted_caller_preserves_own_workspace(self) -> None:
         set_caller_workspace = bytes.fromhex('0305004d000000')
         call_table48 = bytes([0x52, 48])
         copy_workspace_to_parameter = bytes.fromhex('02020000')
@@ -167,7 +167,7 @@ class IRRoutineSummaryTests(TestCase):
         self.assertEqual(predicted['calls'], [(48, 1)])
         self.assertTrue(all(e.call_path for e in summary.returning_paths[0].effects if e.source.table_index == 48))
 
-    def test_explicit_budget_recursion_unknown_unlifted_and_escape(self):
+    def test_explicit_budget_recursion_unknown_unlifted_and_escape(self) -> None:
         tiny = self.summary(limits=SummaryLimits(steps=1))
         self.assertFalse(tiny.complete)
         self.assertIn('budget', tiny.incomplete_paths[0].reason)
@@ -183,7 +183,7 @@ class IRRoutineSummaryTests(TestCase):
         with self.assertRaises(ValueError):
             predict(self.summary(), raw_observations(result), entry_bindings({}))
 
-    def test_read_and_source_corruption_controls(self):
+    def test_read_and_source_corruption_controls(self) -> None:
         inputs = dict(parameters={'0': 0x03000000})
         summary = self.summary(table=63, entry_parameters={0: 0x03000000})
         _, result = self.check(self.data, 63, inputs, summary)
@@ -202,8 +202,8 @@ class IRRoutineSummaryTests(TestCase):
         with self.assertRaises(ValueError):
             validate_summary(replace(summary, sources=(replace(source, raw='00' * source.size), *summary.sources[1:])), self.program, self.data)
 
-    def test_program_metadata_and_payload_corruption_rejected(self):
-        def rejected(change):
+    def test_program_metadata_and_payload_corruption_rejected(self) -> None:
+        def rejected(change) -> None:
             program = deepcopy(self.program)
             function = next(f for f in program.functions if f.table['index'] == 48)
             change(function)
@@ -236,7 +236,7 @@ class IRRoutineSummaryTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'PROCESS_DS framing'):
             summarize_routine(program, bytes(damaged), 48)
 
-    def test_ws_bit_and_finite_analysis_budgets(self):
+    def test_ws_bit_and_finite_analysis_budgets(self) -> None:
         data = install_table(self.data, 49, command(bytes.fromhex('0305004d0000005b'), workspace=1))
         for count in (variable('ctx.shift', 8), constant(31), constant(32), constant(0xffffffff)):
             program = decompile_rom(data)
@@ -255,7 +255,7 @@ class IRRoutineSummaryTests(TestCase):
             self.assertTrue(summary.incomplete_paths)
             self.assertTrue(any('budget' in p.reason for p in summary.incomplete_paths))
 
-    def test_repeated_callee_freshness_and_duplicate_identity_rejection(self):
+    def test_repeated_callee_freshness_and_duplicate_identity_rejection(self) -> None:
         call_table48, end_table = bytes([0x52, 48]), bytes([0x5b])
         data = install_table(self.data, 49, command(call_table48 + call_table48 + end_table))
         summary = self.summary(data, 49)
@@ -276,7 +276,7 @@ class IRRoutineSummaryTests(TestCase):
             with self.assertRaisesRegex(ValueError, 'raw-read identity'):
                 predict(damaged, observations, entry_bindings(inputs))
 
-    def test_text_renders_outputs_and_ordered_effect_provenance(self):
+    def test_text_renders_outputs_and_ordered_effect_provenance(self) -> None:
         summary = self.summary(table=63, entry_parameters={0: 0x03000000})
         text = render_summary(summary)
         path = summary.returning_paths[0]
@@ -290,7 +290,7 @@ class IRRoutineSummaryTests(TestCase):
         self.assertIn('source t63+', text)
         self.assertEqual(text.count(' *   Effect '), sum(len(p.effects) for p in (*summary.returning_paths, *summary.incomplete_paths)))
 
-    def test_ir_summary_does_not_call_any_executor_and_cli_schema(self):
+    def test_ir_summary_does_not_call_any_executor_and_cli_schema(self) -> None:
         with patch('tools.gcn_oracle.execute_atom_ir.Machine.call', side_effect=AssertionError('executor')):
             program = decompile_rom(self.data, table_index=63, explain=True)
             summary, = program.meaning.ir_routine_summaries
