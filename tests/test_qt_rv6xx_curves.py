@@ -7,8 +7,6 @@ import unittest
 from unittest.mock import patch
 
 try:
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QMessageBox
 except ModuleNotFoundError as error:
     if error.name == 'PySide6':
@@ -18,10 +16,11 @@ except ModuleNotFoundError as error:
 from radeation_cli import engine
 from tests.qt_edit_assertions import automatic_edit_offsets
 from radeation_cli.binary import Image
+from radeation_qt.curve_table import CurveTable
 from radeation_qt.app import MainWindow
 from radeation_qt.clock_context import clock_record_labels
 from radeation_qt.document import EditorDocument
-from radeation_qt.widgets import CurveWidget
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = (
@@ -38,7 +37,7 @@ class RV6xxCurvesTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_open_plot_drag_undo_save_reopen(self) -> None:
+    def test_open_table_edit_undo_save_reopen(self) -> None:
         for filename, count, boot in CASES:
             with self.subTest(rom=filename), tempfile.TemporaryDirectory() as folder:
                 source = ROOT / 'bios' / filename
@@ -49,29 +48,22 @@ class RV6xxCurvesTests(unittest.TestCase):
                     self.assertTrue(window.open_path(str(source)), error.call_args)
                 window.show()
                 self.app.processEvents()
-                graph = window.curve_tabs.widget(0).findChild(CurveWidget)
-                self.assertTrue(graph.isVisible())
-                self.assertFalse(graph.grab().isNull())
-                traces = graph.series.plot_traces()
+                table = next(t for t in window.findChildren(CurveTable) if t.series.title == 'Core / memory clock records')
+                self.assertTrue(table.isVisible())
+                traces = table.series.table_rows()
                 self.assertEqual([t.label for t in traces], ['Core frequency', 'Memory frequency', 'VDDC'])
-                for trace, value in zip(traces, boot):
-                    points = graph.trace_points(trace)
-                    self.assertEqual(len(points), count)
-                    self.assertEqual(points[0], (0, value))
-                    self.assertEqual([p[0] for p in points], list(range(count)))
+                self.assertEqual(table.columnCount(), 2 * count + 1)
+                for row, value in enumerate(boot, 1):
+                    self.assertEqual(float(table.item(row, 1).text()), value)
                 document = window.document
                 self.assertIn('Boot', clock_record_labels(document)[0])
                 self.assertGreater(len(document.data['fields']), 800)
                 self.assertEqual(engine.import_document(document.data), original)
                 before = document.values()
                 key = 'pp/clocks/0/VDDC'
-                trace = traces[-1]
-                start = graph.screen_point(graph.trace_points(trace)[0], trace.axis).toPoint()
-                QTest.mousePress(graph, Qt.LeftButton, pos=start)
-                QTest.mouseMove(graph, start - QPoint(0, 20))
-                QTest.mouseRelease(graph, Qt.LeftButton, pos=start - QPoint(0, 20))
+                table.item(3, 1).setText(str(before[key] + 1))
                 changed = document.by_key[key].value
-                self.assertGreater(changed, before[key], graph.last_error)
+                self.assertGreater(changed, before[key])
                 self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, {key})
                 document.undo()
                 self.assertEqual(engine.import_document(document.data), original)

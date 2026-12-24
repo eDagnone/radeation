@@ -1,12 +1,9 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
-import tempfile
 import unittest
 
 try:
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 except ModuleNotFoundError as error:
     if error.name == 'PySide6':
@@ -14,10 +11,8 @@ except ModuleNotFoundError as error:
     raise
 
 from radeation_cli import engine
-from tests.qt_edit_assertions import automatic_edit_offsets
-from radeation_cli.binary import Image
 from radeation_qt.document import EditorDocument, curves
-from radeation_qt.widgets import CurveWidget, CurveValueModel
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/R7260X.Asus.2048.140611.rom'
@@ -43,19 +38,16 @@ class AlignedDependencyTests(unittest.TestCase):
         self.assertIn('Independent', series.x_label)
         self.assertEqual({t.label for t in series.traces}, {
             'Core frequency', 'Memory frequency', 'Core VDDC stored voltage', 'Memory VDDC stored voltage'})
-        graph = CurveWidget(document, series)
-        self.addCleanup(graph.close)
         for trace in series.traces:
             self.assertEqual(len(trace.points), 8)
             if trace.voltage:
                 self.assertEqual([p.y.value for p in trace.points], list(range(0xff01, 0xff09)))
-                self.assertFalse(any(graph.trace_points(trace)))
         clock_series = curves(document)[0]
         self.assertFalse(any(t.voltage for t in clock_series.traces))
         self.assertIn('stores no voltages', clock_series.note)
-        sidebar = {b.key for b in series.sidebar_bindings(document)}
+        sources = {b.key for b in series.source_bindings(document)}
         for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
-            self.assertTrue({f'pp/{section}/{i}/Voltage' for i in range(8)} <= sidebar)
+            self.assertTrue({f'pp/{section}/{i}/Voltage' for i in range(8)} <= sources)
 
     def test_mismatched_sequences_do_not_merge(self) -> None:
         for change in ('value', 'order', 'length', 'rail'):
@@ -86,75 +78,7 @@ class AlignedDependencyTests(unittest.TestCase):
         document = EditorDocument.load(ROOT / 'bios/HD7770.Asus.2048.130410.rom')
         self.assertEqual(len(vddc_graphs(document)), 1)
         self.assertTrue(any(g.title == 'Vddci Mclk Dependency' for g in curves(document)))
-        self.assertTrue(curves(document)[0].clock_record_axis)
-
-    def test_drag_preserves_other_table_and_roundtrips(self) -> None:
-        for label, section in (('Core frequency', 'vddc_sclk_dependency'),
-                               ('Memory frequency', 'vddc_mclk_dependency')):
-            with self.subTest(trace=label), tempfile.TemporaryDirectory() as folder:
-                document = EditorDocument.load(ROM)
-                before = document.values()
-                graph = CurveWidget(document, vddc_graphs(document)[0])
-                self.addCleanup(graph.close)
-                graph.resize(1200, 800)
-                graph.show()
-                self.app.processEvents()
-                trace = next(t for t in graph.series.traces if t.label == label)
-                start = graph.screen_point(graph.trace_points(trace)[3], trace.axis).toPoint()
-                QTest.mousePress(graph, Qt.LeftButton, pos=start)
-                QTest.mouseMove(graph, start - QPoint(0, 25))
-                self.assertEqual(document.values(), before)
-                QTest.mouseRelease(graph, Qt.LeftButton, pos=start - QPoint(0, 25))
-                key = f'pp/{section}/3/Clock'
-                self.assertGreater(document.by_key[key].value, before[key], graph.last_error)
-                self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, {key})
-                output = engine.import_document(document.data)
-                entry = document.by_key[key].entry
-                offset = Image(ROM.read_bytes()).table('data', 15)['offset'] + entry['offset']
-                allowed = {0x21} | automatic_edit_offsets(document, ROM.read_bytes()) | set(range(offset, offset + (entry['bits'] + 7) // 8))
-                diff = {i for i, (old, new) in enumerate(zip(ROM.read_bytes(), output)) if old != new}
-                self.assertTrue(diff)
-                self.assertEqual(len(output), len(ROM.read_bytes()))
-                self.assertFalse(diff - allowed)
-                document.undo()
-                self.assertEqual(engine.import_document(document.data), ROM.read_bytes())
-                document.redo()
-                self.assertEqual(engine.import_document(document.data), output)
-                for suffix in ('rom', 'json'):
-                    path = Path(folder) / ('edited.' + suffix)
-                    document.save(path, rom=suffix == 'rom')
-                    reopened = EditorDocument.load(path)
-                    self.assertEqual(engine.import_document(reopened.data), output)
-                    self.assertEqual(len(vddc_graphs(reopened)), 1)
-                graph.close()
-
-    def test_overlapping_physical_voltages_keep_both_fields_editable(self) -> None:
-        document = EditorDocument.load(ROOT / 'bios/HD7770.Asus.2048.130410.rom')
-        before = document.values()
-        graph = CurveWidget(document, vddc_graphs(document)[0])
-        self.addCleanup(graph.close)
-        graph.resize(1200, 800)
-        graph.show()
-        self.app.processEvents()
-        memory = next(t for t in graph.series.traces if t.label == 'Memory VDDC stored voltage')
-        start = graph.screen_point(graph.trace_points(memory)[0], memory.axis).toPoint()
-        QTest.mousePress(graph, Qt.LeftButton, pos=start)
-        QTest.mouseMove(graph, start - QPoint(0, 25))
-        QTest.mouseRelease(graph, Qt.LeftButton, pos=start - QPoint(0, 25))
-        memory_key = 'pp/vddc_mclk_dependency/0/Voltage'
-        core_key = 'pp/vddc_sclk_dependency/0/Voltage'
-        self.assertGreater(document.by_key[memory_key].value, before[memory_key])
-        self.assertEqual(document.by_key[core_key].value, before[core_key])
-        sidebar = CurveValueModel(document, graph.series)
-        row = sidebar.bindings.index(document.by_key[core_key])
-        self.assertTrue(sidebar.setData(sidebar.index(row, 1), '975'))
-        self.assertEqual(document.by_key[core_key].value, 975)
-        self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]},
-                         {core_key, memory_key})
-        output = engine.import_document(document.data)
-        reopened = EditorDocument(engine.export_document(output))
-        for key in (core_key, memory_key):
-            self.assertEqual(reopened.by_key[key].value, document.by_key[key].value)
+        self.assertTrue(curves(document)[0].clock_records)
 
     def test_overlaid_voltage_fields_remain_independent_after_edit(self) -> None:
         document = EditorDocument.load(ROM)

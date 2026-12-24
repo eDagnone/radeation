@@ -114,7 +114,7 @@ class DocumentTests(unittest.TestCase):
                 self.assertFalse(any(b.editable for b in doc.bindings))
                 self.assertEqual(doc._automatic_values({}), {})
                 for graph in curves(doc):
-                    self.assertFalse(any(b.editable for b in graph.sidebar_bindings(doc)))
+                    self.assertFalse(any(b.editable for b in graph.source_bindings(doc)))
 
     def test_permissions_cannot_be_promoted_by_json(self) -> None:
         document = copy.deepcopy(self.doc.data)
@@ -126,9 +126,8 @@ class DocumentTests(unittest.TestCase):
 try:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PySide6.QtWidgets import QApplication
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
-    from radeation_qt.widgets import FieldModel, CurveWidget
+    from radeation_qt.widgets import FieldModel
+    from radeation_qt.curve_table import CurveTable
     from radeation_qt.app import MainWindow
     HAS_QT = True
 except ImportError:
@@ -141,23 +140,18 @@ class QtTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
 
-    def test_shared_model_and_real_drag(self) -> None:
+    def test_shared_model_and_table_edit(self) -> None:
         doc = EditorDocument.load(ROM)
         fan = next(s for s in curves(doc) if s.fan)
         b = fan.points[0][1]
         model = FieldModel(doc, [b])
         self.assertTrue(model.setData(model.index(0, 2), '2200'))
-        widget = CurveWidget(doc, fan)
+        widget = CurveTable(doc, fan)
         widget.resize(700, 400)
         widget.show()
         self.application.processEvents()
         before = b.value
-        start = widget.screen_point(widget.points()[0]).toPoint()
-        end = start + QPoint(0, -20)
-        QTest.mousePress(widget, Qt.LeftButton, pos=start)
-        QTest.mouseMove(widget, end)
-        self.assertEqual(b.value, before)
-        QTest.mouseRelease(widget, Qt.LeftButton, pos=end)
+        widget.item(2, 1).setText('23')
         self.assertGreater(b.value, before)
         self.assertEqual(model.data(model.index(0, 2)), str(b.value))
         doc.undo()
@@ -368,7 +362,7 @@ class QtTests(unittest.TestCase):
         self.application.processEvents()
         self.assertEqual(
             [window.tabs.tabText(i) for i in range(window.tabs.count())],
-            ['Curves', 'Registers', 'Display Timings', 'BIOS details / help'],
+            ['Overclocking', 'Registers', 'Display Timings', 'BIOS details / help'],
         )
         self.assertIs(window.tabs.widget(1), window.register_tabs)
         self.assertEqual(

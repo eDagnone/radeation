@@ -18,9 +18,8 @@ except ModuleNotFoundError as error:
 
 from radeation_cli import engine
 from radeation_qt.app import MainWindow
-from radeation_qt.document import EditorDocument, curves
-from radeation_qt.widgets import (AUTOMATIC_HIGHLIGHT, AUTOMATIC_NOTE, CurveValueModel,
-                                FieldModel, HIGHLIGHT, HIGHLIGHT_TEXT, Spreadsheet)
+from radeation_qt.document import EditorDocument
+from radeation_qt.widgets import (AUTOMATIC_HIGHLIGHT, AUTOMATIC_NOTE, FieldModel, HIGHLIGHT, HIGHLIGHT_TEXT, Spreadsheet)
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = (
@@ -101,14 +100,6 @@ class GeneratedValueTests(unittest.TestCase):
                 self.assertIn(AUTOMATIC_NOTE, dependent_model.data(dependent_model.index(dependent_row, 5)))
                 self.assertFalse(dependent_model.flags(cell) & Qt.ItemIsEditable)
                 self.assertEqual(model.data(model.index(row, 2), Qt.BackgroundRole).name(), HIGHLIGHT)
-                if filename.startswith('X1800'):
-                    sidebar = CurveValueModel(doc, curves(doc)[0])
-                    sidebar_cell = sidebar.index(sidebar.bindings.index(dependent_binding), 1)
-                    self.assertEqual(sidebar.data(sidebar_cell), str(expected))
-                    self.assertEqual(sidebar.data(sidebar_cell, Qt.BackgroundRole).name(), AUTOMATIC_HIGHLIGHT)
-                    self.assertEqual(sidebar.data(sidebar_cell, Qt.ForegroundRole).name(), HIGHLIGHT_TEXT)
-                    self.assertIn(AUTOMATIC_NOTE, sidebar.data(sidebar_cell, Qt.ToolTipRole))
-                    self.assertFalse(sidebar.flags(sidebar_cell) & Qt.ItemIsEditable)
                 doc.undo()
                 self.assertIsNone(dependent_model.data(cell, Qt.BackgroundRole))
                 self.assertNotIn(AUTOMATIC_NOTE, dependent_model.data(cell, Qt.ToolTipRole))

@@ -8,8 +8,6 @@ import tempfile
 import unittest
 
 try:
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 except ModuleNotFoundError as error:
     if error.name == 'PySide6':
@@ -17,9 +15,10 @@ except ModuleNotFoundError as error:
     raise
 
 from radeation_cli import engine
+from radeation_qt.curve_table import CurveTable
 from radeation_qt.app import MainWindow
 from radeation_qt.document import EditorDocument
-from radeation_qt.widgets import CurveValueModel, CurveWidget, Spreadsheet
+from radeation_qt.widgets import Spreadsheet
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,43 +28,33 @@ class EarlyFanQtTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_lm63_graph_units_sidebar_drag_undo_save_and_reopen(self) -> None:
+    def test_lm63_table_units_edit_undo_save_and_reopen(self) -> None:
         window = MainWindow()
         try:
             self.assertTrue(window.open_path(str(ROOT / 'bios/X1800XT.PowerColor.256.051123.rom')))
-            tab = next(i for i in range(window.curve_tabs.count())
-                       if window.curve_tabs.tabText(i) == 'Fan temperature / PWM')
-            window.curve_tabs.setCurrentIndex(tab)
             window.show()
             self.app.processEvents()
-            graph = window.curve_tabs.widget(tab).findChild(CurveWidget)
-            self.assertTrue(graph.isVisible())
-            self.assertFalse(graph.grab().isNull())
-            self.assertEqual(graph.axis_labels(), {'left': 'Fan duty (%)'})
-            points = graph.trace_points(graph.series.plot_traces()[0])
+            table = next(t for t in window.findChildren(CurveTable) if t.series.title == 'Fan temperature / PWM')
+            self.assertTrue(table.isVisible())
+            points = [(int(table.item(1, c).text()), int(table.item(2, c).text()))
+                      for c in range(1, table.columnCount(), 2)]
             self.assertEqual(points, [(0, 23), (55, 27), (65, 32), (75, 36),
                                       (80, 45), (91, 59), (95, 68), (98, 100)])
-            self.assertEqual((graph.series.x_scale, graph.series.y_scale), (1, 1))
             doc = window.document
             self.assertFalse(doc.by_key['features.fan.0.temperature'].editable)
-            model = CurveValueModel(doc, graph.series)
-            self.assertEqual(len(model.bindings), 20)
             for key, value in (('features.fan.2.duty', 50), ('features.fan.hysteresis', 5)):
                 binding = doc.by_key[key]
-                row = model.bindings.index(binding)
-                self.assertIn(binding.entry['description'], model.data(model.index(row, 0), Qt.ToolTipRole))
-                self.assertTrue(model.setData(model.index(row, 1), str(value)))
+                if key.endswith('duty'):
+                    table.item(2, 5).setText(str(value))
+                else:
+                    doc.set_values({key: value})
                 doc.undo()
                 self.assertNotEqual(binding.value, value)
                 doc.redo()
                 self.assertEqual(binding.value, value)
-            trace = graph.series.plot_traces()[0]
-            start = graph.screen_point(graph.trace_points(trace)[3]).toPoint()
-            QTest.mousePress(graph, Qt.LeftButton, pos=start)
-            QTest.mouseMove(graph, start + QPoint(12, 0))
-            QTest.mouseRelease(graph, Qt.LeftButton, pos=start + QPoint(12, 0))
+            table.item(1, 7).setText('76')
             temperature = doc.by_key['features.fan.3.temperature'].value
-            self.assertGreater(temperature, 75, graph.last_error)
+            self.assertGreater(temperature, 75)
             doc.undo()
             self.assertEqual(doc.by_key['features.fan.3.temperature'].value, 75)
             doc.redo()

@@ -366,7 +366,7 @@ class EditorDocument:
 
 
 @dataclass
-class PlotPoint:
+class RecordCell:
     x: FieldBinding | None
     y: FieldBinding | None
     index: int
@@ -387,37 +387,35 @@ class PlotPoint:
 
 
 @dataclass
-class PlotTrace:
+class TableRow:
     label: str
-    axis: str
-    points: list[PlotPoint]
+    points: list[RecordCell]
     scale: float = 1
     voltage: bool = False
 
 
 @dataclass
-class CurveSeries:
+class RecordTable:
     title: str
     points: list
     x_label: str
-    y_label: str
     x_scale: float = 1
     y_scale: float = 1
     index_x: bool = False
     fan: bool = False
-    traces: list[PlotTrace] | None = None
+    traces: list[TableRow] | None = None
     sources: list[FieldBinding] | None = None
     note: str = ''
-    clock_record_axis: bool = False
+    clock_records: bool = False
     voltage_x: bool = False
 
-    def plot_traces(self) -> list[PlotTrace]:
-        return self.traces or [PlotTrace('Fan duty', 'left', [PlotPoint(x, y, i) for i, (x, y) in enumerate(self.points)], self.y_scale)]
+    def table_rows(self) -> list[TableRow]:
+        return self.traces or [TableRow('Fan duty', [RecordCell(x, y, i) for i, (x, y) in enumerate(self.points)], self.y_scale)]
 
-    def sidebar_bindings(self, document: EditorDocument) -> list[FieldBinding]:
+    def source_bindings(self, document: EditorDocument) -> list[FieldBinding]:
         keys = {b.key for b in self.sources or []}
         x_keys = set()
-        for trace in self.plot_traces():
+        for trace in self.table_rows():
             for point in trace.points:
                 x = point.x_binding(document)
                 if self.voltage_x and x:
@@ -428,7 +426,7 @@ class CurveSeries:
         return [document.by_key[key] for key in sorted(keys, key=lambda key: (key not in x_keys, key))]
 
 
-def _modern_curves(document: EditorDocument) -> list[CurveSeries]:
+def _modern_curves(document: EditorDocument) -> list[RecordTable]:
     result = []
     bindings = {b.entry['path']: b for b in document.bindings}
     navi_clocks = {
@@ -452,15 +450,14 @@ def _modern_curves(document: EditorDocument) -> list[CurveSeries]:
                       context: Iterable[FieldBinding] = (), note: str = '',
                       x_label: str = 'Stored table entry index') -> None:
             rows = records(section)
-            plotted = rows if count is None else rows[:count]
-            if not plotted or any(field not in row for row in plotted):
+            visible_rows = rows if count is None else rows[:count]
+            if not visible_rows or any(field not in row for row in visible_rows):
                 return
-            trace = PlotTrace('Stored/base voltage' if voltage else 'Stored frequency',
-                              'right' if voltage else 'left',
-                              [PlotPoint(None, row[field], i) for i, row in enumerate(plotted)],
+            trace = TableRow('Stored/base voltage' if voltage else 'Stored frequency',
+                              [RecordCell(None, row[field], i) for i, row in enumerate(visible_rows)],
                               scale, voltage)
-            result.append(CurveSeries(
-                title + suffix, [], x_label, 'Voltage (mV)' if voltage else 'Frequency (MHz)',
+            result.append(RecordTable(
+                title + suffix, [], x_label,
                 index_x=True, traces=[trace],
                 sources=[b for row in rows for b in row.values()] + list(context),
                 note=f'Read-only {identity}. {note} These are stored BIOS values, not measured operating curves.'))
@@ -476,7 +473,7 @@ def _modern_curves(document: EditorDocument) -> list[CurveSeries]:
                 ('PhyClkDependencyTable', 'ulClk', 'PHY clock'),
             ):
                 add_table(section + '.entries', field, title, scale=100,
-                          note='Clock storage uses 10 kHz units. Voltage indices and offsets remain in the sidebar; no operating voltage is inferred.')
+                          note='Clock storage uses 10 kHz units. Voltage indices and offsets remain in Registers; no operating voltage is inferred.')
             for section, title in (('VddcLookupTable', 'VDDC lookup'),
                                    ('VddmemLookupTable', 'Memory voltage lookup'),
                                    ('VddciLookupTable', 'VDDCI lookup')):
@@ -510,11 +507,11 @@ def _modern_curves(document: EditorDocument) -> list[CurveSeries]:
                 domain = f'{clock} {0 if index in (4, 5) else 1}' if family == 'navi22' and clock in ('Dclk', 'Vclk') else clock
                 add_table(section, 'value', domain + ' frequency', count=count.value,
                           context=descriptor.values(), x_label=x_label,
-                          note=note + ' Unused array slots and the descriptor remain in the sidebar.')
+                          note=note + ' Unused array slots and the descriptor remain in Registers.')
     return result
 
 
-def curves(document: EditorDocument) -> list[CurveSeries]:
+def curves(document: EditorDocument) -> list[RecordTable]:
     if document.data.get('bios', {}).get('display_only'):
         return []
     if document.data.get('format') == 'atombios-rabit-v1':
@@ -538,16 +535,16 @@ def curves(document: EditorDocument) -> list[CurveSeries]:
             note = ('This BIOS has no active decoded PowerPlay states. Each point is a stored boot clock. '
                     'Clock edits automatically update the PLL initialization settings.')
             sources = [binding for binding in document.bindings if binding.key.startswith('boot.')]
-        traces = [PlotTrace(name, 'left', [PlotPoint(None, pair[axis], i)
+        traces = [TableRow(name, [RecordCell(None, pair[axis], i)
                                           for i, pair in enumerate(records)], 100)
                   for axis, name in ((0, 'Core frequency'), (1, 'Memory frequency'))]
-        result = [CurveSeries(title, [], label, 'Frequency (MHz)', index_x=True,
+        result = [RecordTable(title, [], label, index_x=True,
                               traces=traces, sources=sources, note=note)]
         fan_points = [(lookup.get(f'features.fan.{index}.temperature'),
                        lookup.get(f'features.fan.{index}.duty')) for index in range(8)]
         if all(x is not None and y is not None for x, y in fan_points):
-            result.append(CurveSeries(
-                'Fan temperature / PWM', fan_points, 'Temperature (°C)', 'Fan duty (%)',
+            result.append(RecordTable(
+                'Fan temperature / PWM', fan_points, 'Temperature (°C)',
                 fan=True, sources=[b for b in document.bindings if b.key.startswith('features.fan.')],
                 note='Stored LM63 lookup points in degrees Celsius and percent. Duty edits round to the controller step. The first temperature is fixed by firmware.'))
         return result
@@ -575,38 +572,34 @@ def curves(document: EditorDocument) -> list[CurveSeries]:
         for i, b in enumerate(frequencies):
             ref = lookup.get(b.key.rsplit('/', 1)[0] + '/' + reference_name)
             if ref:
-                points.append(PlotPoint(None, b, i, index_reference=ref))
-        traces.append(PlotTrace(label + ' frequency', 'left', points, 100))
+                points.append(RecordCell(None, b, i, index_reference=ref))
+        traces.append(TableRow(label + ' frequency', points, 100))
         if section == 'mclk_dependency':
             for voltage_name in ('Vddci', 'Mvdd'):
-                voltage_points = [PlotPoint(None, lookup[b.key.rsplit('/', 1)[0] + '/' + voltage_name], i, index_reference=lookup[b.key.rsplit('/', 1)[0] + '/' + reference_name]) for i, b in enumerate(frequencies) if b.key.rsplit('/', 1)[0] + '/' + voltage_name in lookup]
+                voltage_points = [RecordCell(None, lookup[b.key.rsplit('/', 1)[0] + '/' + voltage_name], i, index_reference=lookup[b.key.rsplit('/', 1)[0] + '/' + reference_name]) for i, b in enumerate(frequencies) if b.key.rsplit('/', 1)[0] + '/' + voltage_name in lookup]
                 if voltage_points:
-                    traces.append(PlotTrace(voltage_name + ' stored voltage', 'right', voltage_points, voltage=True))
+                    traces.append(TableRow(voltage_name + ' stored voltage', voltage_points, voltage=True))
         grouped_sources.extend(sources)
     for rail, (traces, sources) in groups.items():
         voltages = [b for b in section_fields(rail) if b.name == 'Vdd']
-        traces.insert(0, PlotTrace(rail.upper() + ' stored/base voltage', 'right', [PlotPoint(None, b, int(b.key.split('/')[2])) for b in voltages], voltage=True))
+        traces.insert(0, TableRow(rail.upper() + ' stored/base voltage', [RecordCell(None, b, int(b.key.split('/')[2])) for b in voltages], voltage=True))
         sources += section_fields(rail) + section_fields('states')
         sources += context({'MaxODEngineClock', 'MaxODMemoryClock'})
         sources += [b for b in document.bindings if b.key.startswith('voltage/objects/') and b.name in ('voltage_type', 'voltage_mode')]
         if caps:
             sources.append(caps)
-        result.append(CurveSeries(rail.replace('_', ' ').title() + ' dependencies', [], rail.replace('_', ' ').upper() + ' index', 'Stored/base voltage (mV)', index_x=True, traces=traces, sources=sources, note='Clock points use explicit voltage lookup indices. Multiple consumers of one index remain separate editable points. SCLK rail follows PlatformCaps VDDGFX control and the decoded VDDGFX SVID2 object. These are stored/base voltages; offsets and state references are listed in the sidebar. Virtual IDs ≥ 0xff00 remain editable in the table and leave gaps in the voltage line.'))
+        result.append(RecordTable(rail.replace('_', ' ').title() + ' dependencies', [], rail.replace('_', ' ').upper() + ' index', index_x=True, traces=traces, sources=sources, note='Clock points use explicit voltage lookup indices. Multiple consumers of one index remain separate editable points. SCLK rail follows PlatformCaps VDDGFX control and the decoded VDDGFX SVID2 object. These are stored/base voltages; offsets and state references are in Registers.'))
     if sclk_rail and sclk_rail in groups:
         core = next((trace for trace in groups[sclk_rail][0] if trace.label == 'Core frequency'), None)
         if core:
-            points = [PlotPoint(None, point.y, point.index, lookup_section=sclk_rail,
+            points = [RecordCell(None, point.y, point.index, lookup_section=sclk_rail,
                                 x_reference=point.index_reference) for point in core.points]
-            result.append(CurveSeries(
+            result.append(RecordTable(
                 'Core voltage / frequency (experimental)', [],
-                sclk_rail.split('_')[0].upper() + ' stored/base voltage (mV)', 'Core frequency (MHz)',
-                traces=[PlotTrace('Core frequency', 'left', points, 100)],
+                sclk_rail.split('_')[0].upper() + ' stored/base voltage (mV)',
+                traces=[TableRow('Core frequency', points, 100)],
                 sources=section_fields('sclk_dependency'), voltage_x=True,
-                note='Experimental: only literal stored/base voltages are plotted, not effective runtime voltages. '
-                     'Virtual IDs need resolution on the target GPU using its fuse data and core clock; the ROM alone cannot supply their mV values. '
-                     'Enter a verified literal mV value in the lookup Vdd sidebar row to plot that state. '
-                     'Dragging writes lookup voltage and core frequency together. Shared lookup edits affect all consumers. '
-                     'Voltage offsets and lookup references are preserved.'))
+                note='Shared lookup edits affect all consumers. Voltage offsets and lookup references are preserved.'))
     aligned_dependencies = {}
     for section, clock, label in [('sclk_dependency' , 'Sclk', 'Core'), ('mclk_dependency', 'Mclk', 'Memory'),
                                    ('vddc_sclk_dependency', 'Clock', 'Core'), ('vddc_mclk_dependency', 'Clock', 'Memory'), ('vddci_mclk_dependency', 'Clock', 'Memory'), ('mvdd_mclk_dependency', 'Clock', 'Memory')]:
@@ -616,24 +609,24 @@ def curves(document: EditorDocument) -> list[CurveSeries]:
         clocks = [b for b in sources if b.name == clock]
         if not clocks:
             continue
-        traces = [PlotTrace(label + ' frequency', 'left', [PlotPoint(None, b, i) for i, b in enumerate(clocks)], 100)]
+        traces = [TableRow(label + ' frequency', [RecordCell(None, b, i) for i, b in enumerate(clocks)], 100)]
         volts = []
         for i, binding in enumerate(clocks):
             prefix = binding.key.rsplit('/', 1)[0]
             voltage = lookup.get(prefix + '/Voltage')
             reference = lookup.get(prefix + '/VddcInd')
             if voltage or reference:
-                volts.append(PlotPoint(None, voltage, i, reference, 'vddc_lookup'))
+                volts.append(RecordCell(None, voltage, i, reference, 'vddc_lookup'))
         if volts:
-            traces.insert(0, PlotTrace(label + ' ' + section.split('_')[0].upper() + ' stored voltage', 'right', volts, voltage=True))
+            traces.insert(0, TableRow(label + ' ' + section.split('_')[0].upper() + ' stored voltage', volts, voltage=True))
         note = 'Each point uses its own dependency record. Separate SCLK and MCLK tables have independent indices.'
         if section == 'sclk_dependency':
             note += ' VddInd selects VDDC or VDDGFX at runtime; no physical voltage is inferred. Both candidate lookup tables are listed below.'
             sources += section_fields('vddc_lookup') + section_fields('vddgfx_lookup')
-        note += ' Voltage values ≥ 0xff00 are virtual IDs, shown in the table but omitted from the mV trace.'
+        note += ' Voltage values ≥ 0xff00 are virtual IDs, displayed without a percentage.'
         names = {'MaxODEngineClock', 'MaxEngineClock', 'EngineClockIndexHigh', 'EngineClockIndexLow'} if label == 'Core' else {'MaxODMemoryClock', 'MaxMemoryClock', 'MemoryClockIndexHigh', 'MemoryClockIndexLow'}
         sources += context(names)
-        series = CurveSeries(section.replace('_', ' ').title(), [], 'Dependency record index', 'Voltage (mV)', index_x=True, traces=traces, sources=sources, note=note)
+        series = RecordTable(section.replace('_', ' ').title(), [], 'Dependency record index', index_x=True, traces=traces, sources=sources, note=note)
         alignment = None
         if clock == 'Clock' and len(volts) == len(clocks) and all(p.y and not p.reference for p in volts):
             alignment = (section.split('_')[0], tuple(p.y.value for p in volts))
@@ -643,10 +636,10 @@ def curves(document: EditorDocument) -> list[CurveSeries]:
             combined.sources.extend(sources)
             combined.title = alignment[0].upper() + ' core / memory dependencies'
             combined.x_label = 'Independent dependency table row index'
-            combined.note = ('These independent tables had identical ordered voltage values when this graph was created. '
+            combined.note = ('These independent tables had identical ordered voltage values when this table was created. '
                              'Rows are overlaid for comparison; editing a point changes only its own field. '
                              'The overlay stays in place after edits, even if the values diverge. '
-                             'Voltage values ≥ 0xff00 are virtual IDs, shown in the table but omitted from the mV trace.')
+                             'Voltage values ≥ 0xff00 are virtual IDs, displayed without a percentage.')
         else:
             result.append(series)
             if alignment is not None:
@@ -656,19 +649,19 @@ def curves(document: EditorDocument) -> list[CurveSeries]:
     if engines:
         indexed_clocks = document.data['powerplay']['table']['format_revision'] in (3, 4, 5, 6)
         traces = []
-        fields = [('MemoryClock', 'Memory frequency', 'left', 100, False), ('VDDC', 'VDDC', 'right', 1, True), ('VDDCI', 'VDDCI', 'right', 1, True)]
+        fields = [('MemoryClock', 'Memory frequency', 100, False), ('VDDC', 'VDDC', 1, True), ('VDDCI', 'VDDCI', 1, True)]
         if indexed_clocks:
-            fields.insert(0, ('EngineClock', 'Core frequency', 'left', 100, False))
-        for name, label, axis, scale, voltage in fields:
-            points = [PlotPoint(None if indexed_clocks else b, lookup[b.key.rsplit('/', 1)[0] + '/' + name], i) for i, b in enumerate(engines) if b.key.rsplit('/', 1)[0] + '/' + name in lookup]
+            fields.insert(0, ('EngineClock', 'Core frequency', 100, False))
+        for name, label, scale, voltage in fields:
+            points = [RecordCell(None if indexed_clocks else b, lookup[b.key.rsplit('/', 1)[0] + '/' + name], i) for i, b in enumerate(engines) if b.key.rsplit('/', 1)[0] + '/' + name in lookup]
             if points:
-                traces.append(PlotTrace(label, axis, points, scale, voltage))
+                traces.append(TableRow(label, points, scale, voltage))
         if traces:
             sources = clocks + section_fields('states') + section_fields('nonclock')
             sources += context({'MaxEngineClock', 'MaxMemoryClock'})
-            voltage_note = '' if any(t.voltage for t in traces) else ' This clock-record layout stores no voltages; see the separate dependency graphs and tables.'
-            result.insert(0, CurveSeries('Core / memory clock records', [], 'Clock record index' if indexed_clocks else 'Core frequency (MHz)', 'Voltage (mV)', 100, index_x=indexed_clocks, traces=traces, sources=sources, clock_record_axis=indexed_clocks, note='Dragging edits the selected stored record. Required dependency adjustments appear as automatic changes. Use coordinated edit to preview optional dependency changes. Core, memory and available voltages share the same clock record. State indices reference these records; policy maxima are context, not additional operating points. Virtual voltage IDs are omitted from the mV trace.' + voltage_note))
+            voltage_note = '' if any(t.voltage for t in traces) else ' This clock-record layout stores no voltages; see the separate dependency tables.'
+            result.insert(0, RecordTable('Core / memory clock records', [], 'Clock record index' if indexed_clocks else 'Core frequency (MHz)', 100, index_x=indexed_clocks, traces=traces, sources=sources, clock_records=indexed_clocks, note='Edit the stored record directly. Required dependency adjustments appear in yellow. Core, memory and available voltages share the same clock record. State indices reference these records; policy maxima are context, not additional operating points. Virtual voltage IDs appear in hexadecimal.' + voltage_note))
     points = [(lookup.get(f'pp/fan/0/T{suffix}'), lookup.get(f'pp/fan/0/PWM{suffix}')) for suffix in ('Min', 'Med', 'High')]
     if all(x and y for x, y in points):
-        result.append(CurveSeries('Fan temperature / PWM', points, 'Temperature (°C)', 'Fan duty (%)', 100, 100, fan=True, sources=section_fields('fan'), note='Drag to edit temperature and PWM. The sidebar uses firmware storage values and shows units.'))
+        result.append(RecordTable('Fan temperature / PWM', points, 'Temperature (°C)', 100, 100, fan=True, sources=section_fields('fan'), note='Temperature and fan duty use degrees Celsius and percent.'))
     return result

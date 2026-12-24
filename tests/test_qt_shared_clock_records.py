@@ -7,8 +7,6 @@ import unittest
 from unittest.mock import patch
 
 try:
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 except ModuleNotFoundError as error:
     if error.name == 'PySide6':
@@ -18,9 +16,9 @@ except ModuleNotFoundError as error:
 from radeation_cli import engine
 from tests.qt_edit_assertions import automatic_edit_offsets
 from radeation_cli.binary import BiosError, Image
-from radeation_qt.clock_editor import ClockEditDialog
+from radeation_qt.curve_table import CurveTable
 from radeation_qt.document import EditorDocument, curves
-from radeation_qt.widgets import CurveValueModel, CurveWidget, FieldModel
+from radeation_qt.widgets import FieldModel
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -97,7 +95,7 @@ class SharedClockRecordsTests(unittest.TestCase):
         document.set_values({dependency.key: ''})
         self.assertEqual(dependency.value, original)
 
-    def test_drag_updates_every_reference_without_editing_equal_records(self) -> None:
+    def test_edit_updates_every_reference_without_editing_equal_records(self) -> None:
         cases = (
             ('HD7770.Asus.2048.130410.rom', 'Core frequency', 'EngineClock', 0),
             ('HD7770.Asus.2048.130410.rom', 'Core frequency', 'EngineClock', 2),
@@ -116,24 +114,18 @@ class SharedClockRecordsTests(unittest.TestCase):
                 self.assertGreater(sum(record == index for record, _ in uses.values()), 1)
                 key = f'pp/clocks/{index}/{field}'
                 binding = document.by_key[key]
-                graph = CurveWidget(document, curves(document)[0])
+                graph = CurveTable(document, curves(document)[0])
                 self.addCleanup(graph.close)
                 graph.resize(1200, 800)
                 graph.show()
                 self.app.processEvents()
                 raw = FieldModel(document, [binding])
-                sidebar = CurveValueModel(document, graph.series)
-                trace = next(t for t in graph.series.traces if t.label == label)
-                start = graph.screen_point(graph.trace_points(trace)[index], trace.axis).toPoint()
-                QTest.mousePress(graph, Qt.LeftButton, pos=start)
-                QTest.mouseMove(graph, start - QPoint(0, 25))
-                self.assertEqual(document.values(), before)
-                QTest.mouseRelease(graph, Qt.LeftButton, pos=start - QPoint(0, 25))
+                row, col = next(pos for pos, (b, _) in graph.targets.items() if b is binding)
+                graph.item(row, col).setText(str(float(graph.item(row, col).text()) + 1))
                 changed = binding.value
-                self.assertGreater(changed, before[key], graph.last_error)
+                self.assertGreater(changed, before[key])
                 self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, {key})
                 self.assertEqual(raw.data(raw.index(0, 2)), str(changed))
-                self.assertEqual(sidebar.data(sidebar.index(sidebar.bindings.index(binding), 1)), str(changed))
                 expected = {use: (record, changed if record == index else value)
                             for use, (record, value) in uses.items()}
                 self.assertEqual(consumer_values(document, field), expected)
@@ -158,37 +150,6 @@ class SharedClockRecordsTests(unittest.TestCase):
                         if generated.key.startswith('pp/vddc_sclk_dependency/'):
                             self.assertEqual(reopened.by_key[generated.key].value, generated.value)
                 graph.close()
-
-    def test_dialog_applies_only_checked_shared_thresholds(self) -> None:
-        path = ROOT / 'bios/HD7770.Asus.2048.130410.rom'
-        document = EditorDocument.load(path)
-        before = document.values()
-        dialog = ClockEditDialog(document, 0)
-        self.addCleanup(dialog.close)
-        dialog.show()
-        dialog.inputs['EngineClock'].setValue(1100)
-        dialog.inputs['MemoryClock'].setValue(1200)
-        dialog.preview_changes()
-        chosen = {'pp/vddc_sclk_dependency/2/Clock', 'pp/vddc_mclk_dependency/2/Clock'}
-        for i in range(dialog.table.topLevelItemCount()):
-            item = dialog.table.topLevelItem(i)
-            if item.text(0) in chosen:
-                item.setCheckState(0, Qt.Checked)
-        QTest.mouseClick(dialog.apply_button, Qt.LeftButton)
-        changed = chosen | {'pp/clocks/0/EngineClock', 'pp/clocks/0/MemoryClock'}
-        self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, changed)
-        self.assertEqual(document.by_key['pp/vddc_mclk_dependency/1/Clock'].value, 115000)
-        self.assertEqual(document.by_key['pp/vddc_mclk_dependency/2/Clock'].value, 120000)
-        output = engine.import_document(document.data)
-        self.assert_byte_scope(path.read_bytes(), output, document, changed)
-        reopened = EditorDocument(engine.export_document(output))
-        for key in changed:
-            self.assertEqual(reopened.by_key[key].value, document.by_key[key].value)
-        document.undo()
-        self.assertEqual(engine.import_document(document.data), path.read_bytes())
-        document.redo()
-        self.assertEqual(engine.import_document(document.data), output)
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 try:
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QLineEdit
 except ModuleNotFoundError as error:
@@ -14,9 +14,11 @@ except ModuleNotFoundError as error:
         raise unittest.SkipTest('Install requirements-qt.txt for early ATI graph checks') from error
     raise
 
+from radeation_cli.rabit_features import TV_STANDARDS
+from radeation_qt.curve_table import CurveTable
 from radeation_qt.app import MainWindow
 from radeation_qt.document import EditorDocument
-from radeation_qt.widgets import CurveWidget, FieldModel, Spreadsheet
+from radeation_qt.widgets import FieldModel, Spreadsheet
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = (
@@ -27,7 +29,7 @@ CASES = (
 )
 
 
-class EarlyAtiGraphTests(unittest.TestCase):
+class EarlyAtiTableTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
@@ -56,9 +58,12 @@ class EarlyAtiGraphTests(unittest.TestCase):
                     proxy, model = table.model(), table.model().sourceModel()
                     row = next(i for i, binding in enumerate(model.bindings) if binding.key == key)
                     index = model.index(row, 2)
+                    def display(value):
+                        return TV_STANDARDS[value] if key == 'tv.standard' else str(value)
+
                     for value in values:
                         displayed = model.data(index, Qt.DisplayRole)
-                        self.assertEqual(displayed, str(window.document.by_key[key].value))
+                        self.assertEqual(displayed, display(window.document.by_key[key].value))
                         target = proxy.mapFromSource(index)
                         table.scrollTo(target)
                         table.setCurrentIndex(target)
@@ -71,7 +76,7 @@ class EarlyAtiGraphTests(unittest.TestCase):
                         QTest.keyClick(editor, Qt.Key_Return)
                         self.app.processEvents()
                         self.assertEqual(window.document.by_key[key].value, value)
-                        self.assertEqual(model.data(index, Qt.DisplayRole), str(value))
+                        self.assertEqual(model.data(index, Qt.DisplayRole), display(value))
                     for invalid in ('0.5', '-1', str(values[-1] + 1)):
                         self.assertFalse(FieldModel.setData(model, index, invalid), invalid)
                         self.assertEqual(window.document.by_key[key].value, values[-1])
@@ -158,28 +163,21 @@ class EarlyAtiGraphTests(unittest.TestCase):
                     self.assertEqual(reopened.by_key[key].value, value)
                 window.close()
 
-    def test_graphs_draw_edit_undo_and_save(self) -> None:
+    def test_tables_edit_undo_and_save(self) -> None:
         for filename, title, expected, key in CASES:
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
                 self.assertTrue(window.open_path(str(ROOT / 'bios' / filename)))
-                index = next(i for i in range(window.curve_tabs.count())
-                             if window.curve_tabs.tabText(i) == title)
-                window.curve_tabs.setCurrentIndex(index)
                 window.show()
                 self.app.processEvents()
-                graph = window.curve_tabs.widget(index).findChild(CurveWidget)
-                self.assertTrue(graph.isVisible())
-                self.assertFalse(graph.grab().isNull())
-                traces = graph.series.plot_traces()
-                self.assertEqual([[p[1] for p in graph.trace_points(trace)] for trace in traces], expected)
+                table = next(t for t in window.findChildren(CurveTable) if t.series.title == title)
+                self.assertTrue(table.isVisible())
+                self.assertEqual([[float(table.item(r, c).text()) for c in range(1, table.columnCount(), 2)]
+                                  for r in range(1, table.rowCount())], expected)
                 binding = window.document.by_key[key]
                 before = binding.value
-                start = graph.screen_point(graph.trace_points(traces[0])[0]).toPoint()
-                QTest.mousePress(graph, Qt.LeftButton, pos=start)
-                QTest.mouseMove(graph, start + QPoint(0, -12))
-                QTest.mouseRelease(graph, Qt.LeftButton, pos=start + QPoint(0, -12))
-                self.assertGreater(binding.value, before, graph.last_error)
+                table.item(1, 1).setText(str(before / 100 + 5))
+                self.assertGreater(binding.value, before)
                 changed = binding.value
                 window.document.undo()
                 self.assertEqual(binding.value, before)

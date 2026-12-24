@@ -1,4 +1,4 @@
-"""Discrete firmware values use constrained editors in sheets and curve sidebars."""
+"""Discrete firmware values use constrained editors in register sheets."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import unittest
@@ -14,8 +14,8 @@ except ModuleNotFoundError as error:
         raise unittest.SkipTest('Install requirements-qt.txt for choice editor checks') from error
     raise
 
-from radeation_qt.document import EditorDocument, FieldBinding, CurveSeries, PlotPoint, PlotTrace
-from radeation_qt.widgets import CurveWidget, FieldModel, Spreadsheet
+from radeation_qt.document import EditorDocument, FieldBinding
+from radeation_qt.widgets import FieldModel, Spreadsheet
 
 
 class ChoiceDocument:
@@ -110,27 +110,6 @@ class FieldChoiceTests(unittest.TestCase):
         document.undo()
         document.undo()
         self.assertEqual(document.by_key[consumer].entry['allowed_values'], original_choices)
-
-    def test_voltage_drag_snaps_to_supported_table_value(self) -> None:
-        document = EditorDocument.load(Path(__file__).resolve().parents[1]
-                                       / 'bios/RX580.Asus.8192.170328.rom')
-        binding = document.by_key['firmware/BootUpVDDCIVoltage']
-        series = CurveSeries('Voltage', [], 'Index', 'Voltage (mV)', index_x=True,
-                             traces=[PlotTrace('VDDCI', 'right', [PlotPoint(None, binding, 0)], voltage=True)])
-        widget = CurveWidget(document, series)
-        widget.resize(700, 400)
-        widget.show()
-        self.addCleanup(widget.close)
-        self.app.processEvents()
-        start = widget.screen_point((0, binding.value), 'right').toPoint()
-        end = widget.screen_point((0, 913), 'right').toPoint()
-        QTest.mousePress(widget, Qt.LeftButton, pos=start)
-        QTest.mouseMove(widget, end)
-        self.app.processEvents()
-        self.assertEqual(widget.preview[1], 900)
-        QTest.mouseRelease(widget, Qt.LeftButton, pos=end)
-        self.assertEqual(widget.last_error, '')
-        self.assertEqual(binding.value, 900)
 
 
 if __name__ == '__main__':

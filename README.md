@@ -32,7 +32,7 @@ The launchers create `.venv` and install dependencies automatically. The first r
 ## Edit a BIOS
 
 1. Open a ROM or a complete Radeation JSON export in the desktop editor.
-2. Edit available values in the tables or drag points in the clock and fan curves. Unsupported fields stay read-only.
+2. Edit clock and fan values directly in the Overclocking tables. Unsupported fields stay read-only.
 3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
 4. Export the result as a new BIOS file or JSON document.
 

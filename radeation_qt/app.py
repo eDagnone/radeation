@@ -6,14 +6,13 @@ from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QKeySequence, QPalette
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QMessageBox, QScrollArea, QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+    QMessageBox, QScrollArea, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .document import EditorDocument, FieldBinding, curves
 from .display import DisplayPage
 from .timing_matrix import timing_page
-from .clock_editor import ClockContextPanel
-from .clock_context import supported as combined_clocks_supported
-from .widgets import CurveWidget, CurveValueModel, EditableTable, FieldModel, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
+from .curve_table import CurveTable
+from .widgets import FieldModel, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
 
 
 class MainWindow(QMainWindow):
@@ -69,7 +68,7 @@ class MainWindow(QMainWindow):
             old_page = self.tabs.widget(0)
             self.tabs.removeTab(0)
             old_page.deleteLater()
-        self.tabs.addTab(self.curves_page(document), 'Curves')
+        self.tabs.addTab(self.curves_page(document), 'Overclocking')
         self.register_tabs = QTabWidget()
         for category in ('PowerPlay', 'Memory timings', 'Other fields'):
             bindings = [b for b in document.bindings if b.category == category]
@@ -81,7 +80,7 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(2 if display_only else 0)
         info = QTextEdit()
         info.setReadOnly(True)
-        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nAll numbers in the tables use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Graph axes use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern signed BIOSes remain read-only where the backend requires it. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display-only edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Orange cells show automatic changes. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
+        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern signed BIOSes remain read-only where the backend requires it. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display-only edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
         self.tabs.addTab(info, 'BIOS details / help')
         document.listeners.append(self.refresh)
         self.refresh()
@@ -95,42 +94,28 @@ class MainWindow(QMainWindow):
         self.curve_signature = document.by_key.get('pp/header/0/PlatformCaps').value if 'pp/header/0/PlatformCaps' in document.by_key else None
         page = QWidget()
         layout = QVBoxLayout(page)
-        description = QLabel('Graphs show stored BIOS records and lookup tables, not measured operating curves. Axis titles identify each value and its units. Modern policy tables are read-only; their notes identify frequency ranges and declared entries. Supported legacy points can be dragged or edited in the sidebar. Overlaid legacy dependency tables keep their fields independent.')
-        description.setWordWrap(True)
-        layout.addWidget(description)
         self.curve_tabs = QTabWidget()
-        layout.addWidget(self.curve_tabs, 1)
-        for series in curves(document):
-            graph_page = QWidget()
-            graph_layout = QVBoxLayout(graph_page)
-            note = QLabel(series.note)
-            note.setWordWrap(True)
-            graph_layout.addWidget(note)
-            split = QSplitter(Qt.Horizontal)
-            graph = CurveWidget(document, series)
-            if series.clock_record_axis:
-                scroll = QScrollArea()
-                scroll.setWidgetResizable(True)
-                scroll.setWidget(graph)
-                split.addWidget(scroll)
-            else:
-                split.addWidget(graph)
-            values = EditableTable()
-            values.setAlternatingRowColors(True)
-            values.setModel(CurveValueModel(document, series, values))
-            values.setColumnWidth(0, 350)
-            values.setColumnWidth(1, 100)
-            values.horizontalHeader().setStretchLastSection(True)
-            if series.clock_record_axis and combined_clocks_supported(document):
-                side = QTabWidget()
-                side.addTab(ClockContextPanel(document, graph), 'Selected record')
-                side.addTab(values, 'Raw fields')
-                split.addWidget(side)
-            else:
-                split.addWidget(values)
-            split.setSizes([700, 470])
-            graph_layout.addWidget(split, 1)
-            self.curve_tabs.addTab(graph_page, series.title)
+        layout.addWidget(self.curve_tabs)
+        series_list = curves(document)
+        if series_list:
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            content = QWidget()
+            content.setStyleSheet('QWidget#curveContent {background:#152231}')
+            content.setObjectName('curveContent')
+            stack = QVBoxLayout(content)
+            stack.addWidget(QLabel('Current values on the left, change from source BIOS on the right. Double-click a writable value to edit.'))
+            for series in series_list:
+                title = QLabel(series.title)
+                title.setStyleSheet('color:#75dfcd; font-size:16px; font-weight:bold; padding-top:6px')
+                if series.note.startswith('Read-only'):
+                    title.setToolTip(series.note)
+                stack.addWidget(title)
+                table = CurveTable(document, series)
+                stack.addWidget(table)
+            stack.addStretch()
+            scroll.setWidget(content)
+            self.curve_tabs.addTab(scroll, 'Values' if any(b.editable for b in document.bindings) else 'Values (read-only)')
         timings = timing_page(document)
         if timings is not None:
             self.curve_tabs.addTab(timings, "Memory timings")
@@ -197,7 +182,7 @@ class MainWindow(QMainWindow):
                 selected = self.tabs.currentIndex()
                 old = self.tabs.widget(0)
                 self.tabs.removeTab(0)
-                self.tabs.insertTab(0, self.curves_page(self.document), 'Curves')
+                self.tabs.insertTab(0, self.curves_page(self.document), 'Overclocking')
                 self.tabs.setCurrentIndex(selected)
                 old.deleteLater()
             count = len(self.document.changes())

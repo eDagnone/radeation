@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 try:
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 except ModuleNotFoundError as error:
@@ -14,9 +14,10 @@ except ModuleNotFoundError as error:
         raise unittest.SkipTest('Install requirements-qt.txt for legacy curve checks') from error
     raise
 
+from radeation_qt.curve_table import CurveTable
 from radeation_qt.app import MainWindow
 from radeation_qt.document import EditorDocument
-from radeation_qt.widgets import CurveWidget
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ROMS = ('HD3450.Asus.512.080905.rom', 'HD3450.Dell.256.081105.rom',
@@ -29,36 +30,47 @@ class LegacyCurvesTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_all_legacy_roms_draw_and_drag_save_reopen(self) -> None:
+    def test_table_edit_and_undo(self):
+        window = MainWindow()
+        self.assertTrue(window.open_path(next((ROOT / 'bios').glob('*5770*.rom'))))
+        clocks, fan = window.curve_tabs.widget(0).findChildren(CurveTable)
+        self.assertEqual(fan.item(1, 0).text(), 'Temperature (°C)')
+        self.assertEqual(clocks.item(1, 1).text(), '850')
+        self.assertFalse(clocks.item(1, 2).flags() & Qt.ItemIsEditable)
+        window.show()
+        self.app.processEvents()
+        clocks.setCurrentCell(1, 1)
+        QTest.keyClicks(clocks, '8')
+        QTest.keyClicks(self.app.focusWidget(), '51')
+        QTest.keyClick(self.app.focusWidget(), Qt.Key_Return)
+        self.app.processEvents()
+        self.assertEqual(clocks.item(1, 2).text(), '+0.12%')
+        self.assertEqual(window.document.by_key['pp/clocks/0/EngineClock'].value, 85100)
+        window.document.undo()
+        self.assertEqual(clocks.item(1, 1).text(), '850')
+        self.assertEqual(clocks.item(1, 2).text(), '0%')
+        window.close()
+
+    def test_all_legacy_roms_table_edit_save_reopen(self) -> None:
         for filename in ROMS:
             with self.subTest(rom=filename), tempfile.TemporaryDirectory() as folder:
                 window = MainWindow()
                 self.assertTrue(window.open_path(str(ROOT / 'bios' / filename)))
-                index = next(i for i in range(window.curve_tabs.count())
-                             if window.curve_tabs.tabText(i) == 'Core / memory clock records')
-                window.curve_tabs.setCurrentIndex(index)
                 window.show()
                 self.app.processEvents()
-                widget = window.curve_tabs.widget(index).findChild(CurveWidget)
-                self.assertTrue(widget.isVisible())
-                self.assertFalse(widget.grab().isNull())
-                traces = widget.series.plot_traces()
+                table = next(t for t in window.findChildren(CurveTable) if t.series.title == 'Core / memory clock records')
+                self.assertTrue(table.isVisible())
+                traces = table.series.table_rows()
                 expected = ['Core frequency', 'Memory frequency', 'VDDC']
                 if 'HD3450' not in filename:
                     expected.append('VDDCI')
                 self.assertEqual([trace.label for trace in traces], expected)
-                self.assertTrue(widget.series.index_x)
-                for trace in traces:
-                    self.assertTrue(any(point is not None for point in widget.trace_points(trace)))
-                trace = traces[-1]
-                point = next(i for i, value in enumerate(widget.trace_points(trace)) if value is not None)
-                binding = trace.points[point].binding(window.document)
+                row = len(traces)
+                col = next(c for r, c in table.targets if r == row)
+                binding, scale = table.targets[row, col]
                 before = binding.value
-                start = widget.screen_point(widget.trace_points(trace)[point], trace.axis).toPoint()
-                QTest.mousePress(widget, Qt.LeftButton, pos=start)
-                QTest.mouseMove(widget, start + QPoint(0, -12))
-                QTest.mouseRelease(widget, Qt.LeftButton, pos=start + QPoint(0, -12))
-                self.assertGreater(binding.value, before, widget.last_error)
+                table.item(row, col).setText(str(before + 1))
+                self.assertGreater(binding.value, before)
                 changed = binding.value
                 window.document.undo()
                 self.assertEqual(binding.value, before)
