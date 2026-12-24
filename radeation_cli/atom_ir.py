@@ -49,10 +49,6 @@ class Source:
     raw: str
     successors: tuple[int, ...]
 
-    @property
-    def key(self) -> str:
-        return f't{self.table_index}+{self.table_offset:#x}'
-
 
 @dataclass(frozen=True)
 class Operation:
