@@ -4,7 +4,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 import argparse
 from dataclasses import asdict, dataclass
-from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -33,14 +32,9 @@ SCRIPT_KINDS = {
 }
 
 
-@lru_cache(maxsize=1)
-def native_profiles() -> tuple[dict, ...]:
-    """Return the packaged fingerprints. Callers must not modify them."""
-    return tuple(json.loads(Path(__file__).with_name('combios_profiles.json').read_text()))
-
-
 def native_profile(data: bytes | bytearray) -> str | None:
-    for profile in native_profiles():
+    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
+    for profile in profiles:
         normalized = bytearray(data)
         for region in profile.get('mutable_controls', []):
             normalized[region['offset']:region['offset'] + region['size']] = bytes(region['size'])
@@ -50,7 +44,7 @@ def native_profile(data: bytes | bytearray) -> str | None:
     return None
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True)
 class Instruction:
     offset: int
     size: int

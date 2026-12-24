@@ -216,8 +216,8 @@ def _sha0(data: bytes) -> bytes:
                 function, constant = (b & c) | (b & d) | (c & d), 0x8f1bbcdc
             else:
                 function, constant = b ^ c ^ d, 0xca62c1d6
-            next_a = ((a << 5 | a >> 27) + function + e + constant + words[index]) & _MASK
-            a, b, c, d, e = next_a, a, (b << 30 | b >> 2) & _MASK, c, d
+            next_a = (_rol(a, 5) + function + e + constant + words[index]) & _MASK
+            a, b, c, d, e = next_a, a, _rol(b, 30), c, d
         state = [(previous + current) & _MASK
                  for previous, current in zip(state, (a, b, c, d, e))]
     return struct.pack('<5I', *state)
@@ -303,8 +303,7 @@ class _Rom:
 def _secure_key(stored: bytes, digest: bytes) -> bytes:
     for seed in range(255):
         candidate = _key(seed)
-        if (_des(stored[:8], candidate, False) == digest[:8]
-                and _des(stored[8:], candidate, False) == digest[8:]):
+        if _des(stored, candidate, False) == digest:
             return candidate
     raise BiosError('RaBiT SecureVBIOS digest does not match a supported key')
 

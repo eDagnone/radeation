@@ -3,7 +3,6 @@ import base64
 import copy
 import hashlib
 import json
-import marshal
 
 from .binary import BiosError, Image
 from .gcn import encode_field, pci_images
@@ -149,8 +148,7 @@ def _parse(data, *, radedit_controls: bool = True) -> tuple:
     clock_control = None
     radedit = None
     if atom:
-        if image.invalid_tables:
-            raise BiosError(image.invalid_tables[0]['reason'])
+        image = Image(data)
         firmware = image.table('data', 4)
         if (firmware['format'], firmware['revision']) != (1, 3) or firmware['size'] < 0x38:
             raise BiosError('Only ATOM FirmwareInfo 1.3 is supported by the RaBiT parser')
@@ -249,7 +247,7 @@ def _parse(data, *, radedit_controls: bool = True) -> tuple:
     add('pci.subsystem_vendor_id', 'PCI identity', 'Subsystem vendor ID',
         header + (0x18 if atom else 0x1c), 2)['minimum'] = 1
     from .rabit_memory import parse_memory
-    parse_memory(data, image, header=header, device_class=device_class,
+    parse_memory(data, atom=atom, header=header, device_class=device_class,
                  device_id=u16(pcir + 6), add=add, table=table)
     from .rabit_features import parse_features
     features = parse_features(data, atom=atom, header=header, device_class=device_class,
@@ -508,26 +506,14 @@ def _upgrade_historical_atom(document, baseline):
 
 
 def _matches_export(document, baseline):
-    """Whether only field values differ from a current export, comparing types too."""
+    """Whether a document differs from an export in field values only."""
     fields = document.get('fields')
-    if not isinstance(fields, list) or len(fields) != len(baseline['fields']):
+    if (not isinstance(fields, list) or len(fields) != len(baseline['fields'])
+            or not all(isinstance(field, dict) and 'value' in field for field in fields)):
         return False
-    restored = []
-    for candidate, field in zip(fields, baseline['fields']):
-        if candidate != field:
-            if not isinstance(candidate, dict) or 'value' not in candidate:
-                return False
-            candidate = dict(candidate, value=field['value'])
-            if candidate != field:
-                return False
-        if list(candidate) != list(field):  # The editor reorders metadata.
-            candidate = {key: candidate[key] for key in field}
-        restored.append(candidate)
-    # 1 == True == 1.0, but their encodings differ. Version 2 has no object references.
-    try:
-        return marshal.dumps(dict(document, fields=restored), 2) == marshal.dumps(baseline, 2)
-    except ValueError:
-        return False
+    restored = [dict(field, value=original['value']) for field, original in zip(fields, baseline['fields'])]
+    return (json.dumps(dict(document, fields=restored), sort_keys=True)
+            == json.dumps(baseline, sort_keys=True))
 
 
 def _upgrade_document(document, baseline, data):
@@ -623,14 +609,11 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
                 encoded, _ = encode_field(dict(field, **target), value // divisor if field['kind'] == 'int' else value,
                                           result[start:start + size])
                 result[start:start + size] = encoded
-    if not current:
-        document['fields'] = [dict(candidate, value=field['value'])
-                              for candidate, field in zip(incoming, baseline['fields'])]
-        if json.dumps(document, sort_keys=True) != json.dumps(baseline, sort_keys=True):
-            raise BiosError('BIOS source or field metadata changed; edit values only')
+    if not current and not _matches_export(document, baseline):
+        raise BiosError('BIOS source or field metadata changed; edit values only')
     if save_mode == 'lossless' and not changed_paths:
         return data
-    layout = baseline['bios']
+    layout, _, records = _parse(data)
     from .rabit_features import normalize_features
     normalize_features(result, data, layout['features'], changed_paths)
     if layout['radedit'] is not None:
@@ -649,21 +632,17 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     elif save_mode == 'rabit':
         if len(data) != layout['pci_images'][0]['size']:
             raise BiosError('RaBiT save parity is unsupported for ROMs with trailing bytes; use lossless')
-        _normalize_clocks(result, data, layout, _parse(data)[2])
+        _normalize_clocks(result, data, layout, records)
     elif layout['kind'] == 'COMBIOS' and layout['clock_control']:
-        _normalize_clocks(result, data, layout, [], changed_only=True)
+        _normalize_clocks(result, data, layout, records, changed_only=True)
     from .rabit_integrity import normalize
     output = normalize(bytes(result), source=data)
     refreshed = export_document(output)
-    if (len(full['fields']) != len(refreshed['fields']) or baseline['bios'] != refreshed['bios']
-            or not all(before == after or _shape(before) == _shape(after)
-                       for before, after in zip(full['fields'], refreshed['fields']))):
+    before = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in full['fields']]
+    after = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in refreshed['fields']]
+    if before != after or baseline['bios'] != refreshed['bios']:
         raise BiosError('Edits change the discovered BIOS layout')
     return output
-
-
-def _shape(field):
-    return {key: value for key, value in field.items() if key not in ('value', 'description')}
 
 
 def _normalize_identity(result, source, layout) -> None:
