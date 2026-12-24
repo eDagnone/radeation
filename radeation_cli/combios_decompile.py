@@ -157,19 +157,28 @@ def recover_parameters(scripts: Iterable[Script]) -> list[dict]:
     return parameters
 
 
+def _occupied_bits(fields: Iterable[dict], scripts: Sequence[Script]) -> set[int]:
+    """Return the ROM bits that fields store, omitting any outside the scripts."""
+    start = min((script.offset for script in scripts), default=0)
+    end = max((script.end for script in scripts), default=0)
+    occupied = set()
+    for field in fields:
+        for target in (field, *field.get('aliases', []),
+                       *(dict(offset=item['offset'], size=16) for item in field.get('glyph_aliases', []))):
+            if target['offset'] < end and target['offset'] + target['size'] > start:
+                low = target['offset'] * 8 + target.get('low', 0)
+                occupied.update(range(low, low + target.get('bits', target['size'] * 8)))
+    return occupied
+
+
 def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] = (), *,
                      protected_regions: Sequence[dict] = ()) -> list[dict]:
     """Partition PLL stream storage into source-mapped, independent rows."""
-    occupied = set()
-    for field in occupied_fields:
-        for target in (field, *field.get('aliases', []),
-                       *(dict(offset=item['offset'], size=16) for item in field.get('glyph_aliases', []))):
-            start = target['offset'] * 8 + target.get('low', 0)
-            occupied.update(range(start, start + target.get('bits', target['size'] * 8)))
+    scripts = [script for script in scripts
+               if script.name in ('pll_init', 'dyn_clk_1') and _has_known_effects(script)]
+    occupied = _occupied_bits(occupied_fields, scripts)
     rows = []
     for script in scripts:
-        if script.name not in ('pll_init', 'dyn_clk_1') or not _has_known_effects(script):
-            continue
         for i in script.instructions:
             named_mask = 0
             preserve_mask = 0
@@ -234,7 +243,20 @@ def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] 
     return rows
 
 
-def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) -> dict:
+def _recover(data: bytes | bytearray, scripts: Sequence[Script], profile: str,
+             fields: Iterable[dict]) -> tuple[list[dict], list[dict]]:
+    parameters = recover_parameters(scripts)
+    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
+    protected = list(next(p['regions'] for p in profiles if p['name'] == profile))
+    header = int.from_bytes(data[0x48:0x4a], 'little')
+    integrity = int.from_bytes(data[header + 14:header + 16], 'little')
+    if integrity:
+        protected.append(dict(offset=integrity, size=64,
+                              reason='Operand storage overlaps generated ROM integrity data.'))
+    return parameters, recover_operands(scripts, (*fields, *parameters), protected_regions=protected)
+
+
+def decompile(data: bytes | bytearray) -> dict:
     data = bytes(data)
     scripts, diagnostics = discover(data)
     from .rabit import _parse
@@ -248,21 +270,12 @@ def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) 
     profile = native_profile(data)
     if profile is None:
         diagnostics.append('Unverified native interpreter; only bounded editor controls are editable, and native register effects are not established')
-    parameters = [] if diagnostics else recover_parameters(scripts)
-    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
-    protected = list(next((p['regions'] for p in profiles if p['name'] == profile), ()))
-    header = int.from_bytes(data[0x48:0x4a], 'little')
-    integrity = int.from_bytes(data[header + 14:header + 16], 'little')
-    if integrity:
-        protected.append(dict(offset=integrity, size=64,
-                              reason='Operand storage overlaps generated ROM integrity data.'))
-    operands = [] if diagnostics else recover_operands(
-        scripts, (*fields, *existing_fields, *parameters), protected_regions=protected)
+    parameters, operands = ([], []) if diagnostics else _recover(data, scripts, profile, fields)
     for row in operands:
         raw = int.from_bytes(data[row['offset']:row['offset'] + row['size']], 'little')
         row['value'] = (raw >> row['low']) & ((1 << row['bits']) - 1)
     lifted = [lift_script(script) for script in scripts]
-    if data[header] < 8:
+    if data[int.from_bytes(data[0x48:0x4a], 'little')] < 8:
         for script in lifted:
             script['statements'] = [dict(offset=script['offset'], text='opaque_native_stream();')]
             script['registers'] = []
@@ -278,23 +291,24 @@ def decompile(data: bytes | bytearray, *, existing_fields: Iterable[dict] = ()) 
 
 
 def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
-               add: Callable[..., dict], *, device_class: int | None) -> None:
-    # R300 register names also require the native-profile check in decompile().
+               add: Callable[..., dict], *, device_class: int | None,
+               occupied_fields: Sequence[dict] = ()) -> None:
+    """Add script fields. Operands also avoid occupied_fields, which the caller does not export."""
+    # R300 register names also require the native-profile check.
     if device_class not in (5, 6):
         return
-    from .binary import BiosError
+    profile = native_profile(data)
+    if profile is None:
+        return
     try:
-        result = decompile(data, existing_fields=existing_fields)
+        scripts, diagnostics = discover(data)
     except BiosError:
         return
-    occupied = set()
-    for field in existing_fields:
-        for target in (field, *field.get('aliases', []),
-                       *(dict(offset=item['offset'], size=16) for item in field.get('glyph_aliases', []))):
-            low = target.get('low', 0)
-            occupied.update(range(target['offset'] * 8 + low,
-                                  target['offset'] * 8 + low + target.get('bits', target['size'] * 8)))
-    for parameter in result['parameters']:
+    if diagnostics:
+        return
+    parameters, operands = _recover(data, scripts, profile, (*existing_fields, *occupied_fields))
+    occupied = _occupied_bits(existing_fields, scripts)
+    for parameter in parameters:
         start = parameter['offset'] * 8 + parameter['low']
         locations = set(range(start, start + parameter['bits']))
         if locations & occupied:
@@ -305,10 +319,7 @@ def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
                     unit='register encoding', description=parameter['name'] + '.')
         if parameter['bits'] == 1:
             field['choices'] = [dict(value=0, label='Disabled'), dict(value=1, label='Enabled')]
-    for row in result['operands']:
-        start = row['offset'] * 8 + row['low']
-        if occupied.intersection(range(start, start + row['bits'])):
-            continue
+    for row in operands:
         field = add(row['path'], row['group'], row['name'], row['offset'], row['size'],
                     low=row['low'], bits=row['bits'], editable=row['editable'],
                     reason=row['reason'], unit='raw script encoding',

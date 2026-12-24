@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from radeation_cli import engine, rabit
 from radeation_cli.binary import BiosError
@@ -172,6 +173,23 @@ class RabitTests(unittest.TestCase):
                 rate['value'] += 1
                 result = rabit.import_document(doc)
                 self.assertEqual(field(rabit.export_document(result), key)['value'], rate['value'])
+
+    def test_inspect_layout_matches_export(self) -> None:
+        for data in (combios(), *((FIXTURES / name).read_bytes() for name in SAMPLES
+                                  if (FIXTURES / name).exists())):
+            self.assertEqual(rabit.inspect_layout(data), rabit.export_document(data)['bios'])
+
+    def test_reordered_metadata_imports_without_upgrades(self) -> None:
+        # The editor removes and restores constraints, which moves them to the end.
+        document = rabit.export_document(combios())
+        for item in document['fields']:
+            item['name'] = item.pop('name')
+        field(document, 'boot.sclk')['value'] = 40500
+        before = copy.deepcopy(document)
+        with patch.object(rabit, '_upgrade_document', side_effect=AssertionError):
+            output = rabit.import_document(document)
+        self.assertEqual(document, before)
+        self.assertEqual(field(rabit.export_document(output), 'boot.sclk')['value'], 40500)
 
     def test_cli_inspects_and_roundtrips_combios(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

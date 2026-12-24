@@ -275,6 +275,11 @@ def _parse(data, *, radedit_controls: bool = True) -> tuple:
     return layout, fields.items, pp_records
 
 
+def inspect_layout(data) -> dict:
+    """Return an export's bios section without recovering command or script operands."""
+    return _parse(data)[0]
+
+
 def export_document(data, *, _radedit_controls: bool = True) -> dict:
     layout, fields, _ = _parse(data, radedit_controls=_radedit_controls)
     decompiler = None
@@ -292,7 +297,9 @@ def export_document(data, *, _radedit_controls: bool = True) -> dict:
         recovered = Fields(data)
         pcir = layout['pci_images'][0]['pcir']
         device_class = _device_class(int.from_bytes(data[pcir + 6:pcir + 8], 'little'))
-        add_fields(data, fields, recovered.add, device_class=device_class)
+        # Exports without RadEdit controls still reserve the bits those controls store.
+        occupied = () if _radedit_controls else _parse(data)[1]
+        add_fields(data, fields, recovered.add, device_class=device_class, occupied_fields=occupied)
         fields.extend(recovered.items)
     return dict(format=SCHEMA, backend='independent',
                 source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
@@ -498,12 +505,19 @@ def _upgrade_historical_atom(document, baseline):
     return upgraded
 
 
-def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
-    if save_mode not in ('lossless', 'rabit') or timestamp is not None:
-        raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
-    data = source_bytes(document)
-    if baseline is None:
-        baseline = export_document(data)
+def _matches_export(document, baseline):
+    """Whether a document differs from an export in field values only."""
+    fields = document.get('fields')
+    if (not isinstance(fields, list) or len(fields) != len(baseline['fields'])
+            or not all(isinstance(field, dict) and 'value' in field for field in fields)):
+        return False
+    restored = [dict(field, value=original['value']) for field, original in zip(fields, baseline['fields'])]
+    return (json.dumps(dict(document, fields=restored), sort_keys=True)
+            == json.dumps(baseline, sort_keys=True))
+
+
+def _upgrade_document(document, baseline, data):
+    """Convert exact older exports. Return the document and the export it must match."""
     # Historical exports predate the optional standard timing records.
     full = baseline
     fields = document.get('fields')
@@ -554,6 +568,20 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
             paths = {field.get('path') for field in incoming if isinstance(field, dict)}
             incoming.extend(copy.deepcopy(field) for field in baseline['fields']
                             if field['path'].startswith('command_constants/') and field['path'] not in paths)
+    return proposed, baseline
+
+
+def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
+    if save_mode not in ('lossless', 'rabit') or timestamp is not None:
+        raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
+    data = source_bytes(document)
+    if baseline is None:
+        baseline = export_document(data)
+    full = baseline
+    current = _matches_export(document, baseline)
+    if not current:
+        document, baseline = _upgrade_document(document, baseline, data)
+    incoming = document.get('fields')
     if not isinstance(incoming, list) or len(incoming) != len(baseline['fields']):
         raise BiosError('Edit values in a complete exported fields array')
     result = bytearray(data)
@@ -581,8 +609,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
                 encoded, _ = encode_field(dict(field, **target), value // divisor if field['kind'] == 'int' else value,
                                           result[start:start + size])
                 result[start:start + size] = encoded
-        candidate['value'] = field['value']
-    if json.dumps(proposed, sort_keys=True) != json.dumps(baseline, sort_keys=True):
+    if not current and not _matches_export(document, baseline):
         raise BiosError('BIOS source or field metadata changed; edit values only')
     if save_mode == 'lossless' and not changed_paths:
         return data
