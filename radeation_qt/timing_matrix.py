@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QAbstractButton, QLabel, QMessageBox, QTableView, 
 from radeation_cli.binary import BiosError
 
 from .document import EditorDocument, FieldBinding
+from .widgets import DISPLAY_ROLE, EDIT_ROLE, HORIZONTAL, ITEM_IS_EDITABLE, TOOLTIP_ROLE
 
 
 def timing_records(document: EditorDocument) -> list[tuple[str, FieldBinding | int, FieldBinding]]:
@@ -77,9 +78,9 @@ class TimingModel(QAbstractTableModel):
         return len(self.names)
 
     def headerData(self, section: int, orientation: Qt.Orientation,
-                   role: int | Qt.ItemDataRole = Qt.DisplayRole) -> str | None:
-        if role == Qt.DisplayRole:
-            if orientation == Qt.Horizontal:
+                   role: int | Qt.ItemDataRole = DISPLAY_ROLE) -> str | None:
+        if role == DISPLAY_ROLE:
+            if orientation == HORIZONTAL:
                 return self.names[section]
             clock = self.frequencies[section]
             return 'Max' if clock == 0xffffff else f'{clock / 100:.2f}'.rstrip('0').rstrip('.') + ' MHz'
@@ -92,22 +93,22 @@ class TimingModel(QAbstractTableModel):
         if index.isValid() and not self.packed:
             fields = self.targets(index)
             if fields and all(f.editable for f in fields):
-                flags |= Qt.ItemIsEditable
+                flags |= ITEM_IS_EDITABLE
         return flags
 
-    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = Qt.DisplayRole) -> str | None:
+    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = DISPLAY_ROLE) -> str | None:
         if not index.isValid():
             return
         fields = self.targets(index)
-        if role == Qt.ToolTipRole and fields:
+        if role == TOOLTIP_ROLE and fields:
             return '\n'.join(f'{f.group} · {f.key} = {f.value}' for f in fields) + '\n' + fields[0].entry.get('description', '')
-        if role in (Qt.DisplayRole, Qt.EditRole):
+        if role in (DISPLAY_ROLE, EDIT_ROLE):
             if not fields:
                 return '—'
             values = [f'0x{f.value:08X}' if self.packed else str(f.value) for f in fields]
             if len(set(values)) == 1:
                 return values[0]
-            return '/'.join(values) if role == Qt.DisplayRole else ''
+            return '/'.join(values) if role == DISPLAY_ROLE else ''
 
     def setData(self, index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
         if role != Qt.EditRole or not self.flags(index) & Qt.ItemIsEditable or not str(value).strip():

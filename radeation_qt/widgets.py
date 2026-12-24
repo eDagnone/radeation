@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 
 from PySide6.QtCore import QAbstractItemModel, QAbstractProxyModel, QAbstractTableModel, QModelIndex, Qt, QTimer
 from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QResizeEvent, QShowEvent
-from PySide6.QtWidgets import QApplication, QComboBox, QHeaderView, QStyledItemDelegate, QStyleOptionViewItem, QTableView, QWidget, QMessageBox
+from PySide6.QtWidgets import QApplication, QComboBox, QHeaderView, QStyledItemDelegate, QStyleOptionViewItem, QTabWidget, QTableView, QVBoxLayout, QWidget, QMessageBox
 
 from .document import EditorDocument, FieldBinding
 
@@ -13,6 +14,54 @@ HIGHLIGHT_TEXT = '#f1fff5'
 AUTOMATIC_HIGHLIGHT = '#a65300'
 AUTOMATIC_NOTE = 'Updated automatically by another setting'
 BINDING_ROLE = Qt.UserRole + 1
+# PySide spends 6 us on each lookup such as Qt.DisplayRole. Models look these up for every cell.
+DISPLAY_ROLE, EDIT_ROLE, TOOLTIP_ROLE = Qt.DisplayRole, Qt.EditRole, Qt.ToolTipRole
+FOREGROUND_ROLE, BACKGROUND_ROLE = Qt.ForegroundRole, Qt.BackgroundRole
+HORIZONTAL, ITEM_IS_EDITABLE = Qt.Horizontal, Qt.ItemIsEditable
+
+
+class LazyPage(QWidget):
+    """Builds its content on first use. While hidden, it postpones the content's refreshes."""
+
+    def __init__(self, document: EditorDocument, build: Callable[[], QWidget]) -> None:
+        super().__init__()
+        QVBoxLayout(self).setContentsMargins(0, 0, 0, 0)
+        self.document, self.build = document, build
+        self.callbacks = []
+        self.stale = False
+        document.listeners.append(self.refresh)
+
+    def sync(self) -> None:
+        if self.build:
+            build, self.build = self.build, None
+            listeners = self.document.listeners
+            before = len(listeners)
+            content = build()
+            self.callbacks = listeners[before:]
+            del listeners[before:]
+            self.layout().addWidget(content)
+            content.show()
+        elif self.stale:
+            for callback in self.callbacks:
+                callback()
+        self.stale = False
+
+    def refresh(self) -> None:
+        self.stale = True
+        if self.isVisible():
+            self.sync()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.sync()
+
+
+class LazyTabs(QTabWidget):
+    def widget(self, index: int) -> QWidget | None:
+        page = super().widget(index)
+        if isinstance(page, LazyPage):
+            page.sync()
+        return page
 
 
 class FieldModel(QAbstractTableModel):
@@ -35,17 +84,17 @@ class FieldModel(QAbstractTableModel):
         return len(self.headers)
 
     def headerData(self, section: int, orientation: Qt.Orientation,
-                   role: int | Qt.ItemDataRole = Qt.DisplayRole) -> str | int | None:
-        if role == Qt.DisplayRole:
-            return self.headers[section] if orientation == Qt.Horizontal else section + 1
+                   role: int | Qt.ItemDataRole = DISPLAY_ROLE) -> str | int | None:
+        if role == DISPLAY_ROLE:
+            return self.headers[section] if orientation == HORIZONTAL else section + 1
 
-    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = Qt.DisplayRole) -> FieldBinding | str | QColor | None:
+    def data(self, index: QModelIndex, role: int | Qt.ItemDataRole = DISPLAY_ROLE) -> FieldBinding | str | QColor | None:
         if not index.isValid():
             return None
         b = self.bindings[index.row()]
         if role == BINDING_ROLE:
             return b
-        if role in (Qt.DisplayRole, Qt.EditRole):
+        if role in (DISPLAY_ROLE, EDIT_ROLE):
             values = (b.group, b.name, b.value, b.unit, b.original,
                       ('Editable' if b.editable else b.reason) + (' · ' + b.entry['description'] if b.entry.get('description') else '')
                       + (' · ' + AUTOMATIC_NOTE if b.automatically_changed else ''))
@@ -54,21 +103,21 @@ class FieldModel(QAbstractTableModel):
                 value = next((choice['label'] for choice in b.entry.get('choices', [])
                               if choice['value'] == value), value)
             return str(value)
-        if role == Qt.ToolTipRole:
+        if role == TOOLTIP_ROLE:
             choices = b.entry.get('choices', [])
             return (b.key + ('\nChoices: ' + ', '.join(f"{c['label']} = {c['value']}" for c in choices) if choices else '')
                     + ('\n' + AUTOMATIC_NOTE if b.automatically_changed else ''))
-        if role == Qt.ForegroundRole and b.value != b.original:
+        if role == FOREGROUND_ROLE and b.value != b.original:
             return QColor(HIGHLIGHT_TEXT)
-        if role == Qt.ForegroundRole and not b.editable:
+        if role == FOREGROUND_ROLE and not b.editable:
             return QColor('#8793a2')
-        if role == Qt.BackgroundRole and b.value != b.original:
+        if role == BACKGROUND_ROLE and b.value != b.original:
             return QColor(AUTOMATIC_HIGHLIGHT if b.automatically_changed else HIGHLIGHT)
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         flags = super().flags(index)
         if index.isValid() and index.column() == 2 and self.bindings[index.row()].editable:
-            flags |= Qt.ItemIsEditable
+            flags |= ITEM_IS_EDITABLE
         return flags
 
     def setData(self, index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
