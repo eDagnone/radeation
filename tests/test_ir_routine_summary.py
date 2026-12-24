@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 from unittest import TestCase
 
@@ -5,6 +6,7 @@ from radeation_cli.atom_capabilities import supported
 from radeation_cli.atom_decompile import decompile_rom
 from radeation_cli.atom_descriptors import decode_descriptors
 from radeation_cli.atom_disasm import disassemble_table
+from radeation_cli.atom_ir import Program
 from radeation_cli.atom_routine_summary import SummaryLimits, summarize_routine
 from radeation_cli.binary import Image
 from tools.gcn_oracle.verify_atom_decompile import execute
@@ -14,6 +16,13 @@ from tools.gcn_oracle.verify_ir_summaries import (compare_prediction, entry_bind
 
 ROOT = Path(__file__).resolve().parents[1]
 ROMS = ('R9290X.Asus.4096.140805.rom', 'R9280X.Sapphire.3072.140727.rom', 'R9285.Gigabyte.2048.F4.rom')
+
+
+@lru_cache(maxsize=4)
+def lifted(data: bytes) -> tuple[Program, dict]:
+    """Return the program and its dictionary. Callers must not change them."""
+    program = decompile_rom(data)
+    return program, program.to_dict()
 
 
 def install_table(data: bytes | bytearray, index: int, raw: bytes | bytearray) -> bytes:
@@ -66,13 +75,12 @@ class IRRoutineSummaryTests(TestCase):
 
     def summary(self, data=None, table=48, **kwargs):
         data = data or self.data
-        return summarize_routine(self.program if data == self.data else decompile_rom(data), data, table,
+        return summarize_routine(lifted(data)[0], data, table,
                                  entry_context=dict(reg_block=0, io_mode=0), **kwargs)
 
     def check(self, data, table, inputs, summary=None) -> tuple:
-        program = self.program if data == self.data else decompile_rom(data)
         summary = summary or self.summary(data, table)
-        result = execute(data, program.to_dict(), table, 0, inputs)
+        result = execute(data, lifted(data)[1], table, 0, inputs)
         self.assertIsNone(result.error)
         predicted = predict(summary, raw_observations(result), entry_bindings(inputs))
         self.assertIsNone(compare_prediction(predicted, result))

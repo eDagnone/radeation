@@ -35,7 +35,9 @@ class ModernEditTests(unittest.TestCase):
 
     def differences(self, output: bytes) -> set[int]:
         self.assertEqual(len(output), len(self.data))
-        return {i for i, (a, b) in enumerate(zip(self.data, output)) if a != b}
+        blocks = [i for i in range(0, len(output), 4096) if self.data[i:i + 4096] != output[i:i + 4096]]
+        return {i for block in blocks for i in range(block, min(block + 4096, len(output)))
+                if self.data[i] != output[i]}
 
     def test_every_writable_field_changes_only_its_own_bits_and_the_checksum(self) -> None:
         writable = [f for f in self.fields.values() if f['editable']]

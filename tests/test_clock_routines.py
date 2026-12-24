@@ -23,8 +23,8 @@ class ClockRoutineTests(TestCase):
         cls.report = decode_descriptors(cls.data)
 
     def execute48(self, first, selector, data=None):
-        data = data or self.data
-        return execute(data, decompile_rom(data).to_dict(), 48, 0,
+        program = decompile_rom(data).to_dict() if data else self.program
+        return execute(data or self.data, program, 48, 0,
             dict(reads=[dict(domain='MMIO', address=0x83, values=[first, selector << 8])]))
 
     def test_lookup_thresholds_widths_and_context_are_independent(self) -> None:
