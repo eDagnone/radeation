@@ -3,6 +3,7 @@
 Names and bit ranges are factual layouts from the shipped YAABE AMD headers;
 YAABE is only a development oracle. Register encodings remain encoded values.
 """
+from functools import lru_cache
 import json
 from pathlib import Path
 from typing import Any
@@ -61,6 +62,36 @@ def _reserved(name: str) -> bool:
     return any(word in name.lower() for word in ('rsv', 'reserve', 'rfu', 'unknown'))
 
 
+@lru_cache(maxsize=512)
+def _bitfields(type_name: str, editable: bool, reason: str | None) -> list[tuple[str, str, dict]]:
+    """The path suffix, name and Fields.add options of each bitfield, the same for every such register."""
+    result = []
+    for field, low, bits in _UNIONS[type_name]['fields']:
+        reserved = _reserved(field)
+        label = timing_name(field)
+        if type_name.startswith(('gddr5_mr', 'ddr3_mr')):
+            label = MODE_REGISTER_TIMING_NAMES.get(field, label)
+        result.append(('/' + field, label, dict(
+            low=low, bits=bits, editable=editable and not reserved,
+            reason=('Reserved encoding' if reserved else reason), unit='register encoding',
+            description=_timing_description(type_name, field, label),
+            signed=type_name == 'gddr5_mr2' and not reserved)))
+    return result
+
+
+@lru_cache(maxsize=1024)
+def _register_layout(registry: str, index: int, gmc: str | None) -> tuple[str, str | None]:
+    """A register's name and union type. The type is None if the layout is unknown or ambiguous."""
+    candidates = _LAYOUTS[registry].get(str(index), [])
+    matching = [entry for entry in candidates if gmc in entry[2]] if gmc else []
+    shapes = {json.dumps(_UNIONS[entry[1]], sort_keys=True) for entry in matching}
+    if len(shapes) == 1:
+        name, type_name, _ = matching[0]
+        if any(not _reserved(f[0]) and f[0] not in ('value', 'raw_data') for f in _UNIONS[type_name]['fields']):
+            return name.rsplit('_', 2)[0], type_name
+    return candidates[0][0].rsplit('_', 2)[0] if candidates else f'Unknown MC register {index:#06x}', None
+
+
 class _Parser:
     def __init__(self, image: Image, fields: Fields, table: dict) -> None:
         self.image = image
@@ -90,17 +121,9 @@ class _Parser:
         if raw:
             self.add(path + '/raw', group, name, offset, shape['size'], editable=False,
                      reason=reason or 'Raw alias; edit the named bitfields')
-        for field, low, bits in shape['fields']:
-            reserved = _reserved(field)
-            label = timing_name(field)
-            if type_name.startswith(('gddr5_mr', 'ddr3_mr')):
-                label = MODE_REGISTER_TIMING_NAMES.get(field, label)
-            self.add(path + '/' + field, group, label, offset, shape['size'],
-                     low=low, bits=bits, editable=editable and not reserved,
-                     reason=('Reserved encoding' if reserved else reason),
-                     unit='register encoding',
-                     description=_timing_description(type_name, field, label),
-                     signed=type_name == 'gddr5_mr2' and not reserved)
+        self.span(offset, shape['size'])
+        for suffix, label, options in _bitfields(type_name, editable, reason):
+            self.fields.add(path + suffix, group, label, offset, shape['size'], **options)
 
     def module(self, number: int, offset: int, version: int, bound: int) -> int:
         minimum = 33 if version == 7 else 45
@@ -196,17 +219,10 @@ class _Parser:
                                reason='MR7 placement is conjectural in the source header' if uncertain else None)
                 return
         registry = 'indirect_registers' if indirect else 'registers'
-        candidates = _LAYOUTS[registry].get(str(index), [])
-        matching = [entry for entry in candidates if self.gmc in entry[2]] if self.gmc else []
-        shapes = {json.dumps(_UNIONS[entry[1]], sort_keys=True) for entry in matching}
-        if len(shapes) == 1:
-            name, type_name, _ = matching[0]
-            fields = _UNIONS[type_name]['fields']
-            meaningful = [f for f in fields if not _reserved(f[0]) and f[0] not in ('value', 'raw_data')]
-            if meaningful:
-                self.union(path, group, name.rsplit('_', 2)[0], offset, type_name)
-                return
-        name = candidates[0][0].rsplit('_', 2)[0] if candidates else f'Unknown MC register {index:#06x}'
+        name, type_name = _register_layout(registry, index, self.gmc)
+        if type_name:
+            self.union(path, group, name, offset, type_name)
+            return
         self.add(path + '/raw', group, name, offset, 4, editable=False,
                  reason='Unknown or ambiguous register layout; retained as a raw word')
 

@@ -443,7 +443,10 @@ def _reference_state(fields) -> tuple:
     targets = {'I2C': {}, 'GPIO': {}}
     references = {'I2C': {}, 'GPIO': {}}
     gpio_names = {'pin_id', 'GPIOID', 'FlowCntlGpioId', 'SwapCntlGpioId'}
+    names = {'i2c_id', 'GPIO_ID', *gpio_names}
     for field in fields:
+        if field['name'] not in names:
+            continue
         path, name, value = field['path'], field['name'], field['value']
         if path.startswith('board/tables/10/assignments/') and path.endswith('/i2c_id'):
             targets['I2C'][path] = value

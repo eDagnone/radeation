@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import marshal
 
 from ..binary import BiosError, Image
 from .legacy import document as legacy_backend
@@ -481,11 +482,21 @@ def validate_reference_edit(document, section_name, name, original, value) -> No
             raise BiosError(f'{name} references a missing {target} record')
 
 
+def identical(value: object, expected: object) -> bool:
+    """Whether two JSON values have equal contents, types and key order. Much faster than dumping JSON."""
+    try:
+        return marshal.dumps(value, 2) == marshal.dumps(expected, 2)
+    except ValueError:
+        return False
+
+
 def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = None) -> bytes:
     """Apply fixed-width values, requiring all layout and source metadata intact."""
     import copy
     import json
     original = read_document(data)
+    if identical(document, original):
+        return bytes.fromhex(original['table']['raw_hex'])
     voltage_sections = copy.deepcopy(original['sections'])
     if original['source']['table_offset']:
         constrain_powerplay(data if voltage_data is None else voltage_data, voltage_sections)
@@ -545,7 +556,8 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
                         entry[key] = field[key]
                     else:
                         entry.pop(key, None)
-    if json.dumps(proposed, sort_keys=True) != json.dumps(original, sort_keys=True):
+    if (not identical(proposed, original)
+            and json.dumps(proposed, sort_keys=True) != json.dumps(original, sort_keys=True)):
         raise BiosError('PowerPlay source or layout metadata changed; structural edits are unsupported')
     read_document(bytes(output))
     return bytes(output)
