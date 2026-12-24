@@ -10,18 +10,23 @@ An arithmetic coder then spends -log2(p) bits. Long repeats, such as padding,
 take one yes/no decision per byte instead. Encoder and decoder run the same
 integer arithmetic, so streams do not depend on the platform.
 
+context.c holds the same algorithm and normally does the work. _run() below is the
+reference and the fallback without a C compiler, about 200 times slower.
+
 Background: https://mattmahoney.net/dc/dce.html (sections 3.2 and 4).
 Stream: big-endian 32-bit output length, then the arithmetic code. Any change to
-the constants, contexts or update rules below changes the format.
+the constants, contexts or update rules changes the format.
 """
 import math
+import mmap
+from array import array
+from ctypes import c_int32, c_ubyte
 
-import numpy as np
-from numba import njit
+from . import native
 
 LIMIT = 16 << 20
 CONTEXTS = 7
-INPUTS = 2 * CONTEXTS + 2  # Sixteen 32-bit lanes; _dot and _learn vectorize.
+INPUTS = 2 * CONTEXTS + 2
 CLIP = 2815  # Logits are fixed point with 8 fractional bits.
 ROWS = 4096  # Weight rows per mixer.
 STEPS = 24  # Interpolation points per correction curve.
@@ -30,17 +35,20 @@ LONG_REPEAT = 24
 COUNT_LIMIT = 30
 FRESH = 0x80000100  # Probability one half, empty history, no observations.
 
-LOGIT = np.array([round(256 * math.log((i + .5) / (4095.5 - i))) for i in range(4096)], np.int32)
-LOGISTIC = np.array([round(65536 / (1 + math.exp(-i / 256))) for i in range(-CLIP, CLIP + 1)], np.int32)
-RATE = np.array([655360 // (10 * n + 13) for n in range(COUNT_LIMIT + 1)], np.int32)
+
+def _table(values):
+    return (c_int32 * len(values))(*values)
 
 
-@njit(inline='always')
+LOGIT = _table([round(256 * math.log((i + .5) / (4095.5 - i))) for i in range(4096)])
+LOGISTIC = _table([round(65536 / (1 + math.exp(-i / 256))) for i in range(-CLIP, CLIP + 1)])
+RATE = _table([655360 // (10 * n + 13) for n in range(COUNT_LIMIT + 1)])
+
+
 def _clip(x):
     return -CLIP if x < -CLIP else CLIP if x > CLIP else x
 
 
-@njit(inline='always')
 def _hash(h):
     h = (h * 0x9E3779B1) & 0xffffffff
     h ^= h >> 15
@@ -48,119 +56,94 @@ def _hash(h):
     return h ^ (h >> 13)
 
 
-# Slices and len() keep these loops in a form that LLVM vectorizes.
-@njit(inline='always')
-def _dot(x, weights, row):
-    w = weights[row:row + INPUTS]
-    total = np.int32(0)
-    for i in range(len(x)):
-        total = np.int32(total + np.int32(x[i] * (w[i] >> 4)))
-    return _clip(int(total) >> 12)
+def _dot(x, weights):
+    total = sum([a * (b >> 4) for a, b in zip(x, weights)])
+    return _clip(((total + 0x80000000 & 0xffffffff) - 0x80000000) >> 12)  # Wraps at 32 bits.
 
 
-@njit(inline='always')
-def _learn(x, weights, row, error):
-    w = weights[row:row + INPUTS]
-    e = np.int32(error)
-    for i in range(len(x)):
-        w[i] += np.int32(np.int32(x[i] * e) + np.int32(8192)) >> 14
-
-
-@njit(inline='always')
-def _code(state, coded, reading, bit, p):
-    """Code one bit with probability p / 65536 of being one. Return the bit."""
-    low, high, value, offset = state[0], state[1], state[2], state[3]
-    middle = low + (((high - low) * p) >> 16)
-    if reading:
-        bit = int(value <= middle)
-    if bit:
-        high = middle
-    else:
-        low = middle + 1
-    while (low ^ high) >> 24 == 0:
-        if reading:
-            if offset + 4 >= len(coded):
-                raise ValueError('Truncated firmware payload')
-            value = (value & 0xffffff) << 8 | coded[offset + 4]
-        else:
-            coded[offset] = low >> 24
-        offset += 1
-        low = (low & 0xffffff) << 8
-        high = (high & 0xffffff) << 8 | 255
-    state[0], state[1], state[2], state[3] = low, high, value, offset
-    return bit
-
-
-@njit(inline='always')
-def _find(cells, c, h, mask):
-    """Find or claim the 16-cell bucket for a context hash. Cell 0 is its tag."""
-    tag = h >> 8 | 1
-    slot = ((h * 0x2545F491) >> 7 & mask) << 4
-    if cells[c, slot] == tag:
-        return slot
-    other = slot ^ 16
-    if cells[c, other] == tag:
-        return other
-    if (cells[c, other + 1] & 255) < (cells[c, slot + 1] & 255):
-        slot = other
-    cells[c, slot] = tag
-    for k in range(1, 16):
-        cells[c, slot + k] = FRESH
-    return slot
-
-
-@njit(cache=True, nogil=True)
 def _run(raw, coded, reading, bits):
     """Fill coded from raw, or raw from coded. Return the coded length."""
     mask = (1 << bits) - 1
-    # Per context: 16-bit probability, 8-bit recent history, 8-bit count.
-    cells = np.zeros((CONTEXTS, 16 << bits), np.uint32)
+    logit, logistic, rate = list(LOGIT), list(LOGISTIC), list(RATE)
+    # Per context: buckets of 16 cells. Cell 0 is the bucket's tag, the others hold
+    # a 16-bit probability, 8-bit recent history and 8-bit count.
+    cells = array('I', [0]) * (CONTEXTS * 16 << bits)
+    fresh = array('I', [FRESH] * 15)
     # Per context: probability of a one after each recent bit history. A leading
     # one marks the history's length.
-    history = np.zeros((CONTEXTS, 256), np.int32)
+    history = [0] * 256
     for h in range(1, 256):
-        n = ones = 0
-        while h >> (n + 1):
-            ones += (h >> n) & 1
-            n += 1
-        history[:, h] = 65536 * (10 * ones + 4) // (10 * n + 8)
-    weights = np.full(3 * ROWS * INPUTS, 8000, np.int32)
-    corrections = np.empty((2 * 4096, STEPS), np.int32)
-    for j in range(STEPS):
-        corrections[:, j] = LOGISTIC[_clip((j - STEPS // 2) * 256) + CLIP]
-    repeat = np.array([65536 - 32768 // (i + 2) for i in range(64)], np.int32)
-    long_repeat = np.full(64, 65000, np.int32)
-    links = np.full(1 << 18, -1, np.int32)
-    x = np.zeros(INPUTS, np.int32)
-    x[INPUTS - 1] = 256
-    hashes = np.zeros(CONTEXTS, np.int64)
-    base = np.zeros(CONTEXTS, np.int64)
-    state = np.array([0, 0xffffffff, 0, 0], np.int64)
+        n, ones = h.bit_length() - 1, bin(h).count('1') - 1
+        history[h] = 65536 * (10 * ones + 4) // (10 * n + 8)
+    history = [history[:] for _ in range(CONTEXTS)]
+    weights = [[8000] * INPUTS for _ in range(3 * ROWS)]
+    curve = [logistic[_clip((j - STEPS // 2) * 256) + CLIP] for j in range(STEPS)]
+    corrections = [curve[:] for _ in range(2 * 4096)]
+    repeat = [65536 - 32768 // (i + 2) for i in range(64)]
+    long_repeat = [65000] * 64
+    links = [-1] * (1 << 18)
+    low, high, value, offset = 0, 0xffffffff, 0, 0
     if reading:
         for i in range(4):
-            state[2] = state[2] << 8 | coded[i]
+            value = value << 8 | coded[i]
     recent = 0  # Last four bytes, newest lowest.
     source = length = 0  # Position and length of the current repeat.
+
+    def code(bit, p):
+        """Code one bit with probability p / 65536 of being one. Return the bit."""
+        nonlocal low, high, value, offset
+        middle = low + (((high - low) * p) >> 16)
+        if reading:
+            bit = int(value <= middle)
+        if bit:
+            high = middle
+        else:
+            low = middle + 1
+        while (low ^ high) >> 24 == 0:
+            if reading:
+                if offset + 4 >= len(coded):
+                    raise ValueError('Truncated firmware payload')
+                value = (value & 0xffffff) << 8 | coded[offset + 4]
+            else:
+                coded[offset] = low >> 24
+            offset += 1
+            low = (low & 0xffffff) << 8
+            high = (high & 0xffffff) << 8 | 255
+        return bit
+
+    def find(c, h):
+        """Find or claim the bucket for a context hash."""
+        tag = h >> 8 | 1
+        slot = (c << bits | (h * 0x2545F491) >> 7 & mask) << 4
+        if cells[slot] == tag:
+            return slot
+        other = slot ^ 16
+        if cells[other] == tag:
+            return other
+        if (cells[other + 1] & 255) < (cells[slot + 1] & 255):
+            slot = other
+        cells[slot] = tag
+        cells[slot + 1:slot + 16] = fresh
+        return slot
 
     for pos in range(len(raw)):
         if pos >= MIN_REPEAT:
             link = _hash(recent) >> 14
             if length == 0:
                 source = links[link]
-                if source >= 0:
-                    while (length < 400 and length < source
-                           and raw[source - 1 - length] == raw[pos - 1 - length]):
-                        length += 1
-                    if length < MIN_REPEAT:
-                        length = 0
+                while (length < 400 and length < source
+                       and raw[source - 1 - length] == raw[pos - 1 - length]):
+                    length += 1
+                if length < MIN_REPEAT:
+                    length = 0
             links[link] = pos
-        expected = int(raw[source]) if length else 0
+        expected = raw[source] if length else 0
 
         byte = -1
         if length >= LONG_REPEAT:
             slot = min(63, length >> 4)
-            p = int(long_repeat[slot])
-            if _code(state, coded, reading, int(raw[pos] == expected), p):
+            p = long_repeat[slot]
+            if code(raw[pos] == expected, p):
                 long_repeat[slot] += (65535 - p) >> 5
                 byte = expected
             else:
@@ -170,13 +153,7 @@ def _run(raw, coded, reading, bits):
         if byte < 0:
             c1 = recent & 255
             c2 = recent >> 8 & 255
-            hashes[0] = 0
-            hashes[1] = c1
-            hashes[2] = c2
-            hashes[3] = recent & 0xffff
-            hashes[4] = recent & 0xffe0
-            hashes[5] = recent & 0xff00ff
-            hashes[6] = recent & 0xffff0000
+            hashes = (0, c1, c2, recent & 0xffff, recent & 0xffe0, recent & 0xff00ff, recent & 0xffff0000)
             strength = min(15, 1 + (length >> 1)) if length else 0
             pair = _hash((recent & 0xffff) << 8)
             prefix = node = 1  # Bits so far in this byte and in this nibble.
@@ -184,63 +161,54 @@ def _run(raw, coded, reading, bits):
                 if plane == 7 or plane == 3:
                     node = 1
                     salt = prefix * 0x1F35A7BD if plane == 3 else 0
-                    for c in range(CONTEXTS):
-                        h = _hash((hashes[c] + c * 0x3C6EF372 + 1 + salt) & 0xffffffff)
-                        base[c] = _find(cells, c, h, mask)
+                    base = [find(c, _hash(h + c * 0x3C6EF372 + 1 + salt)) for c, h in enumerate(hashes)]
 
-                for c in range(CONTEXTS):
-                    cell = int(cells[c, base[c] + node])
-                    x[2 * c] = LOGIT[cell >> 20]
-                    x[2 * c + 1] = LOGIT[history[c, cell >> 8 & 255] >> 4]
+                x = []
+                for slot, seen in zip(base, history):
+                    cell = cells[slot + node]
+                    x += logit[cell >> 20], logit[seen[cell >> 8 & 255] >> 4]
                 predicted = expected >> plane & 1
                 trust = min(63, length)
-                if length:
-                    s = LOGIT[repeat[trust] >> 4]
-                    x[INPUTS - 2] = s if predicted else -s
-                else:
-                    x[INPUTS - 2] = 0
+                s = logit[repeat[trust] >> 4] if length else 0
+                x += s if predicted else -s, 256
 
                 # Three weight rows: repeat state, partial byte, older byte.
-                w0 = ((strength * 2 + predicted) * 8 + plane) * INPUTS
-                w1 = (ROWS + prefix + 256 * (c1 >> 5)) * INPUTS
-                w2 = (2 * ROWS + c2) * INPUTS
-                s0 = _dot(x, weights, w0)
-                s1 = _dot(x, weights, w1)
-                s2 = _dot(x, weights, w2)
-                mixed = (s0 + s1 + s2) // 3
+                rows = [(w, _dot(x, w)) for w in (weights[(strength * 2 + predicted) * 8 + plane],
+                                                  weights[ROWS + prefix + 256 * (c1 >> 5)],
+                                                  weights[2 * ROWS + c2])]
+                mixed = sum([s for _, s in rows]) // 3
 
                 at = max(0, min((STEPS - 1) * 256 - 1, mixed + STEPS // 2 * 256))
                 step, part = at >> 8, at & 255
-                a = prefix | strength << 8
-                b = 4096 + (_hash(pair + prefix) & 4095)
-                pa = (int(corrections[a, step]) * (256 - part) + int(corrections[a, step + 1]) * part) >> 8
-                pb = (int(corrections[b, step]) * (256 - part) + int(corrections[b, step + 1]) * part) >> 8
-                p = (2 * int(LOGISTIC[mixed + CLIP]) + pa + pb + 2) >> 2
-                p = min(65535, max(1, p))
-                bit = _code(state, coded, reading, int(raw[pos]) >> plane & 1, p)
+                a = corrections[prefix | strength << 8]
+                b = corrections[4096 + (_hash(pair + prefix) & 4095)]
+                pa = (a[step] * (256 - part) + a[step + 1] * part) >> 8
+                pb = (b[step] * (256 - part) + b[step + 1] * part) >> 8
+                p = (2 * logistic[mixed + CLIP] + pa + pb + 2) >> 2
+                bit = code(raw[pos] >> plane & 1, min(65535, max(1, p)))
 
                 target = bit * 65535
-                _learn(x, weights, w0, target - int(LOGISTIC[s0 + CLIP]))
-                _learn(x, weights, w1, target - int(LOGISTIC[s1 + CLIP]))
-                _learn(x, weights, w2, target - int(LOGISTIC[s2 + CLIP]))
+                for w, s in rows:
+                    error = target - logistic[s + CLIP]
+                    w[:] = [v + ((i * error + 8192) >> 14) for i, v in zip(x, w)]
                 step += part >> 7
-                corrections[a, step] += (target - corrections[a, step]) >> 4
-                corrections[b, step] += (target - corrections[b, step]) >> 4
+                a[step] += (target - a[step]) >> 4
+                b[step] += (target - b[step]) >> 4
                 if length:
                     if bit == predicted:
                         repeat[trust] += (65535 - repeat[trust]) >> 6
                     else:
                         repeat[trust] -= repeat[trust] >> 6
                         length = 0
-                for c in range(CONTEXTS):
-                    cell = int(cells[c, base[c] + node])
+                for slot, seen in zip(base, history):
+                    cell = cells[slot + node]
                     q, h, n = cell >> 16, cell >> 8 & 255, cell & 255
-                    history[c, h] += (target - history[c, h]) >> 6
-                    q += ((target - q) * int(RATE[n])) >> 16
+                    seen[h] += (target - seen[h]) >> 6
+                    q += ((target - q) * rate[n]) >> 16
                     h = h << 1 | bit
                     if h > 255:
                         h = h & 127 | 128  # Keep the last seven bits.
-                    cells[c, base[c] + node] = q << 16 | h << 8 | min(COUNT_LIMIT, n + 1)
+                    cells[slot + node] = q << 16 | h << 8 | min(COUNT_LIMIT, n + 1)
                 node = node * 2 + bit
                 prefix = prefix * 2 + bit
             byte = prefix & 255
@@ -253,12 +221,26 @@ def _run(raw, coded, reading, bits):
         recent = (recent << 8 | byte) & 0xffffffff
 
     if reading:
-        if state[3] + 4 != len(coded) or state[2] != state[1]:
+        if offset + 4 != len(coded) or value != high:
             raise ValueError('Invalid firmware payload ending')
     else:
         for i in range(4):
-            coded[state[3] + i] = state[1] >> (24 - 8 * i) & 255
-    return state[3] + 4
+            coded[offset + i] = high >> (24 - 8 * i) & 255
+    return offset + 4
+
+
+def _process(raw, coded, reading, bits):
+    kernel = native.load()
+    if kernel is None:
+        return _run(raw, coded, reading, bits)
+    size = kernel(raw, len(raw), coded, len(coded), reading, bits, LOGIT, LOGISTIC, RATE)
+    if size == -1:
+        raise ValueError('Truncated firmware payload')
+    if size == -2:
+        raise ValueError('Invalid firmware payload ending')
+    if size == -3:
+        raise MemoryError('Not enough memory for the firmware codec')
+    return size
 
 
 def _bits(size: int) -> int:
@@ -268,16 +250,18 @@ def _bits(size: int) -> int:
 def compress(data: bytes) -> bytes:
     if len(data) > LIMIT:
         raise ValueError('Firmware is too large')
-    # At most 9 decisions of 16 bits per byte, plus coder rounding.
-    coded = np.empty(len(data) * 20 + 64, np.uint8)
-    size = _run(np.frombuffer(data, np.uint8).copy(), coded, False, _bits(len(data)))
-    return len(data).to_bytes(4, 'big') + coded[:size].tobytes()
+    # At most 9 decisions of 16 bits per byte, plus coder rounding. Untouched
+    # pages of the mapping take no memory.
+    space = mmap.mmap(-1, len(data) * 20 + 64)
+    coded = (c_ubyte * len(space)).from_buffer(space)
+    size = _process(bytes(data), coded, False, _bits(len(data)))
+    return len(data).to_bytes(4, 'big') + space[:size]
 
 
 def decompress(data: bytes) -> bytes:
     size = int.from_bytes(data[:4], 'big')
     if len(data) < 8 or size > LIMIT:
         raise ValueError('Invalid firmware payload length')
-    raw = np.zeros(size, np.uint8)
-    _run(raw, np.frombuffer(data, np.uint8, offset=4).copy(), True, _bits(size))
-    return raw.tobytes()
+    raw = (c_ubyte * size)()
+    _process(raw, bytes(data[4:]), True, _bits(size))
+    return bytes(raw)
