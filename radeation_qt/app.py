@@ -1,5 +1,6 @@
 import sys
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt
@@ -10,9 +11,17 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
 
 from .document import EditorDocument, FieldBinding, curves
 from .display import DisplayPage
-from .timing_matrix import timing_page
+from .timing_matrix import timing_page, timing_records
 from .curve_table import CurveTable
-from .widgets import FieldModel, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
+from .widgets import FieldModel, LazyPage, LazyTabs, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
+
+
+class RegisterModel(FieldModel):
+    def setData(self, index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
+        result = super().setData(index, value, role)
+        if not result and self.last_error:
+            QMessageBox.warning(self.parent().window(), 'Edit rejected', self.last_error)
+        return result
 
 
 class MainWindow(QMainWindow):
@@ -63,18 +72,18 @@ class MainWindow(QMainWindow):
         except Exception as error:
             QMessageBox.critical(self, 'Open failed', str(error))
             return False
+        if self.document:
+            self.document.listeners.clear()  # They keep the old pages and document alive.
         self.document = document
-        while self.tabs.count():
-            old_page = self.tabs.widget(0)
-            self.tabs.removeTab(0)
-            old_page.deleteLater()
+        self.tabs = LazyTabs()
+        self.setCentralWidget(self.tabs)  # deletes the previous tabs
         self.tabs.addTab(self.curves_page(document), 'Overclocking')
-        self.register_tabs = QTabWidget()
+        self.register_tabs = LazyTabs()
         for category in ('PowerPlay', 'Memory timings', 'Other fields'):
             bindings = [b for b in document.bindings if b.category == category]
-            self.register_tabs.addTab(self.table_page(bindings, category), category)
+            self.register_tabs.addTab(LazyPage(document, partial(self.table_page, bindings, category)), category)
         self.tabs.addTab(self.register_tabs, 'Registers')
-        self.tabs.addTab(DisplayPage(document), 'Display Timings')
+        self.tabs.addTab(LazyPage(document, partial(DisplayPage, document)), 'Display Timings')
         display_only = document.data.get('bios', {}).get('display_only', False)
         self.tabs.setTabEnabled(0, not display_only)
         self.tabs.setCurrentIndex(2 if display_only else 0)
@@ -94,7 +103,7 @@ class MainWindow(QMainWindow):
         self.curve_signature = document.by_key.get('pp/header/0/PlatformCaps').value if 'pp/header/0/PlatformCaps' in document.by_key else None
         page = QWidget()
         layout = QVBoxLayout(page)
-        self.curve_tabs = QTabWidget()
+        self.curve_tabs = LazyTabs()
         layout.addWidget(self.curve_tabs)
         series_list = curves(document)
         if series_list:
@@ -116,9 +125,8 @@ class MainWindow(QMainWindow):
             stack.addStretch()
             scroll.setWidget(content)
             self.curve_tabs.addTab(scroll, 'Values' if any(b.editable for b in document.bindings) else 'Values (read-only)')
-        timings = timing_page(document)
-        if timings is not None:
-            self.curve_tabs.addTab(timings, "Memory timings")
+        if timing_records(document):
+            self.curve_tabs.addTab(LazyPage(document, partial(timing_page, document)), "Memory timings")
         if not self.curve_tabs.count():
             self.curve_tabs.addTab(QLabel('No supported PowerPlay dependency or fan curve layout is decoded for this BIOS.\nAvailable named clocks and fan fields remain in the tables.'), 'Unavailable')
         self.curve_callbacks = [callback for callback in document.listeners if callback not in before]
@@ -141,10 +149,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(label)
         if not bindings:
             layout.addWidget(QLabel('This BIOS has no supported decoded fields in this category. Check Other fields for recovered legacy names.'))
-        model = FieldModel(self.document, bindings)
+        model = RegisterModel(self.document, bindings, page)
         class Filter(QSortFilterProxyModel):
             def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
-                b = model.bindings[row]
+                b = self.sourceModel().bindings[row]
                 return (group.currentIndex() == 0 or b.group == group.currentText()) and search.text().lower() in ' '.join((b.key, b.group, b.name, str(b.value), b.entry.get('description', ''))).lower()
         proxy = Filter(page)
         proxy.setSourceModel(model)
@@ -159,14 +167,6 @@ class MainWindow(QMainWindow):
         view.setColumnWidth(3, 100)
         view.setColumnWidth(4, 150)
         view.horizontalHeader().setStretchLastSection(True)
-        model.dataChanged.connect(lambda *_: self.statusBar().showMessage('Changes validated.'))
-        original_set = model.setData
-        def set_data(index: QModelIndex, value: object, role: int | Qt.ItemDataRole = Qt.EditRole) -> bool:
-            result = original_set(index, value, role)
-            if not result and model.last_error:
-                QMessageBox.warning(self, 'Edit rejected', model.last_error)
-            return result
-        model.setData = set_data
         layout.addWidget(view)
         return page
 
