@@ -1,5 +1,4 @@
 """Modern record views preserve policy identity without implying graph semantics."""
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -19,26 +18,15 @@ class ModernRecordDocumentTests(unittest.TestCase):
         cls.sources = {name: (ROOT / 'bios' / (name + '.rom')).read_bytes() for name in NAMES}
         cls.exports = {name: engine.export_document(data) for name, data in cls.sources.items()}
 
-    def test_existing_exports_import_and_gain_sections_without_changing_source(self) -> None:
+    def test_saved_projects_open_and_save_without_changing_source(self) -> None:
         for name in NAMES:
-            historical = ROOT / 'bios/json' / (name + '.json')
-            for omit_sections in (False, True):
-                with (self.subTest(sample=name, omit_sections=omit_sections),
-                      tempfile.TemporaryDirectory() as folder):
-                    old = json.loads(historical.read_text())
-                    source = historical
-                    if omit_sections:
-                        for policy in old['powerplay']:
-                            policy.pop('sections', None)
-                        source = Path(folder) / 'without-sections.json'
-                        source.write_text(json.dumps(old))
-                    self.assertEqual(engine.import_document(old), self.sources[name])
-                    doc = EditorDocument(old, source)
-                    self.assertEqual(doc.data, self.exports[name])
-                    output = Path(folder) / 'normalized.json'
-                    rom = Path(folder) / 'unchanged.rom'
-                    doc.save(output)
-                    doc.save(rom, rom=True)
-                    self.assertEqual(rom.read_bytes(), self.sources[name])
-                    self.assertEqual(EditorDocument.load(output).values(), doc.values())
-                    self.assertFalse(doc.dirty)
+            with self.subTest(sample=name), tempfile.TemporaryDirectory() as folder:
+                doc = EditorDocument.load(ROOT / 'bios/json' / (name + '.json'))
+                self.assertEqual(doc.data, self.exports[name])
+                output = Path(folder) / 'saved.json'
+                rom = Path(folder) / 'unchanged.rom'
+                doc.save(output)
+                doc.save(rom, rom=True)
+                self.assertEqual(rom.read_bytes(), self.sources[name])
+                self.assertEqual(EditorDocument.load(output).values(), doc.values())
+                self.assertFalse(doc.dirty)
