@@ -283,15 +283,15 @@ def _dependencies(image, reads) -> list[tuple[int, bytes]]:
 
 def _analyze(image, entry_context: dict):
     rom = image.data
-    for size, dependencies, program, reads in tuple(_analyses):
-        if size == len(rom) and all(rom.startswith(raw, start) for start, raw in dependencies):
+    for size, context, dependencies, program, reads in tuple(_analyses):
+        if size == len(rom) and context == entry_context and all(rom.startswith(raw, start) for start, raw in dependencies):
             return program, reads
     from .atom_decompile import decompile_rom
     from .atom_meaning import analyze_meaning
     program = decompile_rom(rom)
     program.meaning = analyze_meaning(program, rom=rom, max_steps=100, entry_context=entry_context)
     reads = program.meaning.rom_reads()
-    _analyses.append((len(rom), _dependencies(image, reads), program, reads))
+    _analyses.append((len(rom), dict(entry_context), _dependencies(image, reads), program, reads))
     return program, reads
 
 

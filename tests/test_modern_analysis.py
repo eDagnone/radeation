@@ -32,7 +32,7 @@ class ModernAnalysisTests(unittest.TestCase):
             with self.subTest(rom=name):
                 image = modern._instances((BIOS / name).read_bytes())[0][1]
                 expected = analyze(image)
-                (_, dependencies, _, _), = modern._analyses
+                (_, _, dependencies, _, _), = modern._analyses
                 # A read that was not recorded would now return the complement of its byte.
                 other = bytearray(byte ^ 0xff for byte in image.data)
                 for start, raw in dependencies:
@@ -53,6 +53,13 @@ class ModernAnalysisTests(unittest.TestCase):
                     shared = export(bytes(edited))
                 self.assertEqual(decompile.call_count, analyses)
                 self.assertEqual(shared, export(bytes(edited), fresh=True))
+
+    def test_analysis_is_not_shared_between_entry_contexts(self) -> None:
+        data = (BIOS / 'RXVega64.AMD.8192.170320.rom').read_bytes()
+        expected = export(data, fresh=True)
+        modern._analyze.cache_clear()
+        modern._analyze(modern._instances(data)[0][1], {})
+        self.assertEqual(export(data), expected)
 
     def test_identical_requires_identical_json(self) -> None:
         document = dict(a=[1, 'x', None, True, 1.5], b=dict(c=[]))

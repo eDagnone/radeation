@@ -15,11 +15,13 @@ SECONDS = TESTS / '__pycache__/seconds.json'  # Durations of earlier runs, to st
 
 
 def modules(suite: unittest.TestSuite) -> set[str]:
-    """Return the modules of a discovered suite, including those that cannot be imported."""
+    """Return the modules of a discovered suite, including those that cannot be imported. Report skipped ones."""
     found = set()
     for test in suite:
         if isinstance(test, unittest.TestSuite):
             found |= modules(test)
+        elif type(test).__name__ == 'ModuleSkipped':
+            print('Skipped', test.id().removeprefix('unittest.loader.ModuleSkipped.'))
         else:
             failed = test.id().removeprefix('unittest.loader._FailedTest.')
             found.add(failed if failed != test.id() else type(test).__module__)

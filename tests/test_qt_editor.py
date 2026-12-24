@@ -112,6 +112,15 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             EditorDocument.from_project(project)
 
+    def test_replaced_source_image_is_rejected(self) -> None:
+        for name in ('RX5700XT.Dicasver.8192.230213.rom', 'X1800XT.PowerColor.256.051123.rom'):
+            with self.subTest(path=name):
+                doc = EditorDocument.load(ROOT / 'bios' / name)
+                other = doc.original_rom[:-1] + bytes([doc.original_rom[-1] ^ 1])
+                doc.data['source'].update(engine.export_document(other)['source'])
+                with self.assertRaisesRegex(ValueError, 'source or field metadata changed'):
+                    engine.import_document(doc.data, baseline=doc._source_export)
+
     def test_edit_save_reopen_undo_redo(self) -> None:
         b = self.doc.by_key['pp/fan/0/PWMMin']
         original = b.value

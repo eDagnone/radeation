@@ -143,7 +143,7 @@ def _set_constraints(entry: dict, constraints: dict) -> None:
 
 
 def _editable_copy(export: dict) -> dict:
-    """Copy the field entries, which the editor changes. Everything else stays shared with the export."""
+    """Copy the field entries, which the editor changes, and the source, which imports check against the export."""
     copies = {id(field): dict(field) for field in export.get('fields', [])}
 
     def record_copy(record: dict) -> dict:
@@ -160,6 +160,8 @@ def _editable_copy(export: dict) -> dict:
         return dict(powerplay, sections=sections)
 
     document = dict(export)
+    if 'source' in export:
+        document['source'] = dict(export['source'])
     if 'fields' in export:
         document['fields'] = [copies[id(field)] for field in export['fields']]
     powerplay = export.get('powerplay')
