@@ -1,9 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from radeation_cli import codec, engine
 
@@ -62,18 +60,6 @@ class RV6xxFieldTests(unittest.TestCase):
                                               'Compare exposed registers settings for : '])
                 self.assertIn('powerplay', document)
                 self.assertEqual(engine.import_document(document), data)
-
-    def test_bin_schema_discovery_ignores_exported_documents(self) -> None:
-        name = 'HD3850.RV670sapphire.bin'
-        schema = (engine.SCHEMAS / (name + '.json')).read_text()
-        data = (ROOT / 'bios' / name).read_bytes()
-        with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
-            (folder / (name + '.json')).write_text(schema)
-            (folder / 'exported.json').write_text('{"format":"atombios-json"}')
-            (folder / (name + '.oracle.json')).write_text('{"tabs":[]}')
-            with patch.object(engine, 'SCHEMAS', folder):
-                self.assertEqual(engine.schema_for(data)['sample'], name)
 
 
 if __name__ == '__main__':

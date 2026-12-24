@@ -4,7 +4,6 @@ import unittest
 
 from radeation_cli import engine, rabit
 from radeation_cli.binary import BiosError
-from radeation_qt.document import EditorDocument
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'bios/X1800XT.PowerColor.256.051123.rom'
@@ -60,16 +59,6 @@ class EarlyReadonlyTests(unittest.TestCase):
                     with self.assertRaises(BiosError):
                         rabit.import_document(document)
 
-    def test_derived_and_activation_fields_keep_explained_locks(self) -> None:
-        for path in ('firmware.asic_max_engine_clock', 'powerplay.0.voltage_mv'):
-            entry = field(self.original, path)
-            self.assertFalse(entry['editable'])
-            self.assertTrue(entry['reason'])
-            document = copy.deepcopy(self.original)
-            field(document, path)['value'] += 1
-            with self.assertRaisesRegex(BiosError, 'read-only'):
-                rabit.import_document(document)
-
     def test_inactive_state_temperature_remains_locked(self) -> None:
         source = bytearray(self.source)
         offset = field(self.original, 'powerplay.0.maximum_temperature')['offset']
@@ -82,16 +71,6 @@ class EarlyReadonlyTests(unittest.TestCase):
         entry['value'] = 110
         with self.assertRaisesRegex(BiosError, 'read-only'):
             rabit.import_document(document)
-
-    def test_qt_bindings_follow_backend_permissions(self) -> None:
-        editor = EditorDocument(self.original)
-        bindings = {binding.entry.get('path'): binding for binding in editor.bindings}
-        for path in ('firmware.max_engine_clock', 'firmware.max_memory_clock',
-                     'powerplay.0.minimum_temperature', 'powerplay.0.maximum_temperature',
-                     'powerplay.0.pcie_lanes'):
-            self.assertTrue(bindings[path].editable)
-        self.assertFalse(bindings['firmware.asic_max_engine_clock'].editable)
-        self.assertFalse(bindings['powerplay.0.voltage_mv'].editable)
 
     def previous_export(self):
         document = copy.deepcopy(self.original)

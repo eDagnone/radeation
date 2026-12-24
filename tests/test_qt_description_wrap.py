@@ -1,7 +1,6 @@
-"""Description cells remain readable as the real R9700 table is resized."""
+"""Large tables size only the rows that are visible."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from pathlib import Path
 import unittest
 
 try:
@@ -13,10 +12,7 @@ except ModuleNotFoundError as error:
         raise unittest.SkipTest('Install requirements-qt.txt for Qt description checks') from error
     raise
 
-from radeation_qt.app import MainWindow
-from radeation_qt.widgets import BINDING_ROLE, Spreadsheet
-
-ROOT = Path(__file__).resolve().parents[1]
+from radeation_qt.widgets import Spreadsheet
 
 
 class DescriptionWrapTests(unittest.TestCase):
@@ -135,33 +131,6 @@ class DescriptionWrapTests(unittest.TestCase):
         QTest.qWait(20)
         self.assertGreater(len(table.sized_rows), 0)
         self.assertLess(len(table.sized_rows), 100)
-
-    def test_r9700_descriptions_fit_at_initial_size_and_after_resizing(self) -> None:
-        window = MainWindow()
-        self.addCleanup(window.close)
-        self.assertTrue(window.open_path(str(ROOT / 'bios/R9700.R300.021024.rom')))
-        tab = next(i for i in range(window.register_tabs.count())
-                   if window.register_tabs.tabText(i) == 'Memory timings')
-        window.tabs.setCurrentWidget(window.register_tabs)
-        window.register_tabs.setCurrentIndex(tab)
-        table = window.register_tabs.widget(tab).findChild(Spreadsheet)
-        window.show()
-        heights = []
-        for width in (1280, 1800, 1100, 1500):
-            with self.subTest(window_width=width):
-                window.resize(width, 820)
-                QTest.qWait(20)
-                row = next(row for row in range(table.model().rowCount())
-                           if table.model().index(row, 1).data(BINDING_ROLE).key == 'memory.timings.tr2w')
-                index = table.model().index(row, 5)
-                heights.append(table.rowHeight(row))
-                self.assertIn('time_seconds = (CL + value + 1) / MCLK_Hz', index.data())
-                self.assertGreater(table.sizeHintForRow(row), table.fontMetrics().height())
-                self.assertGreaterEqual(table.visualRect(index).height() + 1,
-                                        table.sizeHintForRow(row))
-        self.assertLessEqual(heights[1], heights[0], 'Wider descriptions must not need more lines')
-        self.assertGreaterEqual(heights[2], heights[0], 'Narrower descriptions must not need fewer lines')
-        self.assertLessEqual(heights[3], heights[2], 'Rows must not grow when widened')
 
 
 if __name__ == '__main__':

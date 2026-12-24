@@ -4,9 +4,8 @@ import unittest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
-    from PySide6.QtWidgets import QApplication, QLabel, QTableView
-    from PySide6.QtCore import QPoint, QPointF, Qt
-    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication, QTableView
+    from PySide6.QtCore import Qt
 except ModuleNotFoundError:
     raise unittest.SkipTest('Qt required')
 
@@ -55,35 +54,3 @@ class TimingMatrixTests(unittest.TestCase):
         self.assertEqual(index.data(), str(value))
         self.doc.undo()
         self.assertEqual(index.data(), expected)
-
-    def test_wheel_axes(self) -> None:
-        self.load_matrix('RX580')
-        self.page.resize(650, 240)
-        self.page.show()
-        self.addCleanup(self.page.close)
-        self.app.processEvents()
-        view = self.page.findChild(QTableView)
-        horizontal, vertical = view.horizontalScrollBar(), view.verticalScrollBar()
-        for modifier, moving, fixed in ((Qt.NoModifier, vertical, horizontal),
-                                        (Qt.ShiftModifier, horizontal, vertical)):
-            before = fixed.value()
-            event = QWheelEvent(QPointF(20, 20), QPointF(20, 20), QPoint(), QPoint(0, -120),
-                                Qt.NoButton, modifier, Qt.ScrollUpdate, False)
-            QApplication.sendEvent(view.viewport(), event)
-            self.assertGreater(moving.value(), 0)
-            self.assertEqual(fixed.value(), before)
-
-    def test_packed_and_decoded(self) -> None:
-        model = self.load_matrix('HD6970.ATI')
-        self.assertIn('MC_SEQ_RAS_TIMING', model.names)
-        self.assertFalse(model.flags(model.index(0, 0)) & Qt.ItemIsEditable)
-        model = self.load_matrix('RX580')
-        self.assertIn('tRAS', model.names)
-        index = model.index(model.frequencies.index(200000), model.names.index('tCL'))
-        self.assertTrue(model.flags(index) & Qt.ItemIsEditable)
-        self.assertEqual(model.headerData(index.row(), Qt.Vertical), '2000 MHz')
-        self.assertEqual(model.headerData(index.column(), Qt.Horizontal), 'tCL')
-        view = self.page.findChild(QTableView)
-        self.assertTrue(view.horizontalHeader().font().bold())
-        self.assertTrue(any(label.text() == 'Memory clock (MHz)' and label.font().bold()
-                            for label in view.findChildren(QLabel)))

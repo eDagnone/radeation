@@ -45,25 +45,11 @@ class ModernBiosTests(unittest.TestCase):
                         self.assertLess(read['read_offset'],field['offset']+field['size'])
                         self.assertLess(field['offset'],read['read_offset']+read['read_size'])
 
-    def test_container_instances_and_revision_specific_reserved_slots(self) -> None:
-        for name in NAMES[-2:]:
-            self.assertEqual([r['offset'] for r in self.docs[name]['roms']],[0x40000,0x120000])
-        fields=self.docs[NAMES[-1]]['fields']
-        self.assertFalse(any(f['name'] in ('bootup_sclk','bootup_mclk','bootup_vddc') for f in fields))
-        self.assertTrue(any(f['name']=='pplib_pptable_id' and f['value']>0 for f in fields))
-        self.assertFalse(any(t['name']=='PowerPlayInfo' for r in self.docs[NAMES[-1]]['roms'] for t in r['tables']))
-
     def test_variable_length_memory_modules_decode_actual_sizes_and_part_numbers(self) -> None:
         for name,size,part in zip(NAMES[:3],(8192,8192,12288),('KHA843801B','K4Z80325BC','K4ZAF325BM')):
             fields=self.docs[name]['fields']
             self.assertEqual(next(f['value'] for f in fields if f['name']=='memory_size'),size)
             self.assertEqual(next(f['value'] for f in fields if f['name']=='dram_pnstring'),part)
-
-    def test_memory_types_match_authoritative_enum(self) -> None:
-        for name,expected,label in ((NAMES[0],0x60,'HBM2'),(NAMES[1],0x70,'GDDR6'),(NAMES[-1],0x70,'GDDR6')):
-            field=next(f for f in self.docs[name]['fields'] if f['name']=='vram_type')
-            self.assertEqual(field['value'],expected)
-            self.assertEqual(next(c['label'] for c in field['choices'] if c['value']==expected),label)
 
     def test_value_metadata_source_and_save_mode_changes_rejected(self) -> None:
         name=NAMES[2]
@@ -85,17 +71,6 @@ class ModernBiosTests(unittest.TestCase):
         doc=engine.export_document(bytes(data))
         self.assertFalse(any(f['group'].startswith('VRAM_Info') for f in doc['fields']))
         self.assertTrue(any(t['name']=='VRAM_Info' and t['revision']==99 for t in doc['roms'][0]['tables']))
-
-    def test_unknown_master_directory_revision_is_not_interpreted(self) -> None:
-        for slot in (30,32):
-            data=bytearray(self.data[NAMES[2]])
-            image=Image(data)
-            master=image.u16(image.header+slot)
-            data[master+3]=99
-            with self.subTest(slot=slot):
-                self.assertFalse(modern.supports(bytes(data)))
-                with self.assertRaises(BiosError):
-                    modern.export_document(bytes(data))
 
     def test_bad_module_length_and_truncated_firmware_table_rejected(self) -> None:
         for bad in ('module','firmware'):

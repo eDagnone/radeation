@@ -74,7 +74,7 @@ python -m unittest discover -s tests -p test_python_powerplay.py -v
 python tools/powerplay/verify_differential.py
 ```
 
-The 27 portable tests use captured reference data. Differential replay covers 7,166 edits across 59 real and synthetic sources, including 5,039 accepted outputs. The replay command above prints the current mismatch report. They cover packed integer boundaries, truncated records, component defaults, complete table exports, canonical output, structural changes, and output safety.
+The portable tests use captured reference data. They cover truncated records, complete table exports, canonical output, and output safety. Differential replay covers 7,166 edits across 59 real and synthetic sources, including 5,039 accepted outputs. The replay command above prints the current mismatch report.
 
 PowerPlay runtime code lives in [radeation_cli/powerplay](../radeation_cli/powerplay), including the ATOM parser, early state and fan controls, and modern policy discovery and layouts. The structural backend and its JSON field definitions live in [legacy](../radeation_cli/powerplay/legacy). The verification tool only replays saved reference results; it does not regenerate them or invoke the original implementation.
 

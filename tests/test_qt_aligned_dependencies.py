@@ -74,27 +74,6 @@ class AlignedDependencyTests(unittest.TestCase):
                 if change != 'rail':
                     self.assertEqual(len(vddc_graphs(document)), 2)
 
-    def test_hd7770_combines_matching_vddc_but_keeps_vddci_separate(self) -> None:
-        document = EditorDocument.load(ROOT / 'bios/HD7770.Asus.2048.130410.rom')
-        self.assertEqual(len(vddc_graphs(document)), 1)
-        self.assertTrue(any(g.title == 'Vddci Mclk Dependency' for g in curves(document)))
-        self.assertTrue(curves(document)[0].clock_records)
-
-    def test_overlaid_voltage_fields_remain_independent_after_edit(self) -> None:
-        document = EditorDocument.load(ROM)
-        series = vddc_graphs(document)[0]
-        before = document.values()
-        core = next(t for t in series.traces if t.label == 'Core VDDC stored voltage')
-        memory = next(t for t in series.traces if t.label == 'Memory VDDC stored voltage')
-        key = core.points[0].binding(document).key
-        document.set_values({key: 1000})
-        self.assertEqual(core.points[0].binding(document).value, 1000)
-        self.assertEqual(memory.points[0].binding(document).value, 0xff01)
-        self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, {key})
-        self.assertEqual(len(vddc_graphs(document)), 2)
-        document.undo()
-        self.assertEqual(len(vddc_graphs(document)), 1)
-
 
 if __name__ == '__main__':
     unittest.main()

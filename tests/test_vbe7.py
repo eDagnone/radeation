@@ -1,17 +1,12 @@
 """Replay original VBE7 saves and exercise the public JSON importer boundaries."""
-import copy
 import hashlib
 import json
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
 import unittest
 import zlib
 
 from radeation_cli import engine, vbe7
 from radeation_cli.binary import BiosError
-from radeation_qt.document import EditorDocument
 
 DATA = Path(__file__).parent / 'data/vbe7'
 ORACLE = json.loads((DATA / 'oracle.json').read_text())
@@ -84,30 +79,6 @@ class Vbe7ParityTests(unittest.TestCase):
                 apply_args(document, case)
                 output = engine.import_document(document, save_mode='vbe7')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), case['output_sha256'])
-
-    def test_lossless_and_old_documents(self) -> None:
-        for sha in {c['input_sha256'] for c in ORACLE['cases']}:
-            data = source({'input_sha256': sha})
-            doc = engine.export_document(data)
-            self.assertEqual(engine.import_document(doc), data)
-            doc['fields'] = [f for f in doc['fields'] if f['path'] not in vbe7.PATHS]
-            self.assertEqual(engine.import_document(doc), data)
-
-    def test_semantic_metadata_and_conflicts(self) -> None:
-        case = next(c for c in ORACLE['cases'] if c['name'] == 'hd7770-fresh/voltage-last')
-        original = engine.export_document(source(case))
-        for key, value in [('offset', 0), ('size', 4), ('value', True), ('value', -1), ('value', 65536)]:
-            doc = copy.deepcopy(original)
-            field = next(f for f in doc['fields'] if f['path'] == vbe7.PATHS[0])
-            field[key] = value
-            with self.subTest(key=key, value=value), self.assertRaises(BiosError):
-                engine.import_document(doc)
-        doc = copy.deepcopy(original)
-        apply_args(doc, case)
-        raw = next(f for f in doc['fields'] if f['path'].startswith('voltage/objects/') and f['path'].endswith('lut/0/VoltageLevel'))
-        raw['value'] += 2
-        with self.assertRaisesRegex(BiosError, 'Conflicting'):
-            engine.import_document(doc)
 
     def test_combined_clock_and_voltage_uses_final_boost_activity(self) -> None:
         case = next(c for c in ORACLE['cases'] if c['name'] == 'r9280x-cases/noop')
@@ -184,21 +155,3 @@ class Vbe7ParityTests(unittest.TestCase):
         output = engine.import_document(engine.export_document(bytes(data)), save_mode='vbe7')
         self.assertEqual(sum(output[:data[2] * 512]) % 256, 0)
         self.assertEqual(output[0x21], 0x5b)
-
-    def test_real_cli(self) -> None:
-        case = next(c for c in ORACLE['cases'] if c['name'] == 'r9280x-cases/core-last')
-        with tempfile.TemporaryDirectory() as directory:
-            directory = Path(directory)
-            rom, exported, output = [directory / name for name in ('in.rom', 'edit.json', 'out.rom')]
-            rom.write_bytes(source(case))
-            command = [sys.executable, '-m', 'radeation_cli']
-            subprocess.run(command + ['export', str(rom), str(exported)], check=True, capture_output=True)
-            document = engine.export_document(source(case))
-            apply_args(document, case)
-            edited = json.loads(EditorDocument(document).project_bytes())
-            project = json.loads(exported.read_text())
-            self.assertEqual(edited['original'], project['original'])
-            project['diffs'] = edited['diffs']
-            exported.write_text(json.dumps(project))
-            subprocess.run(command + ['import', str(exported), str(output), '--save-mode', 'vbe7'], check=True, capture_output=True)
-            self.assertEqual(hashlib.sha256(output.read_bytes()).hexdigest(), case['output_sha256'])

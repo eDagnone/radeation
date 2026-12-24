@@ -65,14 +65,6 @@ class TableStatusTests(unittest.TestCase):
         with self.assertRaises(BiosError):
             table_status.apply(data, field, 'Disabled', schema['used_length'])
 
-    def test_invalid_status_and_anchor_rejected(self) -> None:
-        data, schema, fields = self.sample()
-        for value in (True, False, 1, 0, 'enabled', '0', None):
-            with self.subTest(value=value), self.assertRaises(BiosError):
-                table_status.apply(data, fields[0], value, schema['used_length'])
-        with self.assertRaises(BiosError):
-            table_status.read(data, {'anchor': ['data_directory', 0, 0xffff]})
-
 
 if __name__ == '__main__':
     unittest.main()

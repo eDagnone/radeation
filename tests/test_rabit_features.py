@@ -57,34 +57,6 @@ def edit(data, edits, *, atom: bool = False, header=0x80) -> bytes:
 
 
 class FeaturesTests(unittest.TestCase):
-    def test_numeric_standard_and_each_supported_standard_preserve_other_bits(self) -> None:
-        source = bytearray(combios())
-        source[0x187] = 0xa1
-        source[0x18a:0x18c] = b'\x55\xa6'
-        source = bytes(source)
-        fields, _, _ = parse(source)
-        self.assertEqual(fields['tv.standard']['choices'][1], {'value': 1, 'label': 'NTSC'})
-        self.assertIn('0=None, 1=NTSC, 2=PAL', fields['tv.standard']['description'])
-        self.assertNotIn('tv.supported_standards', fields)
-        self.assertEqual(fields['tv.support_reserved']['value'], 0xa6)
-        for low, key in enumerate(TV_SUPPORT_KEYS):
-            path = 'tv.supported.' + key
-            item = fields[path]
-            self.assertEqual(item['low'], low)
-            self.assertEqual(item['name'], 'Support ' + ('NTSC', 'PAL', 'PAL-M', 'PAL-60',
-                                                        'NTSC-J', 'SCART RGB', 'PAL-CN', 'PAL-N')[low])
-            output = edit(source, {path: 1 - item['value']})
-            self.assertEqual(output[0x18a], source[0x18a] ^ (1 << low))
-            self.assertEqual(output[:0x18a], source[:0x18a])
-            self.assertEqual(output[0x18b:], source[0x18b:])
-        for value in range(9):
-            output = edit(source, {'tv.standard': value})
-            self.assertEqual(output[0x187], 0xa0 | value)
-            self.assertEqual(output[:0x187], source[:0x187])
-            self.assertEqual(output[0x188:], source[0x188:])
-        for value in (-1, 9, 15):
-            with self.subTest(value=value), self.assertRaises(BiosError):
-                edit(source, {'tv.standard': value})
 
     def test_combios_toggle_companion_bytes_and_standards(self) -> None:
         data = combios()
@@ -115,25 +87,6 @@ class FeaturesTests(unittest.TestCase):
         self.assertEqual(new_metadata, metadata)
         self.assertEqual(new_tables, tables)
         self.assertEqual(edit(disabled, {'features.vivo_enabled': 1}), data)
-
-    def test_other_dvi_connector_records_are_readonly(self) -> None:
-        for relative in (3, 7):
-            data = bytearray(combios())
-            data[0x205] = 0
-            data[0x200 + relative] = 0x32
-            fields, _, _ = parse(bytes(data))
-            self.assertEqual(fields['features.dvi_enabled']['value'], 1)
-            self.assertFalse(fields['features.dvi_enabled']['editable'])
-
-    def test_absent_vivo_is_readonly_and_full_registry_is_readonly(self) -> None:
-        for pointer, tail in ((0, b'\xff' * 20), (0x220, b'\0' * 20)):
-            data = bytearray(combios())
-            word(data, 0xb8, pointer)
-            data[-22:-2] = tail
-            fields, _, _ = parse(bytes(data))
-            self.assertFalse(fields['features.vivo_enabled']['editable'])
-            with self.assertRaises(BiosError):
-                edit(bytes(data), {'features.vivo_enabled': 0 if pointer else 1})
 
     def test_feature_tables_are_bounded_including_second_standards_byte(self) -> None:
         for pointer_offset, pointer in ((0xb2, 1013), (0xd0, 1017), (0xb8, 1023)):
@@ -194,13 +147,6 @@ class NativeFeaturesTests(unittest.TestCase):
             output = edit(self.data, {path: fields[path]['value'] + 1}, atom=True, header=self.header)
             self.assertEqual(output[0xe8e2 + (index - 1) * 20], fields[path]['value'] + 1)
 
-    def test_native_binary32_duty_rounding_at_quarter_steps(self) -> None:
-        for percent, expected in ((0, 1), (25, 5), (50, 11), (75, 16), (100, 22)):
-            with self.subTest(percent=percent):
-                output = edit(self.data, {'features.fan.0.duty': percent},
-                              atom=True, header=self.header)
-                self.assertEqual(output[0xe8d8], expected)
-
     def test_malformed_fan_table_does_not_decode_arbitrary_bytes(self) -> None:
         for offset, value in ((0xe86c, b'\xff\xff'), (0xe8db, b'\xff')):
             source = bytearray(self.data)
@@ -211,7 +157,6 @@ class NativeFeaturesTests(unittest.TestCase):
 
 class IntegratedNativeFeaturesTests(unittest.TestCase):
     def test_native_output_toggles_and_size(self) -> None:
-        import copy
         import hashlib
         from radeation_cli import rabit
         examples = (

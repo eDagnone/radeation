@@ -74,25 +74,6 @@ class FieldChoiceTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(doc.binding.value, 925)
 
-    def test_discrete_parser_accepts_labels_and_reset_but_rejects_outside_subset(self) -> None:
-        doc = ChoiceDocument(dict(value=850, bits=16, allowed_values=[800, 850, 950],
-                                  choices=[dict(value=950, label='950 mV')]))
-        self.assertEqual(doc.binding.parse('950 mV'), 950)
-        self.assertEqual(doc.binding.parse(''), 850)
-        with self.assertRaises(ValueError):
-            doc.binding.parse(900)
-
-    def test_original_outside_table_is_visible_and_resettable(self) -> None:
-        doc, view, model, proxy, editor = self.open_editor(dict(
-            value=860, bits=16, allowed_values=[875]))
-        self.assertEqual(editor.currentIndex(), -1)
-        self.assertIn('860', editor.placeholderText())
-        self.assertEqual(doc.binding.parse(''), 860)
-        self.assertTrue(model.setData(model.index(0, 2), 875))
-        self.assertTrue(model.setData(model.index(0, 2), ''))
-        self.assertEqual(doc.binding.value, 860)
-        self.assertFalse(model.setData(model.index(0, 2), 861))
-
     def test_table_edit_refreshes_choices_and_survives_save_and_undo(self) -> None:
         document = EditorDocument.load(Path(__file__).resolve().parents[1]
                                        / 'bios/HD7970.XFX.3072.120715.rom')

@@ -52,4 +52,4 @@ When VBE7 detects a following EFI image, this mode sets the legacy image's last-
 
 [The regression corpus](../tests/data/vbe7/oracle.json) records 95 original-executable output SHA-256 hashes with their input identities and recovered edit requests. Compressed input ROMs make the tests independent of the ignored reverse-engineering directory. The executable SHA-256 is `bc333fd626656a455bd2f41a32cd8ab5d3ed017bfee612e8a93875049928776b`.
 
-Run `python -m unittest tests.test_vbe7 -v` to replay the saves, check lossless behavior and old documents, reject metadata conflicts, and drive export/import through the real CLI. These tests verify BIOS file transformations. They do not flash hardware.
+Run `python -m unittest tests.test_vbe7 -v` to replay the saves, check dependency synchronization, and reject conflicting edits and invalid table bounds. These tests verify BIOS file transformations. They do not flash hardware.

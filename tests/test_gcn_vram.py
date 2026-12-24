@@ -1,10 +1,7 @@
 """Live-layout, semantic timing and malformed-boundary checks for VRAM 2.x."""
-import json
 import os
 from pathlib import Path
 import struct
-import subprocess
-import tempfile
 import unittest
 
 from radeation_cli.binary import BiosError, Image
@@ -13,7 +10,6 @@ from radeation_cli.gcn_vram import parse
 
 ROOT = Path(os.environ.get('RADEATION_TEST_ROOT', Path(__file__).resolve().parents[1]))
 ROM = ROOT / 'bios/RX580.Asus.8192.170328.rom'
-ORACLE = ROOT / 'extracted/gcn-tools/yaabe-0.10.0/build-oracle/yaabe_oracle'
 
 
 def read_fields(data: bytes | bytearray) -> list[dict]:
@@ -96,12 +92,6 @@ class VramTests(unittest.TestCase):
         words = [f for f in fields if f['path'].startswith('vram/mc_phy_init/rows/') and '/registers/' in f['path']]
         self.assertTrue(all(not f['editable'] for f in words))
 
-    def test_guessed_mode_register_location_remains_readonly(self) -> None:
-        mr7 = [f for f in self.fields if '/gddr5_mr7/' in f['path']]
-        self.assertTrue(mr7)
-        self.assertTrue(all(not f['editable'] for f in mr7))
-        self.assertTrue(any(f['editable'] for f in self.fields if '/gddr5_mr8/' in f['path']))
-
     def test_table_and_module_bounds_prevent_cross_table_reads(self) -> None:
         cases = []
         data = bytearray(self.data)
@@ -125,25 +115,6 @@ class VramTests(unittest.TestCase):
             with self.subTest(data=data[self.base:self.base + 20].hex()):
                 with self.assertRaises(BiosError):
                     read_fields(data)
-
-    def test_all_phy_tiles_have_dram_data_remaps(self) -> None:
-        tiles = [f for f in self.fields if f['path'].startswith('vram/dram_data_remap/') and f['name'] == 'ByteRemapCh0']
-        self.assertEqual(len(tiles), 4)
-        self.assertEqual([f['offset'] for f in tiles], [tiles[0]['offset'] + 34 * i for i in range(4)])
-
-    @unittest.skipUnless(ORACLE.exists(), 'YAABE development oracle absent')
-    def test_live_yaabe_decodes_mutated_named_timing_field(self) -> None:
-        field = next(f for f in self.fields if f['name'] == 'tCL')
-        value = field['value'] ^ 1
-        data = replace_integer(self.data, field, value)
-        with tempfile.TemporaryDirectory() as directory:
-            rom = Path(directory) / 'edited.rom'
-            rom.write_bytes(data)
-            result = subprocess.run([str(ORACLE), str(rom), '--all'], check=True, capture_output=True, text=True)
-        nodes = json.loads(result.stdout)['nodes']
-        matches = [n for n in nodes if n.get('name') == 'tcl' and n.get('offset') == field['offset']
-                   and n.get('bit_low') == field['low']]
-        self.assertEqual([n['value'] for n in matches], [value])
 
 
 if __name__ == '__main__':

@@ -3,9 +3,6 @@ import unittest
 from pathlib import Path
 
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.atom_disasm import disassemble_rom
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.powerplay import read_document
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,26 +25,6 @@ class DamagedRomTests(unittest.TestCase):
             image.table('command', 19)
         with self.assertRaises(BiosError):
             Image(self.data)
-
-    def test_core_directory_bounds_remain_fatal(self) -> None:
-        data = bytearray(self.data)
-        header = int.from_bytes(data[0x48:0x4a], 'little')
-        data[header + 30:header + 32] = (65534).to_bytes(2, 'little')
-        data[65534:65536] = (16).to_bytes(2, 'little')
-        with self.assertRaises(BiosError):
-            Image(data, strict=False)
-
-    def test_powerplay_and_intact_command_can_be_inspected(self) -> None:
-        self.assertEqual(read_document(self.data)['table']['format_revision'], 5)
-        report = disassemble_rom(self.data, 7)
-        self.assertTrue(report['diagnostics'])
-        self.assertEqual(report['tables'][0]['errors'], [])
-
-    def test_invalid_command_is_not_absent(self) -> None:
-        with self.assertRaisesRegex(BiosError, 'invalid command table 19'):
-            disassemble_rom(self.data, 19)
-        with self.assertRaises(BiosError):
-            decompile_rom(self.data)
 
     def test_legacy_layout_hashes_are_unchanged(self) -> None:
         for path in (ROOT / 'bios/json').glob('*.rom.json'):

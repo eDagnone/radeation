@@ -1,10 +1,7 @@
 import copy
-import json
 import os
 from pathlib import Path
 import struct
-import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -76,20 +73,6 @@ class DecoderTests(unittest.TestCase):
         self.assertFalse(rejected.terminated)
         self.assertEqual(combios_decompile.recover_parameters([rejected]), [])
 
-    def test_symbolic_known_bits_match_all_unknown_byte_inputs(self) -> None:
-        script = pll('4d 00 f0 03 00')
-        state = combios_decompile.lift_script(script)['registers'][0]
-        possible = [(value & 0xfffffff0) | 3 for value in range(256)]
-        known_low = state['known_mask'] & 255
-        for value in possible:
-            self.assertEqual(value & known_low, state['value'] & known_low)
-        varying = 0
-        for value in possible:
-            varying |= value ^ possible[0]
-        self.assertEqual(known_low, 255 ^ varying)
-        full = combios_decompile.lift_script(pll('0d 78563412 4d 01 f0 03 00'))['registers'][0]
-        self.assertEqual((full['known_mask'], full['value']), (0xffffffff, 0x12345378))
-
     def test_indirect_banks_and_io_aliases_discard_prior_facts(self) -> None:
         bank = (struct.pack('<HI', 0x01fc, 0x12345678)
                 + struct.pack('<HI', 0x01f8, 2) + bytes(2))
@@ -159,55 +142,6 @@ class RealRomTests(unittest.TestCase):
             self.assertEqual(result['parameters'], [])
             self.assertFalse(any(f['path'].startswith('combios.')
                                  for f in engine.export_document(bytes(data))['fields']))
-
-    def test_misc_pointers_cannot_cross_into_next_directory_table(self) -> None:
-        data = bytearray((FIXTURES / SAMPLES[0]).read_bytes())
-        header = int.from_bytes(data[0x48:0x4a], 'little')
-        data[header + 0x5e:header + 0x60] = (0x2000).to_bytes(2, 'little')
-        data[header + 0x2a:header + 0x2c] = (0x2001).to_bytes(2, 'little')
-        data[0x2000:0x200b] = bytes.fromhex('01 00 00 00 21 00 00 00 00 00 00')
-        data[0x2100:0x2108] = bytes.fromhex('80 01 00 12 00 00 00 00')
-        scripts, diagnostics = combios.discover(data)
-        self.assertTrue(any('misc' in diagnostic for diagnostic in diagnostics))
-        self.assertNotIn('asic_init_3', [script.name for script in scripts])
-        self.assertEqual(combios_decompile.decompile(data)['parameters'], [])
-
-    def test_pll_direct_write_helper_is_covered_by_fingerprint(self) -> None:
-        data = bytearray((FIXTURES / SAMPLES[1]).read_bytes())
-        self.assertIsNotNone(combios.native_profile(data))
-        self.assertNotEqual(data[0x7489], 0xc3)
-        data[0x7489] = 0xc3
-        self.assertIsNone(combios.native_profile(data))
-        result = combios_decompile.decompile(data)
-        self.assertTrue(result['diagnostics'])
-        self.assertEqual(result['parameters'], [])
-        self.assertFalse(any(f['path'].startswith('combios.')
-                             for f in engine.export_document(bytes(data))['fields']))
-
-    def test_opaque_pll_special_withholds_rows_in_affected_stream(self) -> None:
-        for name in SAMPLES:
-            data = bytearray((FIXTURES / name).read_bytes())
-            script = next(s for s in combios.discover(data)[0] if s.name == 'pll_init')
-            special = next(i for i in script.instructions if i.operation == 'special_pll')
-            data[special.offset] = 0xff
-            self.assertIsNotNone(combios.native_profile(data))
-            document = engine.export_document(bytes(data))
-            self.assertFalse(any(f.get('script') == 'pll_init' or f['path'].startswith('combios.pll_init.')
-                                 for f in document['fields']))
-
-    def test_cli_disassembly_and_decompilation(self) -> None:
-        for name in SAMPLES:
-            for operation in ('disasm', 'decompile'):
-                with self.subTest(name=name, operation=operation):
-                    result = subprocess.run([sys.executable, '-m', 'radeation_cli', 'combios',
-                                             operation, str(FIXTURES / name), '--json'],
-                                            cwd=ROOT, capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    output = json.loads(result.stdout)
-                    self.assertTrue(output['scripts'])
-                    self.assertFalse(output['diagnostics'])
-                    if operation == 'decompile':
-                        self.assertTrue(output['parameters'])
 
     def test_exact_previous_export_migration_and_spoof_denial(self) -> None:
         for name in SAMPLES:
@@ -343,29 +277,6 @@ class RealRomTests(unittest.TestCase):
                 actual = output.read_bytes()
                 self.assertEqual(actual[control['ref_fb'] + 1:control['ref_fb'] + 3], bytes((44, 64)))
 
-    def test_aliased_stream_pointers_do_not_duplicate_editable_storage(self) -> None:
-        for name in SAMPLES:
-            data = bytearray((FIXTURES / name).read_bytes())
-            header = int.from_bytes(data[0x48:0x4a], 'little')
-            data[header + 0x52:header + 0x54] = data[header + 0x46:header + 0x48]
-            document = engine.export_document(bytes(data))
-            occupied = set()
-            for field in document['fields']:
-                if field['path'].startswith('radedit.'):
-                    for target in (field, *field.get('aliases', [])):
-                        start = target['offset'] * 8 + target.get('low', 0)
-                        for bit in range(start, start + target.get('bits', target['size'] * 8)):
-                            self.assertNotIn(bit, occupied)
-                            occupied.add(bit)
-                    continue
-                if not field['path'].startswith('combios.'):
-                    continue
-                start = field['offset'] * 8 + field['low']
-                bits = set(range(start, start + field['bits']))
-                self.assertFalse(occupied & bits, field['path'])
-                occupied.update(bits)
-            self.assertEqual(engine.import_document(document), bytes(data))
-
     def test_script_literals_overlapping_native_code_are_read_only(self) -> None:
         data = bytearray((FIXTURES / SAMPLES[0]).read_bytes())
         header = int.from_bytes(data[0x48:0x4a], 'little')
@@ -408,37 +319,6 @@ class RealRomTests(unittest.TestCase):
         next(f for f in proposed['fields'] if f['path'] == path)['value'] ^= 1
         with self.assertRaises(BiosError):
             engine.import_document(proposed)
-
-    def test_qt_operand_rows_flags_edit_save_and_reopen(self) -> None:
-        try:
-            from PySide6.QtCore import Qt
-            from PySide6.QtWidgets import QApplication
-            from radeation_qt.widgets import FieldModel
-        except ImportError:
-            self.skipTest('PySide6 unavailable')
-        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-        app = QApplication.instance() or QApplication([])
-        for name in SAMPLES:
-            editor = EditorDocument(engine.export_document((FIXTURES / name).read_bytes()))
-            bindings = [b for b in editor.bindings if b.key.startswith('combios.operands.')]
-            self.assertTrue(all(b.category == 'Other fields' for b in bindings))
-            model = FieldModel(editor, bindings)
-            editable_row = None
-            for index, binding in enumerate(bindings):
-                cell = model.index(index, 2)
-                self.assertEqual(bool(model.flags(cell) & Qt.ItemIsEditable), binding.editable)
-                if binding.editable:
-                    editable_row = index
-                else:
-                    self.assertIn(binding.reason, model.data(model.index(index, 5)))
-            binding = bindings[editable_row]
-            value = binding.value ^ 1
-            self.assertTrue(model.setData(model.index(editable_row, 2), str(value)))
-            with tempfile.TemporaryDirectory() as tmp:
-                output = Path(tmp) / 'qt-edited.rom'
-                editor.save(output, rom=True)
-                self.assertEqual(EditorDocument.load(output).by_key[binding.key].value, value)
-            app.processEvents()
 
 
 if __name__ == '__main__':

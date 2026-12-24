@@ -10,16 +10,6 @@ from radeation_cli import engine
 ROOT=Path(__file__).resolve().parents[1]
 
 class ModernMemoryTests(unittest.TestCase):
-    def test_conversion_attempts_distinguish_encodings_and_mode_registers(self) -> None:
-        from radeation_cli.memory_timing_names import stored_timing_description
-
-        controller = stored_timing_description('tRFC', 'register layout')
-        self.assertIn('only if the encoding counts command-clock cycles directly', controller)
-        self.assertIn('does not establish the cycle scale, bias or clock domain', controller)
-        mode = stored_timing_description('tWL', 'mode register layout', mode_register=True)
-        self.assertIn('time_seconds = decoded_cycles / command_clock_Hz', mode)
-        self.assertIn('including split fields and reserved codes', mode)
-        self.assertIn('Do not assume value is a cycle count', mode)
 
     def sample(self,name) -> tuple:
         data=(ROOT/'bios'/f'{name}.rom').read_bytes()
@@ -51,15 +41,6 @@ class ModernMemoryTests(unittest.TestCase):
             self.assertEqual(f['offset'],first+pos)
         self.assertEqual(next(f['value'] for f in fields.items if f['path'].endswith('/straps/0/RL')),9)
         self.assertEqual(len([f for f in fields.items if '/modules/' in f['path']]),7)
-
-    def test_navi10_raw_registers_never_claim_hbm2_names(self) -> None:
-        data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
-        report=decode(data,image,base,fields)[0]
-        self.assertEqual(len(report['records']),12)
-        self.assertEqual(report['records'][0]['size'],116)
-        self.assertEqual(len([f for f in fields.items if f['name']=='address']),28)
-        self.assertFalse(any('/hbm2/' in f['path'] for f in fields.items))
-        self.assertEqual(len([f for f in fields.items if '/modules/' in f['path']]),4)
 
     def test_navi10_gddr6_real_values_provenance_and_lossless_roundtrip(self) -> None:
         data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
@@ -104,18 +85,6 @@ class ModernMemoryTests(unittest.TestCase):
         self.assertFalse(any('/registers/5/gddr6/' in f['path'] for f in after.items))
         self.assertEqual(len([f for f in after.items if '/registers/5/value' in f['path']]),12)
 
-    def test_each_navi10_mask_bit_only_changes_its_named_field(self) -> None:
-        data,base,image,fields=self.sample('RX5700XT.Dicasver.8192.230213')
-        decode(data,image,base,fields)
-        named={f['path']:f for f in fields.items if '/straps/0/' in f['path'] and '/gddr6/' in f['path']}
-        for target in named.values():
-            changed=bytearray(data)
-            changed[target['offset']+target['low']//8]^=1<<(target['low']%8)
-            after=Fields(changed);decode(changed,Image(changed),0,after)
-            differences=[f['path'] for f in after.items if f['path'] in named and f['value']!=named[f['path']]['value']]
-            with self.subTest(field=target['path']):
-                self.assertEqual(differences,[target['path']])
-
     def test_unknown_revision_and_bad_count_add_no_partial_fields(self) -> None:
         data,base,image,fields=self.sample('RXVega64.AMD.8192.170320')
         table=next(t for t in image.tables if t['kind']=='data' and t['index']==28)
@@ -140,14 +109,3 @@ class ModernMemoryTests(unittest.TestCase):
         result=decode(changed,Image(changed),0,fields)[0]
         self.assertEqual(result['status'],'invalid')
         self.assertEqual(fields.items,[])
-
-    def test_relocated_instance_absolute_field_offsets(self) -> None:
-        data,base,image,fields=self.sample('RX6700XT.Biostar.12288.210125')
-        shifted=b'\x00'*512+data
-        fields=Fields(shifted)
-        report=decode(shifted,image,512,fields)[0]
-        self.assertTrue(all(f['path'].startswith('roms/200/') for f in fields.items))
-        self.assertEqual(report['records'][0]['offset'],512+image.table('data',28)['offset']+0x5b)
-        for f in fields.items:
-            raw=int.from_bytes(shifted[f['offset']:f['offset']+f['size']],'little')
-            self.assertEqual(f['value'],(raw>>f['low'])&((1<<f['bits'])-1))

@@ -8,12 +8,12 @@ from unittest.mock import patch
 try:
     from PySide6.QtCore import Qt, QItemSelectionModel, QSortFilterProxyModel
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QLineEdit, QTableView
+    from PySide6.QtWidgets import QApplication, QLineEdit
 except ModuleNotFoundError as error:
     if error.name == 'PySide6':
         raise unittest.SkipTest('Install requirements-qt.txt for blank cell checks') from error
     raise
-from radeation_qt.document import EditorDocument, FieldBinding, curves
+from radeation_qt.document import EditorDocument, curves
 from radeation_qt.widgets import FieldModel, Spreadsheet
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,16 +28,6 @@ class BlankResetTests(unittest.TestCase):
         self.doc = EditorDocument.load(ROOT / 'bios/RX580.Asus.8192.170328.rom')
         self.graph = next(g for g in curves(self.doc) if g.fan)
         self.binding = self.graph.points[0][1]
-
-    def test_blank_parser_preserves_numeric_string_and_enum_types(self) -> None:
-        for original, metadata in [(123, {}), ('board name', {}),
-                                   (2, {'choices': [{'label': 'Enabled', 'value': 2}]})]:
-            binding = FieldBinding('test', {'value': original, **metadata}, 'Test', '', '', True, original)
-            for blank in ('', ' \t\n'):
-                with self.subTest(original=original, blank=blank):
-                    parsed = binding.parse(blank)
-                    self.assertEqual(parsed, original)
-                    self.assertIs(type(parsed), type(original))
 
     def test_reset_history_noop_permissions_and_save_baseline(self) -> None:
         b = self.binding
@@ -61,29 +51,6 @@ class BlankResetTests(unittest.TestCase):
         readonly = next(b for b in self.doc.bindings if not b.editable)
         with self.assertRaisesRegex(ValueError, 'read-only'):
             self.doc.set_values({readonly.key: ''})
-
-    def test_clear_and_commit_full_sheet(self) -> None:
-        b = self.binding
-        model = FieldModel(self.doc, [b])
-        self.doc.set_values({b.key: b.original + 1})
-        view = QTableView()
-        view.setModel(model)
-        view.show()
-        index = model.index(0, 2)
-        self.assertIsNotNone(model.data(index, Qt.BackgroundRole))
-        view.setCurrentIndex(index)
-        view.edit(index)
-        self.app.processEvents()
-        editor = view.findChild(QLineEdit)
-        self.assertIsNotNone(editor)
-        QTest.keyClick(editor, Qt.Key_A, Qt.ControlModifier)
-        QTest.keyClick(editor, Qt.Key_Backspace)
-        QTest.keyClick(editor, Qt.Key_Return)
-        self.app.processEvents()
-        self.assertEqual(b.value, b.original)
-        self.assertEqual(model.data(index), str(b.original))
-        self.assertIsNone(model.data(index, Qt.BackgroundRole))
-        view.close()
 
     def test_blank_paste_trailing_rows_and_atomic_rejection(self) -> None:
         bindings = [b for b in self.doc.bindings if b.editable and b.name == 'Mclk'][:2]

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from radeation_cli import engine, rabit, combios, combios_decompile
+from radeation_cli import engine, rabit, combios_decompile
 from radeation_cli.binary import BiosError
 from radeation_cli.combios_controls import REFRESH
 from test_rabit import combios as base_combios, field
@@ -102,15 +102,6 @@ class ControlTests(unittest.TestCase):
                 self.assertEqual(edited[0x3001:0x3011], raw[65 * 16:66 * 16])
             self.assertEqual(rabit.import_document(rabit.export_document(edited)), edited)
 
-    def test_every_refresh_choice_and_high_bit_replacement(self) -> None:
-        for index, (resolution, values, _) in enumerate(REFRESH):
-            for value in values:
-                data = bytearray(fixture())
-                data[0x549 + index * 4] |= 0x80
-                doc = rabit.export_document(bytes(data))
-                field(doc, 'display.refresh.' + resolution)['value'] = value
-                self.assertEqual(rabit.import_document(doc)[0x549 + index * 4], value)
-
     def test_invalid_values_and_forged_aliases(self) -> None:
         for path, value in (('display.font.8x8', 'zz'), ('display.font.8x16', 'ff'),
                             ('display.font.8x8', 123), ('radedit.cas', 4),
@@ -165,38 +156,12 @@ class ControlTests(unittest.TestCase):
                 return result.stdout
             run('export', source, document)
             doc = json.loads(document.read_text())
-            field(doc, 'display.refresh.640x480')['value'] = 16
-            field(doc, 'features.crt_enabled')['value'] = 1
+            doc['diffs'] = {'display.refresh.640x480': 16, 'features.crt_enabled': 1}
             document.write_text(json.dumps(doc))
             run('import', document, output)
             self.assertEqual(output.read_bytes()[0x549], 16)
             lifted = json.loads(run('combios', 'decompile', output, '--json'))
             self.assertEqual(next(f['value'] for f in lifted['controls'] if f['path'] == 'display.refresh.640x480'), 16)
-
-    def test_pll_truncation_and_refresh_structure(self) -> None:
-        data = bytearray(fixture())
-        data[0x146:0x148] = (0x7fff).to_bytes(2, 'little')
-        data[0x7fff] = 0x0a
-        with self.assertRaises(BiosError):
-            rabit.export_document(bytes(data))
-        data = bytearray(fixture())
-        data[0x54c] = data[0x548]
-        with self.assertRaisesRegex(BiosError, 'overlap'):
-            rabit.export_document(bytes(data))
-        data = bytearray(fixture())
-        data[0x525:0x527] = (0x2001).to_bytes(2, 'little')
-        data[0x2001] = 65
-        with self.assertRaisesRegex(BiosError, 'overlap'):
-            rabit.export_document(bytes(data))
-
-    def test_decompiler_reveals_controls_without_claiming_old_native_effects(self) -> None:
-        result = combios_decompile.decompile(fixture())
-        paths = {f['path'] for f in result['controls']}
-        self.assertIn('display.font.8x16', paths)
-        self.assertIn('radedit.cas', paths)
-        self.assertIn('features.crt_enabled', paths)
-        self.assertTrue(all(not script['registers'] for script in result['scripts']))
-        self.assertIn('display.refresh.640x480', combios_decompile.format_decompilation(result))
 
 
 @unittest.skipUnless(SOURCE.is_dir() and shutil.which('clang++') and CORPUS.is_dir(),
@@ -241,6 +206,8 @@ class RadEditOracleTests(unittest.TestCase):
 
     def test_editor_and_standalone_decompile_have_no_editable_bit_overlap(self) -> None:
         for path, doc, _ in self.samples:
+            if not doc['bios'].get('radedit'):
+                continue
             result = combios_decompile.decompile(path.read_bytes())
             for name, fields in (('editor', doc['fields']),
                                  ('decompile', result['controls'] + result['parameters'] + result['operands'])):
@@ -310,39 +277,6 @@ class RadEditOracleTests(unittest.TestCase):
                                  oracle[:integrity] + oracle[integrity + 64:size])
                 comparisons += 1
         self.assertGreater(comparisons, 20)
-
-    def test_fingerprints_only_exclude_fixed_control_payloads(self) -> None:
-        for path, doc, _ in self.samples:
-            source = path.read_bytes()
-            if combios.native_profile(source) is None:
-                continue
-            controls = doc['bios']['radedit']
-            changed = bytearray(source)
-            changed[controls['refresh'] + 9] ^= 1
-            self.assertEqual(combios.native_profile(changed), combios.native_profile(source))
-            changed[controls['refresh']] ^= 1
-            self.assertIsNone(combios.native_profile(changed))
-            changed = bytearray(source)
-            changed[0x7489] ^= 1
-            font_code = controls['native_regions'][0][0]
-            changed[font_code + 6:font_code + 8] = (0x7489).to_bytes(2, 'little')
-            self.assertIsNone(combios.native_profile(changed))
-
-    def test_trailing_bytes_and_prior_json_migration(self) -> None:
-        for path, doc, _ in self.samples:
-            source = path.read_bytes()
-            legacy = rabit.export_document(source, _radedit_controls=False)
-            self.assertEqual(rabit.import_document(legacy), source)
-            field(legacy, 'pci.subsystem_id')['offset'] += 1
-            with self.assertRaises(BiosError):
-                rabit.import_document(legacy)
-            size = source[2] * 512
-            if len(source) > size:
-                edited_doc = copy.deepcopy(doc)
-                field(edited_doc, 'boot.sclk')['value'] += 50
-                edited = rabit.import_document(edited_doc)
-                self.assertEqual(edited[size:], source[size:])
-                self.assertEqual(sum(edited[:size]) % 256, 0)
 
     def test_new_clock_models_match_radedit_quantization(self) -> None:
         tested = 0

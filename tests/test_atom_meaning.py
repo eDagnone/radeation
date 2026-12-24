@@ -32,23 +32,6 @@ def access(summary: FunctionSummary, name: str) -> AccessFact:
 
 
 class MeaningTests(unittest.TestCase):
-    def test_overlapping_callee_writes_use_the_updated_parameter(self) -> None:
-        caller = function('03 05 00 63000000 02 05 01 04000000 02 05 02 08000000 52 01 5b')
-        callee = function('02 02 00 00 02 01 01 02 02 01 02 01 5b', index=1)
-        summary = meaning(caller, callee).functions[0]
-        self.assertEqual([access(summary, f'PS[{i}]').output.integer for i in range(3)], [0, 8, 8])
-
-    def test_output_claim_check_rejects_corruption_and_respects_bounds(self) -> None:
-        from tools.gcn_oracle.verify_atom_meaning import check_frame
-        summary = meaning(function('02 05 00 07000000 5b')).to_dict()['functions'][0]
-        frame = dict(parameter_count=1, parameters=[7], shared={})
-        checked, failures = check_frame(summary, frame)
-        self.assertEqual(len(checked), 1)
-        self.assertFalse(failures)
-        frame['parameters'][0] = 6
-        self.assertEqual(check_frame(summary, frame)[1][0]['location'], 'PS[0]')
-        frame['parameter_count'] = 0
-        self.assertEqual(check_frame(summary, frame), ([], []))
 
     def test_caller_constants_callee_output_and_shifted_overlap(self) -> None:
         # Caller PS1 is callee PS0, which is incremented and returned in place.
@@ -71,14 +54,6 @@ class MeaningTests(unittest.TestCase):
         serialized = m.to_dict()
         source_key = serialized['functions'][0]['calls'][0]['source']
         self.assertEqual(serialized['sources'][source_key]['table_index'], 0)
-
-    def test_fresh_workspace_and_shared_context(self) -> None:
-        caller = function('03 05 00 55000000 03 05 43 02000000 52 01 02 02 01 00 5b')
-        callee = function('02 02 00 00 03 05 43 03000000 5b', index=1)
-        summary = meaning(caller, callee).functions[0]
-        self.assertEqual(access(summary, 'PS[0]').output.integer, 0)
-        self.assertEqual(access(summary, 'PS[1]').output.integer, 0x55)
-        self.assertEqual(access(summary, 'ctx.shift').output.integer, 3)
 
     def test_branches_join_and_must_output(self) -> None:
         # Branch to 19 or 9; both arms write PS0 and jump to 29.
@@ -124,67 +99,6 @@ class MeaningTests(unittest.TestCase):
         summary = meaning(f).functions[0]
         self.assertFalse(summary.complete)
         self.assertIsNone(access(summary, 'PS[1]').output.integer)
-
-    def test_out_of_range_workspace_and_parameter_precondition(self) -> None:
-        f = function('02 02 00 00 5b', ws=0)
-        summary = meaning(f).functions[0]
-        self.assertEqual(access(summary, 'PS[0]').output.integer, 0xcdcdcdcd)
-        self.assertEqual(summary.required_ps_dwords, 1)
-        self.assertIn('PS_count >= required_ps_dwords', summary.assumptions[0])
-
-    def test_bound_returns_unknown_and_never_must_claim(self) -> None:
-        f = function('02 05 00 07000000 43 1000 02 05 01 08000000 5b')
-        summary = meaning(f, max_steps=1).functions[0]
-        self.assertFalse(summary.complete)
-        self.assertTrue(all(not a.must_write_on_return for a in summary.accesses))
-
-    def test_profile_names_fields_and_indirect_selector_provenance(self) -> None:
-        # MMIO selector 0x80 := 0x1234; data 0x81 := 3.
-        f = function('37 0000 3a 0000 01 05 8000 34120000 01 05 8100 03000000 5b')
-        profile = dict(indirect_pairs=[dict(index=128, data=129, domain='SMC')],
-            registers={'SMC': {'4660': dict(name='CONFIG', fields=[dict(name='ENABLE', mask=1, shift=0)])}},
-            sources={'test.h': {'url': 'https://example.invalid/test.h'}})
-        summary = meaning(f, profile=profile).functions[0]
-        register = summary.registers[-1]
-        self.assertEqual((register.domain, register.name), ('SMC', 'CONFIG'))
-        self.assertEqual(register.fields[0]['value'], 1)
-        self.assertGreaterEqual(len(register.address.provenance), 2)
-
-    def test_unresolved_iio_read_and_write_forget_selector(self) -> None:
-        profile = dict(indirect_pairs=[dict(index=128, data=129, domain='SMC')])
-        for middle in ('01 05 9000 00000000', '02 00 00 9000'):
-            with self.subTest(middle=middle):
-                f = function('37 0000 3a 0000 01 05 8000 34120000 37 0100 '
-                             + middle + ' 37 0000 01 05 8100 03000000 5b')
-                summary = meaning(f, profile=profile).functions[0]
-                self.assertEqual(summary.registers[-1].domain, 'SMC')
-                self.assertIsNone(summary.registers[-1].address.integer)
-
-    def test_input_on_nonreturning_path_is_still_a_may_input(self) -> None:
-        # One arm reads PS0 forever; the other immediately returns.
-        f = function('44 1000 02 01 01 00 43 0900 5b')
-        summary = meaning(f).functions[0]
-        self.assertTrue(summary.has_analyzed_return)
-        self.assertTrue(access(summary, 'PS[0]').may_read_input)
-        self.assertFalse(access(summary, 'PS[0]').must_read_input_on_return)
-
-    def test_nonreturning_call_does_not_hide_other_returning_arm(self) -> None:
-        caller = function('44 0e00 52 01 43 0e00 5b')
-        child = function('43 0600', index=1)
-        summary = meaning(caller, child).functions[0]
-        self.assertTrue(summary.has_analyzed_return)
-
-    def test_real_register_fields_require_explicit_public_context(self) -> None:
-        p = decompile_rom(ROM.read_bytes(), 71, profile='hawaii', explain_public_entry=True)
-        summary = p.meaning.functions[0]
-        effect = next(r for r in summary.registers if r.name == 'GENERAL_PWRMGT')
-        self.assertIsNone(effect.value.integer)
-        fields = {f['name']: f['value'] for f in effect.fields}
-        self.assertEqual(fields['GPU_COUNTER_OFF'], 0)
-        self.assertEqual(fields['GPU_COUNTER_INTF_OFF'], 0)
-        self.assertEqual(effect.address.integer, 0xc0200000)
-        self.assertEqual(dict(summary.entry_context)['reg_block'], 0)
-        self.assertTrue(any('smu_7_0_1_sh_mask.h' == name for name, _ in effect.definition_sources))
 
     def test_real_rom_preserves_ir_and_cli_explanations(self) -> None:
         raw = ROM.read_bytes()

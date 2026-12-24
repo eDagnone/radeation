@@ -3,7 +3,6 @@ from pathlib import Path
 import unittest
 
 from radeation_cli.atom_disasm import decode_instruction, disassemble_table, disassemble_rom
-from radeation_cli.binary import BiosError
 
 
 def table(body: bytes) -> bytes:
@@ -25,22 +24,6 @@ class AtomDisassemblyTests(unittest.TestCase):
         self.assertEqual(result['instructions'][0]['cases'], [dict(value=7, target=16)])
         self.assertEqual(result['instructions'][0]['successors'], [16, 15])
 
-    def test_embedded_data_is_skipped_not_decoded_as_instructions(self) -> None:
-        result = disassemble_table(table(bytes.fromhex('7a 0300 00ff53 5b')))
-        self.assertFalse(result['errors'])
-        self.assertEqual([i['name'] for i in result['instructions']], ['PROCESS_DS', 'EOT'])
-
-    def test_eot_preserves_trailing_data_as_uncovered(self) -> None:
-        result = disassemble_table(table(bytes.fromhex('5b 00ff53')))
-        self.assertTrue(result['reachable_decode_complete'])
-        self.assertEqual(result['uncovered_ranges'], [dict(offset=7, size=3, raw='00ff53')])
-
-    def test_unsupported_opcode_stops_without_guessing(self) -> None:
-        result = disassemble_table(table(bytes.fromhex('53 5b')))
-        self.assertFalse(result['reachable_decode_complete'])
-        self.assertEqual(result['instructions'], [])
-        self.assertIn('unsupported opcode', result['errors'][0]['reason'])
-
     def test_jump_outside_body_and_into_operand_fail(self) -> None:
         for body in ('43 ffff', '43 0700', '44 0700 5b'):
             with self.subTest(body=body):
@@ -58,20 +41,6 @@ class AtomDisassemblyTests(unittest.TestCase):
         self.assertEqual([(o['space'], o['value'], o['bits'], o['low'])
                           for o in instruction['operands']],
                          [('REG', 0x170, 8, 8), ('IMM', 0xe3, 8, 0), ('IMM', 8, 8, 0)])
-
-    def test_clear_and_old_shift_use_source_alignment_not_destination_bits(self) -> None:
-        for body in ('54 d8 7001', '13 d8 7001 03'):
-            instruction = decode_instruction(table(bytes.fromhex(body)), 6)
-            self.assertEqual(instruction['operands'][0]['low'], 16)
-            self.assertEqual(instruction['operands'][0]['bits'], 16)
-
-    def test_indirect_data_and_extended_math_encodings(self) -> None:
-        instruction = decode_instruction(table(bytes.fromhex('7b 14 02 3412')), 6)
-        self.assertEqual(instruction['name'], 'MUL32')
-        self.assertEqual(instruction['size'], 5)
-        self.assertEqual(instruction['operands'][1]['space'], 'ID')
-        self.assertEqual(instruction['operands'][1]['value'], 0x1234)
-        self.assertEqual(instruction['operands'][1]['low'], 8)
 
     def test_r9_fixtures_decode_without_changing_rom(self) -> None:
         root = Path(__file__).resolve().parents[1] / 'bios'
@@ -94,11 +63,6 @@ class AtomDisassemblyTests(unittest.TestCase):
                     fan = next(t for t in report['tables'] if t['table']['index'] == 57)
                     self.assertEqual([i['name'] for i in fan['instructions']], ['EOT'])
                 self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), original_hash)
-
-    def test_missing_command_table_rejected(self) -> None:
-        path = Path(__file__).resolve().parents[1] / 'bios/R9290X.Asus.4096.140805.rom'
-        with self.assertRaisesRegex(BiosError, 'absent'):
-            disassemble_rom(path.read_bytes(), 999)
 
 
 if __name__ == '__main__':

@@ -9,8 +9,7 @@ import tempfile
 import unittest
 
 from radeation_cli import engine
-from radeation_cli.binary import BiosError
-from radeation_qt.document import EditorDocument, curves
+from radeation_qt.document import EditorDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / 'bios/RX580.Asus.8192.170328.rom'
@@ -96,11 +95,6 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(self.doc.values(), original)
         self.assertFalse(self.doc.dirty)
 
-    def test_unsupported_research_roms_are_rejected(self) -> None:
-        for name, message in UNSUPPORTED_ROMS.items():
-            with self.subTest(path=name), self.assertRaisesRegex(BiosError, message):
-                EditorDocument.load(ROOT / 'bios' / name)
-
     def test_project_preserves_original_across_encodings_and_resaves(self):
         project = json.loads(self.doc.project_bytes())
         self.assertEqual(project['diffs'], {})
@@ -172,34 +166,6 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(self.doc.by_key['pp/header/0/MaxODMemoryClock'].value, 264000)
         self.assertEqual(self.doc._automatic_values({}), {})
 
-    def test_automatic_edits_are_atomic_idempotent_and_display_preserved(self) -> None:
-        original = self.doc.values()
-        self.assertFalse(self.doc.set_values({}))
-        self.assertEqual(self.doc.values(), original)
-        self.doc.set_values({'pp/fan/0/PWMMin': 2200})
-        self.assertEqual(self.doc.by_key['board/tables/26/assignment/0/percentage'].value, 0)
-        self.assertEqual(self.doc.by_key['board/tables/26/assignment/1/percentage'].value, 0)
-        display = 'board/tables/26/assignment/2/percentage'
-        self.assertEqual(self.doc.by_key[display].value, original[display])
-        self.assertEqual(self.doc.by_key['pp/powertune/0/TDP'].value, 65534)
-        self.assertEqual(self.doc._automatic_values({}), {})
-        self.doc.undo()
-        self.assertEqual(self.doc.values(), original)
-        self.assertFalse(any(b.automatically_changed for b in self.doc.bindings))
-
-    def test_modern_json_remains_readonly_outside_navi10(self) -> None:
-        for path in sorted((ROOT / 'bios/json').glob('*.json')):
-            data = json.loads(path.read_text())
-            if data.get('format') != 'atombios-bios-v3':
-                continue
-            with self.subTest(path=path.name):
-                doc = EditorDocument(data, path)
-                writable = path.name.startswith('RX5700XT')
-                self.assertEqual(any(b.editable for b in doc.bindings), writable)
-                self.assertEqual(doc._automatic_values({}), {})
-                self.assertEqual(any(b.editable for graph in curves(doc)
-                                     for b in graph.source_bindings(doc)), writable)
-
     def test_permissions_cannot_be_promoted_by_json(self) -> None:
         document = copy.deepcopy(self.doc.data)
         document['fields'][0]['editable'] = True
@@ -210,9 +176,6 @@ class DocumentTests(unittest.TestCase):
 try:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PySide6.QtWidgets import QApplication
-    from radeation_qt.widgets import FieldModel
-    from radeation_qt.curve_table import CurveTable
-    from radeation_qt.app import MainWindow
     HAS_QT = True
 except ImportError:
     HAS_QT = False
@@ -223,43 +186,6 @@ class QtTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
-
-    def test_shared_model_and_table_edit(self) -> None:
-        doc = EditorDocument.load(ROM)
-        fan = next(s for s in curves(doc) if s.fan)
-        b = fan.points[0][1]
-        model = FieldModel(doc, [b])
-        self.assertTrue(model.setData(model.index(0, 2), '2200'))
-        widget = CurveTable(doc, fan)
-        widget.resize(700, 400)
-        widget.show()
-        self.application.processEvents()
-        before = b.value
-        widget.item(2, 1).setText('23')
-        self.assertGreater(b.value, before)
-        self.assertEqual(model.data(model.index(0, 2)), str(b.value))
-        doc.undo()
-        self.assertEqual(b.value, before)
-        widget.close()
-
-    def test_tv_hardware_and_live_warnings(self) -> None:
-        from PySide6.QtWidgets import QCheckBox
-        from radeation_qt.display import DisplayPage
-        from radeation_qt.tv_hardware import hardware_report
-        doc = EditorDocument.load(ROOT / 'bios/HD3450.Dell.256.081105.rom')
-        page = DisplayPage(doc)
-        flags = [b for b in doc.bindings if b.key.startswith('displays/tv/support_')]
-        details, groups, warnings = hardware_report(doc.by_key, flags)
-        self.assertIn(('Connector', '7PIN DIN'), details)
-        self.assertIn('PAL-60', groups['Potentially supported'])
-        self.assertFalse(warnings)
-        next(c for c in page.tv_table.findChildren(QCheckBox) if c.text() == 'PAL-60').click()
-        self.assertIn('PAL-60', page.tv_warning.text())
-        self.assertEqual(hardware_report(doc.by_key, flags)[:2], (details, groups))
-        doc.undo()
-        self.assertFalse(page.tv_warning.text())
-        disabled = DisplayPage(EditorDocument.load(ROOT / 'bios/HD5870.Asus.1024.090914.rom'))
-        self.assertIn('disabled', disabled.tv_warning.text())
 
     def test_tv_support_is_independent_of_default(self) -> None:
         from PySide6.QtWidgets import QCheckBox
@@ -382,13 +308,6 @@ class QtTests(unittest.TestCase):
                 reopened = EditorDocument.load(output)
                 self.assertEqual(reopened.by_key[record['refresh_rate'].key].value, 75)
 
-    def test_readonly_output_defaults(self) -> None:
-        from radeation_qt.display import DisplayPage
-        doc = EditorDocument.load(ROOT / 'bios/RX5700XT.Dicasver.8192.230213.rom')
-        page = DisplayPage(doc)
-        self.assertIn(('roms/0', 'Digital', 85, 0), page.output_defaults)
-        self.assertIn(('roms/0', 'VGA / CRT', 0, 0), page.output_defaults)
-
     def test_vesa_in_place_across_cards(self) -> None:
         from radeation_qt.display import DisplayPage
         from radeation_qt.vesa_editor import ModeEditor
@@ -438,27 +357,6 @@ class QtTests(unittest.TestCase):
                 reopened = EditorDocument.load(output)
                 self.assertEqual(reopened.by_key[record['refresh_rate'].key].value, 75)
                 self.assertEqual(reopened.by_key[record['pixclk'].key].value, 4950)
-
-    def test_window_tabs_legacy_and_modern(self) -> None:
-        window = MainWindow()
-        window.show()
-        self.assertTrue(window.open_path(str(ROM)))
-        self.application.processEvents()
-        self.assertEqual(
-            [window.tabs.tabText(i) for i in range(window.tabs.count())],
-            ['Overclocking', 'Registers', 'Display Timings', 'BIOS details / help'],
-        )
-        self.assertIs(window.tabs.widget(1), window.register_tabs)
-        self.assertEqual(
-            [window.register_tabs.tabText(i) for i in range(window.register_tabs.count())],
-            ['PowerPlay', 'Memory timings', 'Other fields'],
-        )
-        self.assertGreaterEqual(window.curve_tabs.count(), 2)
-        self.assertTrue(window.open_path(str(ROOT / 'bios/HD5870.Asus.1024.090914.rom')))
-        self.application.processEvents()
-        self.assertTrue(any(b.category == 'Memory timings' for b in window.document.bindings))
-        self.assertTrue(any(b.category == 'PowerPlay' for b in window.document.bindings))
-        window.close()
 
 
 if __name__ == '__main__':

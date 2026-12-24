@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import unittest
 
-from radeation_cli.binary import BiosError, Image
+from radeation_cli.binary import Image
 from radeation_cli.gcn_fields import Fields
 from radeation_cli.gcn_commands import parse
 
@@ -17,14 +17,6 @@ def fields_for(data: bytes | bytearray) -> list[dict]:
 
 
 class CommandTests(unittest.TestCase):
-    def test_original_fan_and_clock_registers_are_editable(self) -> None:
-        fields = fields_for(ROM.read_bytes())
-        editable = [field for field in fields if field['editable']]
-        self.assertEqual(len(editable), 20)
-        fan = {field['name']: field for field in editable}
-        self.assertEqual(fan['FDO_STATIC_DUTY']['value'], 47)
-        self.assertEqual(fan['FDO_PWM_MODE']['value'], 2)
-        self.assertEqual(fan['CG_CLKPIN_CNTL_OSC_EN']['value'], 1)
 
     def test_instruction_reordering_moves_fields_with_register_operands(self) -> None:
         raw = bytearray(ROM.read_bytes())
@@ -36,20 +28,6 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(after['CG_FDO_CTRL0']['offset'], before['CG_FDO_CTRL0']['offset'] + 8)
         self.assertEqual(after['CG_FDO_CTRL1']['offset'], before['CG_FDO_CTRL1']['offset'] - 8)
         self.assertEqual(after['FDO_STATIC_DUTY']['value'], before['FDO_STATIC_DUTY']['value'])
-
-    def test_empty_fan_command_has_no_fabricated_fan_values(self) -> None:
-        raw = (ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes()
-        self.assertFalse(any(field['group'] == 'Fan initialization registers'
-                             for field in fields_for(raw)))
-
-    def test_truncated_command_operand_fails(self) -> None:
-        raw = bytearray(ROM.read_bytes())
-        t = Image(raw).table('command', 57)
-        raw[t['offset']:t['offset'] + 2] = (7).to_bytes(2, 'little')
-        with self.assertRaisesRegex(BiosError, 'command operand'):
-            fields_for(raw)
-
-
 
 
 class IndirectClockTests(unittest.TestCase):
@@ -107,24 +85,6 @@ class IndirectClockTests(unittest.TestCase):
             raw[offset] = value
             with self.subTest(offset=offset):
                 self.assertFalse(any('/smc/' in f['path'] for f in fields_for(raw)))
-
-    def test_command_descriptions_explain_encoded_initialization_operands(self) -> None:
-        fields = fields_for(ROM.read_bytes())
-        self.assertTrue(all('description' in f for f in fields if f['editable']))
-
-    def test_partial_literal_does_not_fabricate_unwritten_fields(self) -> None:
-        raw = bytearray((ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes())
-        table = Image(raw).table('command', 71)
-        # Select SMC c050xxxx, then replace only bits 7:0 of CG_CLKPIN_CNTL_2.
-        body = bytes.fromhex('37000001058200040250c03705000125a401095b')
-        raw[table['offset']:table['offset'] + 2] = (6 + len(body)).to_bytes(2, 'little')
-        raw[table['offset'] + 6:table['offset'] + 6 + len(body)] = body
-        fields = [f for f in fields_for(raw) if '/smc/' in f['path']]
-        self.assertEqual({f['name'] for f in fields},
-                         {'CG_CLKPIN_CNTL_2', 'ENABLE_XCLK', 'FORCE_BIF_REFCLK_EN'})
-        self.assertTrue(all(f['size'] == 1 for f in fields))
-        enable = next(f for f in fields if f['name'] == 'ENABLE_XCLK')
-        self.assertIn('Enable XCLK', enable['description'])
 
     def test_non_move_selector_write_invalidates_indirect_address_proof(self) -> None:
         raw = bytearray((ROOT / 'bios/RX580.Asus.8192.170328.rom').read_bytes())

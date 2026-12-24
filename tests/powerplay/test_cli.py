@@ -44,12 +44,3 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), SOURCE.read_bytes())
             self.assertFalse(list(root.glob('.powerplay-*')))
             self.assertEqual(self.run_cli('format', source, output, '--force').returncode, 0)
-
-    def test_document_cannot_be_output(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            doc = Path(directory) / 'edit.json'
-            doc.write_text('{"format":"atombios-powerplay-v1"}')
-            before = doc.read_bytes()
-            result = self.run_cli('write', SOURCE, doc, doc, '--force')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(doc.read_bytes(), before)

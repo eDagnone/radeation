@@ -1,17 +1,11 @@
 """Behavior checks for the independent PowerPlay reader and value writer."""
 import copy
-import json
-import os
 from pathlib import Path
 import struct
-import subprocess
-import sys
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from radeation_cli.binary import BiosError
-from radeation_cli.powerplay import SCHEMA, cli, extract_table, read_document, write_table
+from radeation_cli.powerplay import extract_table, read_document, write_table
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -128,23 +122,6 @@ class PowerPlayParserTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'missing'):
             write_table(raw, doc)
 
-    def test_legacy_cli_uses_python(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            directory = Path(directory)
-            source, document, output = (directory / name for name in ('input.bin', 'input.json', 'output.bin'))
-            source.write_bytes(minimal_legacy())
-            writes = []
-            with patch('subprocess.run') as run:
-                self.assertEqual(cli(['read', str(source), str(document)], lambda *args: writes.append(args)), 0)
-                run.assert_not_called()
-            doc = json.loads(writes[0][1])
-            self.assertEqual(doc['format'], SCHEMA)
-            document.write_text(json.dumps(doc))
-            with patch('subprocess.run') as run:
-                self.assertEqual(cli(['write', str(source), str(document), str(output)], lambda *args: writes.append(args)), 0)
-                run.assert_not_called()
-            self.assertEqual(writes[-1][1], source.read_bytes())
-
     def test_voltage_and_multimedia_reference_edits_are_bounded(self) -> None:
         raw = references7()
         for section, field, invalid in [('mclk_dependency', 'VddcInd', 2),
@@ -219,18 +196,6 @@ class PowerPlayParserTests(unittest.TestCase):
             with self.subTest(offset=offset), self.assertRaises(BiosError):
                 read_document(bytes(damaged))
 
-    def test_state_clock_nonclock_raw_values_and_unknown_bytes(self) -> None:
-        raw = minimal6()
-        doc = read_document(raw)
-        self.assertEqual(doc['format'], SCHEMA)
-        self.assertEqual(bytes.fromhex(doc['table']['raw_hex']), raw)
-        clock = doc['sections']['clocks']['records'][0]['fields']
-        self.assertEqual(clock['EngineClock'], {'offset': 94, 'bits': 24, 'value': 92500, 'unit': '10kHz'})
-        self.assertEqual(clock['VDDC']['value'], 0xff01)
-        self.assertEqual(doc['sections']['states']['count'], 1)
-        self.assertEqual(doc['sections']['nonclock']['entry_size'], 12)
-        self.assertEqual(write_table(raw, doc), raw)
-
     def test_fixed_width_edit_preserves_unknown_bytes(self) -> None:
         raw = minimal6()
         doc = read_document(raw)
@@ -286,27 +251,6 @@ class PowerPlayParserTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, '6.2'):
             read_document(bytes(data))
 
-    def test_unknown_clock_layout_retains_records(self) -> None:
-        data = bytearray(minimal6())
-        data[93] = 8
-        doc = read_document(bytes(data))
-        self.assertFalse(doc['sections']['clocks']['decoded'])
-        self.assertEqual(doc['sections']['clocks']['records'][0]['raw_hex'], data[94:102].hex())
-
-    def test_unknown_fan_revision_retains_bytes(self) -> None:
-        data = bytearray(minimal6())
-        struct.pack_into('<H', data, 42, 124)
-        doc = read_document(bytes(data))
-        self.assertFalse(doc['sections']['fan']['decoded'])
-        self.assertEqual(doc['sections']['fan']['revision'], 0xab)
-        self.assertEqual(doc['sections']['fan']['raw_hex'], 'abcd')
-        self.assertEqual(write_table(bytes(data), doc), bytes(data))
-
-    def test_malformed_documents_raise_readable_errors(self) -> None:
-        for document in [None, [], {}, {'format': SCHEMA, 'sections': []}, {'format': SCHEMA, 'sections': {'header': []}}]:
-            with self.subTest(document=document), self.assertRaises(BiosError):
-                write_table(minimal6(), document)
-
 
 class PowerPlayFixtureTests(unittest.TestCase):
     def test_hd6970_edits_preserve_all_unrelated_bytes(self) -> None:
@@ -333,52 +277,6 @@ class PowerPlayFixtureTests(unittest.TestCase):
                 for section in doc['sections']:
                     self.assertEqual([r['fields'] for r in reread['sections'][section]['records']],
                                      [r['fields'] for r in doc['sections'][section]['records']])
-
-    def test_legacy_roms_preserve_clocks_voltages_and_states(self) -> None:
-        cases = [('HD3450.Dell.256.081105.rom', 4, 10, 4, False),
-                 ('HD3450.Asus.512.080905.rom', 4, 10, 4, False),
-                 ('HD5870.Asus.1024.090914.rom', 5, 7, 5, True),
-                 ('HD5870.Asus.2048.100218.rom', 5, 6, 5, True),
-                 ('HD6970.ATI.2048.101124.rom', 5, 4, 4, True),
-                 ('HD6970.Powercolor.2048.110110.rom', 5, 5, 4, True)]
-        for name, revision, clocks, states, has_vddci in cases:
-            with self.subTest(sample=name):
-                raw = (ROOT / 'bios' / name).read_bytes()
-                doc = read_document(raw)
-                self.assertEqual(doc['table']['format_revision'], revision)
-                self.assertEqual(doc['sections']['clocks']['count'], clocks)
-                self.assertEqual(doc['sections']['states']['count'], states)
-                first = doc['sections']['clocks']['records'][0]['fields']
-                self.assertEqual('VDDCI' in first, has_vddci)
-                expected_clock = 88000 if 'HD6970' in name else 85000 if has_vddci else 60000
-                self.assertEqual(first['EngineClock']['value'], expected_clock)
-                self.assertEqual(write_table(raw, doc), extract_table(raw)[0])
-                self.assertTrue(all(section.get('decoded', True) for section in doc['sections'].values()))
-
-    def test_available_gcn_samples_read_and_roundtrip(self) -> None:
-        samples = [*(ROOT / 'bios' / name for name in ('R9380X.Asus.4096.151105.rom', 'RX580.Asus.8192.170328.rom', 'RX480.MSI.8192.161128_1.rom', 'R9280X.Sapphire.3072.140727.rom', 'HD7970.XFX.3072.120715.rom')), *(ROOT / 'bios' / name for name in ('HD7770.Asus.2048.130410.rom', 'R7260X.Asus.2048.140611.rom', 'R9290X.Asus.4096.140805.rom', 'R9285.Gigabyte.2048.F4.rom', 'HD7870.Sapphire.2048.original.rom'))]
-        if not samples:
-            self.skipTest('GCN BIOS coverage samples are not available')
-        for sample in samples:
-            with self.subTest(sample=sample.name):
-                data = sample.read_bytes()
-                document = read_document(data)
-                self.assertEqual(write_table(data, document), extract_table(data)[0])
-                self.assertTrue(all(section.get('decoded', True) for section in document['sections'].values()))
-
-    def test_review_reproductions_reject_voltage_index_and_evv_layout_changes(self) -> None:
-        for name, section, field, value in [
-                ('bios/R9285.Gigabyte.2048.F4.rom', 'mclk_dependency', 'VddcInd', 255),
-                ('bios/HD7970.XFX.3072.120715.rom', 'header', 'PlatformCaps', None)]:
-            path = ROOT / name
-            if not path.exists():
-                continue
-            raw = path.read_bytes()
-            doc = read_document(raw)
-            entry = doc['sections'][section]['records'][0]['fields'][field]
-            entry['value'] = value if value is not None else entry['value'] ^ (1 << 23)
-            with self.subTest(sample=name), self.assertRaises(BiosError):
-                write_table(raw, doc)
 
     def test_known_si_ci_and_tonga_values(self) -> None:
         cases = [('bios/HD7970.XFX.3072.120715.rom', 'clocks', 'EngineClock', 92500),

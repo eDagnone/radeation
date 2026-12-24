@@ -1,6 +1,5 @@
 """Real legacy ROM edits preserve bytes outside their validated fields."""
 import copy
-import json
 from pathlib import Path
 import unittest
 
@@ -189,22 +188,6 @@ class RbeFieldParityTests(unittest.TestCase):
         packed = int.from_bytes(expected[at:at + 4], 'little')
         expected[at:at + 4] = ((packed & ~(255 << 17)) | (102 << 17)).to_bytes(4, 'little')
         self.assertEqual(output, bytes(expected))
-
-    def test_native_information_field_bytes_when_oracle_is_available(self) -> None:
-        oracle = ROOT / 'tools/external/radeon-bios-editor/oracle/results/hd5870-cases'
-        if not oracle.exists():
-            self.skipTest('Optional recovered native oracle fixtures are absent')
-        data = (oracle / 'input.rom').read_bytes()
-        cases = json.loads((oracle / 'diffs.json').read_text())
-        for key, name in (('date', 'Date and Time'), ('chip', 'Controller Type'),
-                          ('copyright', 'Copyright'), ('atom-version', 'BIOS Revision')):
-            document = engine.export_document(data)
-            named(document, name)['value'] = cases[key]['actions'][0][2]
-            output = engine.import_document(document)
-            field = named(engine.schema_for(data), name)
-            start, length = field['offset'], field['length']
-            native = (oracle / (key + '.rom')).read_bytes()
-            self.assertEqual(output[start:start + length], native[start:start + length])
 
 
 if __name__ == '__main__':

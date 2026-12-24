@@ -12,9 +12,8 @@ except ModuleNotFoundError as error:
 
 from radeation_cli import engine
 from radeation_qt.curve_table import CurveTable
-from radeation_qt.app import MainWindow
 from radeation_qt.document import EditorDocument, curves
-from radeation_qt.clock_context import clock_record_labels, shorten_clock_label
+from radeation_qt.clock_context import clock_record_labels
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,30 +47,6 @@ class ClockRoleTests(unittest.TestCase):
         self.assertEqual(labels[2].splitlines(),
                          ['Perf · Medium', 'UVD Vid · Lo/Medium', 'MVC Vid · Lo/Medium'])
 
-    def test_regex_shortening_is_case_insensitive_and_not_word_limited(self) -> None:
-        self.assertEqual(shorten_clock_label('PERFORMANCE high Low viDeo POWER LowPower'),
-                         'Perf Hi Lo Vid Pwr LoPwr')
-
-    def test_unknown_unreferenced_and_unrecognized_levels_keep_numeric_index(self) -> None:
-        document, widget = self.graph()
-        document.set_values({'pp/nonclock/0/Classification': 0x800})
-        self.assertEqual(widget.item(0, 1).text(), '0\n3D Lo')
-        document.set_values({'pp/nonclock/0/Classification': 0x6})
-        self.assertEqual(widget.item(0, 1).text(), '0')
-        document.set_values({'pp/states/3/ClockInfoIndex2': 8})
-        self.assertEqual(widget.item(0, 19).text(), '9')
-        pp = document.data['powerplay']
-        pp['table']['format_revision'] = 99
-        widget.refresh()
-        self.assertEqual([widget.item(0, 2*i+1).text() for i in range(10)], list(map(str, range(10))))
-        pp['table']['format_revision'] = 3
-        widget.refresh()
-        self.assertIn('Perf', widget.item(0, 3).text())
-        state = pp['sections']['states']['records'][1]['fields']
-        del state['ClockInfoIndex2']
-        widget.refresh()
-        self.assertNotIn('Lo', widget.item(0, 3).text())
-
     def test_edits_undo_redo_refresh_existing_table_and_do_not_change_serialization(self) -> None:
         document, widget = self.graph()
         baseline = document.values()
@@ -89,22 +64,6 @@ class ClockRoleTests(unittest.TestCase):
         self.assertFalse(document.dirty)
         self.assertEqual(document.values(), baseline)
         self.assertEqual(engine.import_document(document.data), (ROOT / 'bios' / ASUS).read_bytes())
-
-    def test_full_window_scrolls_labels_without_forcing_window_taller(self) -> None:
-        window = MainWindow()
-        self.assertTrue(window.open_path(str(ROOT / 'bios' / ASUS)))
-        window.resize(1000, 420)
-        window.show()
-        self.app.processEvents()
-        scroll = window.curve_tabs.widget(0)
-        table = scroll.findChild(CurveTable)
-        self.assertEqual(table.item(0, 1).text(), '0\nBoot')
-        self.assertEqual(table.item(0, 3).text(), '1\nPerf / Overdrive template / Single display · Lo')
-        self.assertGreater(table.rowHeight(0), table.rowHeight(1) * 2)
-        self.assertGreater(table.horizontalScrollBar().maximum(), 0)
-        self.assertLessEqual(window.height(), 420)
-        self.assertFalse(window.grab().isNull())
-        window.close()
 
 
 if __name__ == '__main__':

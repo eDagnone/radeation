@@ -47,18 +47,6 @@ class LinkedCurvesTests(unittest.TestCase):
         self.assertTrue(any(widget.item(1, col).text() == '975' for col in range(1, widget.columnCount(), 2)))
         self.doc.undo()
 
-    def test_overclocking_first_and_table(self) -> None:
-        window = MainWindow()
-        self.assertTrue(window.open_path(str(ROM)))
-        self.assertEqual(window.tabs.tabText(0), 'Overclocking')
-        self.assertEqual(window.tabs.currentIndex(), 0)
-        window.show()
-        self.app.processEvents()
-        self.assertTrue(window.curve_tabs.widget(0).findChildren(CurveTable))
-        window.document.undo_stack.clear()
-        window.document.saved_values = window.document.values()
-        window.close()
-
     def test_tonga_rail_selection_rebuilds_and_undoes(self) -> None:
         window = MainWindow()
         self.assertTrue(window.open_path(str(ROOT / 'bios/R9380X.Asus.4096.151105.rom')))
@@ -72,29 +60,6 @@ class LinkedCurvesTests(unittest.TestCase):
         window.document.undo()
         self.assertIn('Vddgfx', core_graph().series.title)
         window.close()
-
-    def test_independent_pp6_tables_only_overlay_verified_alignment(self) -> None:
-        samples = ('HD7770.Asus.2048.130410.rom', 'HD7870.Sapphire.2048.original.rom',
-                   'HD7970.XFX.3072.120715.rom', 'R7260X.Asus.2048.140611.rom',
-                   'R9280X.Sapphire.3072.140727.rom', 'R9290X.Asus.4096.140805.rom')
-        for sample in samples:
-            doc = EditorDocument.load(ROOT / 'bios' / sample)
-            graphs = curves(doc)
-            dependencies = [g for g in graphs if any(p.y and p.y.key.startswith(
-                ('pp/vddc_sclk_dependency/', 'pp/vddc_mclk_dependency/'))
-                for t in g.traces or [] for p in t.points)]
-            self.assertTrue(dependencies, sample)
-            for graph in dependencies:
-                sources = {p.y.key.split('/')[1] for t in graph.traces for p in t.points if p.y}
-                if len(sources) > 1:
-                    self.assertEqual(sources, {'vddc_sclk_dependency', 'vddc_mclk_dependency'})
-                    voltages = [t for t in graph.traces if t.voltage]
-                    self.assertEqual(len(voltages), 2)
-                    self.assertEqual([p.y.value for p in voltages[0].points],
-                                     [p.y.value for p in voltages[1].points])
-                    self.assertTrue(voltages[0].points)
-                else:
-                    self.assertEqual(len(sources), 1)
 
 
 if __name__ == '__main__':

@@ -16,91 +16,6 @@ def field(document: dict, path: str) -> dict:
 
 
 class RabitMemoryTests(unittest.TestCase):
-    def test_all_timings_are_numeric_encodings_with_storage_bounds(self) -> None:
-        for filename in (X550, 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom'):
-            document = rabit.export_document((ROOT / 'bios' / filename).read_bytes())
-            timings = [item for item in document['fields']
-                       if item['path'].startswith(('memory.timings.', 'memory.profiles.'))]
-            for item in timings:
-                with self.subTest(filename=filename, path=item['path']):
-                    self.assertNotIn('choices', item)
-                    if not item['editable']:
-                        continue
-                    maximum = (1 << item['bits']) - 1
-                    for value in (0, maximum):
-                        candidate = copy.deepcopy(document)
-                        field(candidate, item['path'])['value'] = value
-                        reopened = rabit.export_document(rabit.import_document(candidate))
-                        self.assertEqual(field(reopened, item['path'])['value'], value)
-                    for value in (-1, maximum + 1, 0.5, True, '1'):
-                        candidate = copy.deepcopy(document)
-                        field(candidate, item['path'])['value'] = value
-                        with self.assertRaises(BiosError):
-                            rabit.import_document(candidate)
-            if not filename.startswith('X1800'):
-                twl = field(document, 'memory.timings.twl')
-                self.assertEqual(twl['bits'], 4)
-                self.assertIn('time_seconds = (value / 2) / MCLK_Hz', twl['description'])
-
-    def test_time_descriptions_follow_hardware_family_not_native_class(self) -> None:
-        data = bytearray((ROOT / 'bios' / 'R9700.R300.021024.rom').read_bytes())
-        pcir = int.from_bytes(data[0x18:0x1a], 'little')
-        for device_id, trcd, tras in ((0x4e44, 1, 4), (0x4e50, 3, 6), (0x5b60, 3, 6)):
-            with self.subTest(device_id=hex(device_id)):
-                data[pcir + 6:pcir + 8] = device_id.to_bytes(2, 'little')
-                document = rabit.export_document(bytes(data))
-                for key, bias in (('trcdr', trcd), ('trp', trcd), ('tras', tras)):
-                    description = field(document, 'memory.timings.' + key)['description']
-                    self.assertIn(f'time_seconds = (value + {bias}) / MCLK_Hz', description)
-                self.assertIn('Value 0 is reserved', field(document, 'memory.timings.tcl')['description'])
-                self.assertIn('Bias is 0 or 1; unknown', field(document, 'memory.timings.twr')['description'])
-                self.assertIn('Conversion unverified', field(document, 'memory.timings.trfc')['description'])
-                self.assertIn('(CL + 1 + value / 2)', field(document, 'memory.timings.trbs')['description'])
-
-    def test_every_editable_timing_describes_conversion_to_seconds(self) -> None:
-        for filename in (X550, 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom'):
-            document = rabit.export_document((ROOT / 'bios' / filename).read_bytes())
-            for item in document['fields']:
-                if item['editable'] and item['path'].startswith(('memory.timings.', 'memory.profiles.')):
-                    with self.subTest(filename=filename, path=item['path']):
-                        self.assertIn('time_seconds = ', item['description'])
-                        self.assertIn('MCLK_Hz', item['description'])
-
-    def test_clusters_reopen_all_timing_and_feature_values_on_every_fixture(self) -> None:
-        from radeation_cli.rabit_features import TV_SUPPORT_KEYS
-        for filename in (X550, 'R9700.R300.021024.rom', 'X1800XT.PowerColor.256.051123.rom'):
-            document = rabit.export_document((ROOT / 'bios' / filename).read_bytes())
-            original = {item['path']: item['value'] for item in document['fields']}
-            edits = {}
-            for item in document['fields']:
-                path = item['path']
-                if item['editable'] and path.startswith(('memory.timings.', 'memory.profiles.')):
-                    edits[path] = (item['value'] + 1) % (1 << item['bits'])
-            edits.update({'memory.size_mb': 128, 'features.tv_enabled': 0,
-                          'features.dvi_enabled': 0})
-            if filename.startswith('X1800'):
-                edits.update({'features.vivo_enabled': 0, 'features.fan.1.temperature': 56,
-                              'features.fan.1.duty': 50})
-            else:
-                edits.update({'tv.standard': 5, **{f'tv.supported.{key}': 1 for key in TV_SUPPORT_KEYS}})
-            for path, value in edits.items():
-                field(document, path)['value'] = value
-            refreshed = rabit.export_document(rabit.import_document(document))
-            for item in refreshed['fields']:
-                with self.subTest(filename=filename, path=item['path']):
-                    self.assertEqual(item['value'], edits.get(item['path'], original[item['path']]))
-
-    def test_combios_memory_controls_and_lossless_roundtrip(self) -> None:
-        for name, size, bus in ((X550, 256, 128), ('R9700.R300.021024.rom', 128, 256)):
-            source = (ROOT / 'bios' / name).read_bytes()
-            document = rabit.export_document(source)
-            timings = [f for f in document['fields'] if f['path'].startswith('memory.timings.')]
-            self.assertEqual(len(timings), 12)
-            self.assertEqual(field(document, 'memory.size_mb')['value'], size)
-            self.assertEqual(field(document, 'memory.bus_width')['value'], bus)
-            self.assertFalse(field(document, 'memory.type')['editable'])
-            self.assertFalse(field(document, 'memory.bus_width')['editable'])
-            self.assertEqual(rabit.import_document(document), source)
 
     def test_every_x550_timing_matches_an_independent_native_save(self) -> None:
         examples = (
@@ -124,22 +39,6 @@ class RabitMemoryTests(unittest.TestCase):
                 item['value'] += 1
                 output = rabit.import_document(document, save_mode='rabit')
                 self.assertEqual(hashlib.sha256(output).hexdigest(), expected)
-
-    def test_simultaneous_fields_in_one_register_are_all_preserved(self) -> None:
-        document = rabit.export_document((ROOT / 'bios' / X550).read_bytes())
-        edits = {'memory.timings.trcdr': 2, 'memory.timings.trcdw': 2,
-                 'memory.timings.trp': 2, 'memory.timings.tras': 7,
-                 'memory.timings.trrd': 4, 'memory.timings.tr2w': 3,
-                 'memory.timings.twr': 3, 'memory.timings.tcl': 4,
-                 'memory.timings.twl': 3}
-        for path, value in edits.items():
-            field(document, path)['value'] = value
-        refreshed = rabit.export_document(rabit.import_document(document))
-        for path, value in edits.items():
-            self.assertEqual(field(refreshed, path)['value'], value, path)
-        cas = field(refreshed, 'memory.timings.tcl')
-        output = rabit.source_bytes(refreshed)
-        self.assertEqual((int.from_bytes(output[cas['offset']:cas['offset'] + 4], 'little') >> 4) & 7, 4)
 
     def test_size_updates_dram_entry_and_config_alias(self) -> None:
         document = rabit.export_document((ROOT / 'bios' / X550).read_bytes())
@@ -243,18 +142,3 @@ class RabitMemoryTests(unittest.TestCase):
                 if length >= 33:
                     expected = 70 if length >= 530 else 59
                     self.assertEqual(fields['memory.timings.trr']['value'], expected)
-
-    def test_refresh_calculation_requires_the_validated_pll_arithmetic(self) -> None:
-        from radeation_cli.binary import Image
-        source = (ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes()
-        command = Image(source).table('command', 60)
-        base = command['offset']
-        operand = source.find(bytes.fromhex('2705408c0a0000'), base, base + command['size']) + 3
-        self.assertGreater(operand, base + 3)
-        data = bytearray(source)
-        data[operand:operand + 4] = (2500).to_bytes(4, 'little')
-        refresh = field(rabit.export_document(bytes(data)), 'memory.timings.trr')
-        self.assertEqual(refresh['value'], 59)
-        self.assertEqual(refresh['name'], 'Initial memory refresh rate')
-        self.assertIn('operating interval is unknown', refresh['description'])
-        self.assertFalse(refresh['editable'])

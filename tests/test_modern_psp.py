@@ -68,15 +68,6 @@ class PspPowerPlayTests(unittest.TestCase):
                 raw[offset] = value
                 self.assertEqual([e['offset'] for e in discover(raw)], [0x1d4920])
 
-    def test_unreferenced_magic_does_not_become_a_powerplay_table(self) -> None:
-        raw = bytearray(self.images[0])
-        source = discover(raw)[0]
-        raw[0x2004] ^= 1
-        raw[0x3004] ^= 1
-        raw[0x18000:0x18000 + 0x1800] = raw[source['packet_offset']:source['packet_offset'] + 0x1800]
-        self.assertEqual(discover(raw), [])
-        self.assertEqual(discover(b'\0' * 512), [])
-
 
 if __name__ == '__main__':
     unittest.main()

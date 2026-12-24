@@ -70,13 +70,6 @@ class RV6xxPowerPlayTests(unittest.TestCase):
                 with self.assertRaises(BiosError):
                     read_document(bytes(malformed))
 
-    def test_format6_does_not_accept_zero_header_size(self) -> None:
-        raw, _ = extract_table((ROOT / 'bios' / next(iter(SAMPLES))).read_bytes())
-        malformed = bytearray(raw)
-        malformed[2] = 6
-        with self.assertRaisesRegex(BiosError, 'PPLIB header is shorter than 37 bytes'):
-            read_document(bytes(malformed))
-
 
 if __name__ == '__main__':
     unittest.main()

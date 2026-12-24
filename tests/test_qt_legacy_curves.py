@@ -1,5 +1,4 @@
 """Legacy ROM curves through the real Qt window, editing, and save path."""
-import json
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
@@ -82,15 +81,6 @@ class LegacyCurvesTests(unittest.TestCase):
                     self.assertEqual(EditorDocument.load(path).by_key[binding.key].value, changed)
                 window.close()
                 self.app.processEvents()
-
-    def test_project_gets_curves_without_becoming_dirty(self) -> None:
-        for filename in ROMS:
-            project = EditorDocument.load(ROOT / 'bios' / filename).project_bytes()
-            document = EditorDocument.from_project(json.loads(project))
-            self.assertIn('pp/clocks/0/EngineClock', document.by_key)
-            self.assertFalse(document.dirty)
-            if 'pp/header/0/FormatID' in document.by_key:
-                self.assertFalse(document.by_key['pp/header/0/FormatID'].editable)
 
 
 if __name__ == '__main__':

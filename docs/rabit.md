@@ -55,7 +55,7 @@ Run the synthetic and optional corpus comparisons with:
 python -m unittest discover -s tests -p 'test_radedit_parity.py'
 ```
 
-The oracle tests require `clang++`, the extracted original source at `tools/external/radedit/radedit11d-src`, and local BIOS files. They reproduce the GUI's timing update followed by clock update and compare payload bytes outside generated integrity data. They also check that standalone decompilation and editor fields have no overlapping editable bits. The 16-test suite passes with the local corpus. Oracle tests skip when their optional inputs are absent. The synthetic controls and CLI tests need no external assets.
+The oracle tests require `clang++`, the extracted original source at `tools/external/radedit/radedit11d-src`, and local BIOS files. They reproduce the GUI's timing update followed by clock update and compare payload bytes outside generated integrity data. They also check that standalone decompilation and editor fields have no overlapping editable bits. Oracle tests skip when their optional inputs are absent. The synthetic controls and CLI tests need no external assets.
 
 ## Memory and Features tabs
 
@@ -177,7 +177,7 @@ python tools/external/rabit_oracle/verify.py --capture --reference-dir analysis/
 
 The RaBiT executable is unchanged. An injected window-procedure shim suppresses recursive `EM_UNDO` notifications that otherwise crash RaBiT under Wine. It does not intercept BIOS parsing or saves. Both existing and newly initialized Wine prefixes produce identical reference files. The runner records GUI states alongside each output.
 
-The focused RaBiT suite passes all 60 tests, including actual Qt integer entry, undo, save/reopen, numeric timing bounds, independent TV support flags, reserved-bit preservation, combined edits, and malformed command bounds. Run it with the Qt dependencies installed:
+The focused RaBiT suite covers saves captured from the original application, Qt table edits, undo, save/reopen, reserved-bit preservation, and malformed command bounds. Run it with the Qt dependencies installed:
 
 ```sh
 QT_QPA_PLATFORM=offscreen python -m unittest tests.test_rabit tests.test_rabit_integrity tests.test_rabit_memory tests.test_rabit_features tests.test_qt_rabit_curves

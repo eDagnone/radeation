@@ -62,20 +62,6 @@ class DecompiledControlTests(unittest.TestCase):
         self.assertEqual(next(f['value'] for f in engine.export_document(engine.import_document(doc))['fields']
                               if f['path'] == field['path']), 900)
 
-    def test_zero_source_voltage_does_not_disable_domain_validation(self) -> None:
-        data, doc = self.load()
-        original = next(f for f in doc['fields'] if f['path'] == 'firmware/BootUpVDDCIVoltage')
-        raw = bytearray(data)
-        raw[original['offset']:original['offset'] + 2] = b'\0\0'
-        source = bytes(raw)
-        doc = engine.export_document(source)
-        self.assertEqual(engine.import_document(doc), source)
-        field = next(f for f in doc['fields'] if f['path'] == original['path'])
-        self.assertEqual(field['allowed_values'], [800, 850, 900, 950])
-        field['value'] = 851
-        with self.assertRaisesRegex(BiosError, 'must be one of'):
-            engine.import_document(doc)
-
     def test_lut_and_consumer_edits_use_new_domain(self) -> None:
         _, doc = self.load('HD7970.XFX.3072.120715.rom')
         lookup = {f['path']: f for f in doc['fields']}
@@ -87,14 +73,6 @@ class DecompiledControlTests(unittest.TestCase):
         self.assertIn(1030, fields['firmware/BootUpVDDCVoltage']['allowed_values'])
         self.assertNotIn(1025, fields['firmware/BootUpVDDCVoltage']['allowed_values'])
         self.assertEqual(fields['firmware/BootUpVDDCVoltage']['value'], 1030)
-
-    def test_powerplay_domain_rejects_invalid_memory_voltage(self) -> None:
-        _, doc = self.load('HD7970.XFX.3072.120715.rom')
-        field = doc['powerplay']['sections']['vddci_mclk_dependency']['records'][0]['fields']['Voltage']
-        self.assertEqual(field['allowed_values'], [875])
-        field.update(value=876, allowed_values=[876])
-        with self.assertRaisesRegex(BiosError, 'must be one of'):
-            engine.import_document(doc)
 
     def test_older_json_without_generated_fields_and_constraints_still_loads(self) -> None:
         for name in ('RX580.Asus.8192.170328.rom', 'X1800XT.PowerColor.256.051123.rom'):

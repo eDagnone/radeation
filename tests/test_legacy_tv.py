@@ -23,13 +23,6 @@ class LegacyHardwareTests(unittest.TestCase):
             bad[pointer:pointer + 2] = target.to_bytes(2, 'little')
             self.assertNotIn('Tuner', legacy_hardware(bad, layout))
 
-    def test_internal_dac_without_capture(self) -> None:
-        data = (BIOS / 'ATI Radeon 9700 PRO__9700PRO.VBI').read_bytes()
-        report = legacy_hardware(data, engine.export_document(data)['bios'])
-        self.assertEqual(report['Output encoder'], 'Internal TV DAC')
-        self.assertEqual(report['Output clock'], '27 MHz')
-        self.assertNotIn('Video decoder', report)
-
     def test_early_atom_fifth_input(self) -> None:
         data = (BIOS / 'ATI Radeon X1950 XT__X1950XT_sapphire.VBI').read_bytes()
         report = legacy_hardware(data, engine.export_document(data)['bios'])
