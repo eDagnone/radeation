@@ -1,6 +1,6 @@
 # Radeation - Splitting the ATOMBIOS!
 
-Radeation reads and edits ATOMBIOS firmware through a Python CLI and Qt (GUI) editor. It can read and write all bioses from the Radeon 7200 (Released in 2000) to the RX 590 (Released 2018). BIOS files for cards made after this (including the 9070 XT) are read-only.
+Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
 
 This is effectively a collection of the functionality of the following tools:
 
@@ -17,9 +17,11 @@ This is effectively a collection of the functionality of the following tools:
 
 Plus some more added on, including the ability to edit more constants, and partial ATOMBIOS / COMBIOS decompilers.
 
+Keep the original ROM. Radeation cannot regenerate AMD signatures and does not flash hardware.
+
 ## Run
 
-Requires Bash and Python 3 with `venv` support. From the repository root:
+Requires Bash and Python 3.10 or later with `venv` support. From the repository root:
 
 ```sh
 ./radeation                       # Open the desktop editor
@@ -27,28 +29,22 @@ Requires Bash and Python 3 with `venv` support. From the repository root:
 ./radeation-cli --help            # List CLI commands
 ```
 
-The launchers create `.venv` and install dependencies automatically. The first run needs internet access.
+Both launchers create `.venv` if needed. The desktop launcher installs PySide6 Essentials on first use and needs internet access for the download.
 
-A C compiler (`cc`, from the `gcc` or `clang` package) is optional. Without one, saving and
-opening JSON projects takes 10 to 50 seconds for most ROMs and minutes for 2 MB ones. Working
-with ROM files directly is not affected.
+An optional C compiler (`cc`, `gcc` or `clang`) speeds up opening and saving JSON projects. Without one, this takes 10 to 50 seconds for most ROMs and minutes for 2 MB ones.
 
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
-2. Edit clock and fan values directly in the Overclocking tables. Unsupported fields stay read-only.
+2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum.
 3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
-4. Export the result as a new BIOS file or JSON document.
+4. Export the result as a new BIOS file or JSON project.
 
 See the [editor guide](docs/qt-editor.md) for controls and supported edits.
 
-JSON projects store the original ROM compressed with a context-mixing codec and encoded as printable
-ASCII Base92, its SHA-256 digest, and a `diffs` object mapping changed field keys
-to replacement values. The editor includes automatic edits. Import replays the
-listed values together and regenerates derived bytes. Keep the firmware string
-and digest intact. Older full-document saves are incompatible.
+JSON projects contain only three keys. `original` holds the compressed ROM encoded in Base92. `sha256` is the digest of the uncompressed ROM. `diffs` maps changed field keys to new values, including automatic edits made by the editor. Import applies these changes together and regenerates derived bytes. Older full-document JSON saves are incompatible.
 
-To edit from the CLI, use the field list as a reference only.
+Edit only `diffs`. Use `export --fields` to list editable keys and values for reference.
 
 ```sh
 ./radeation-cli inspect path/to/bios.rom
@@ -60,36 +56,32 @@ To edit from the CLI, use the field list as a reference only.
 ./radeation-cli inspect edited.rom
 ```
 
-Keep the original ROM. The default save mode preserves bytes outside edited fields and required related changes. Existing output files require `--force`; output must differ from input. Modern BIOSes are read-only and can be imported unchanged, except for [selected Navi 10 fields](docs/read-only-fields.md#navi-10-write-support).
+The default `lossless` mode preserves bytes outside edited fields and required related changes. CLI output must differ from input. Replacing an existing output requires `--force`.
 
 ## Tests
 
 ```sh
-.venv/bin/python -m tests              # All tests, one process per core
-.venv/bin/python -m tests test_rabit   # Only these modules, classes or methods
+.venv/bin/python -m tests              # All tests in parallel
+.venv/bin/python -m tests test_rabit   # Run one module, class or method
 ```
 
-Failures are printed in full. Most tests need the BIOS files in `bios/`, which are not part of the repository.
+Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository.
 
 ## Subsystems
 
-- **Desktop editor** — Qt tables, curves, undo/redo, and change review.
+- **Desktop editor** — Qt tables, undo/redo, and change review.
 - **CLI** — BIOS inspection, JSON export, and import.
 - **Firmware readers and writers** — COMBIOS, ATOMBIOS, PowerPlay, memory timings, and display tables.
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md) for more detail on older cards.
-
+See [early ATI BIOS support](docs/rabit.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md) and [memory timing conversions](docs/memory-timing-conversions.md).
 
 ### Project compression
 
 The codec and JSON conversion live in `radeation_cli/project/`. `context.py`
 predicts each bit by mixing several context models, following the methods in
-[Data Compression Explained](https://mattmahoney.net/dc/dce.html). The same
-algorithm in `context.c` does the work: `native.py` compiles it on first use, in
-about 0.2 seconds, and keeps the library in `~/.cache/radeation` (or
-`$XDG_CACHE_HOME/radeation`). Without a C compiler, the Python version runs
-instead, about 200 times slower. Both write identical streams. The model's table
-size is part of the format: 15 MB of memory for a 128 KB image, 235 MB for 2 MB.
-The editor reuses the original payload on later saves.
+[Data Compression Explained](https://mattmahoney.net/dc/dce.html). On first use, `native.py` compiles `context.c` and caches the library in
+`~/.cache/radeation` or `$XDG_CACHE_HOME/radeation`. Without a working compiler,
+the Python implementation produces the same stream. The editor reuses the
+original payload on later saves.
