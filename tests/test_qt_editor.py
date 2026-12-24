@@ -35,6 +35,23 @@ class DocumentTests(unittest.TestCase):
             with self.subTest(path=name), self.assertRaisesRegex(BiosError, message):
                 EditorDocument.load(ROOT / 'bios' / name)
 
+    def test_project_preserves_original_across_encodings_and_resaves(self):
+        project = json.loads(self.doc.project_bytes())
+        self.assertEqual(project['diffs'], {})
+        key = 'pp/fan/0/PWMMin'
+        project['diffs'][key] = self.doc.by_key[key].value + 1
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'edited.json'
+            path.write_bytes(json.dumps(project, indent=2).replace('\n', '\r\n').encode('utf-16'))
+            reopened = EditorDocument.load(path)
+            self.assertEqual(reopened.original_rom, ROM.read_bytes())
+            self.assertFalse(reopened.dirty)
+            self.assertEqual(json.loads(reopened.project_bytes()), project)
+            self.assertNotEqual(engine.import_document(reopened.data), ROM.read_bytes())
+        project['sha256'] = '0' * 64
+        with self.assertRaises(ValueError):
+            EditorDocument.from_project(project)
+
     def test_edit_save_reopen_undo_redo(self) -> None:
         b = self.doc.by_key['pp/fan/0/PWMMin']
         original = b.value

@@ -155,7 +155,8 @@ class GeneratedValueTests(unittest.TestCase):
                 doc.save(output, rom=suffix == 'rom')
                 reopened = EditorDocument.load(output)
                 self.assertEqual(reopened.by_key[checksum.key].value, expected)
-                self.assertFalse(reopened.by_key[checksum.key].automatically_changed)
+                # Projects keep the original firmware as their baseline.
+                self.assertEqual(reopened.by_key[checksum.key].automatically_changed, suffix == 'json')
                 self.assertFalse(reopened.dirty)
         doc.undo()
         self.assertEqual(checksum.value, original)
@@ -189,7 +190,7 @@ class GeneratedValueTests(unittest.TestCase):
                             doc.save(output, rom=suffix == 'rom')
                             reopened = EditorDocument.load(output)
                             self.assertEqual(reopened.by_key[dependent].value, expected)
-                            self.assertEqual(reopened.by_key[source].value, 43200)
+                            self.assertEqual(reopened.by_key[source].value, 43201 if suffix == 'json' else 43200)
                             self.assertFalse(doc.dirty)
                             self.assertTrue(doc.by_key[dependent].automatically_changed)
                 doc.set_values({source: ''})

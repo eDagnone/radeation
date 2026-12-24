@@ -8,7 +8,7 @@ import tempfile
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
-from radeation_cli import engine
+from radeation_cli import engine, project as projects
 
 
 @dataclass
@@ -118,6 +118,10 @@ class EditorDocument:
         self.source_path = Path(source_path).resolve() if source_path else None
         # The backend reconstructs authoritative permissions from the embedded ROM.
         rom = engine.import_document(document)
+        from radeation_cli import gcn, rabit
+        decoder = {gcn.SCHEMA: gcn.source_bytes, rabit.SCHEMA: rabit.source_bytes,
+                   'atombios-json': engine.source_bytes}.get(document['format'])
+        self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
         baseline = engine.export_document(rom)
         if (baseline.get('format') == 'atombios-rabit-v1'
                 or isinstance(baseline.get('powerplay'), list)
@@ -197,15 +201,43 @@ class EditorDocument:
             binding.preview_values = self.preview_values
             binding.original = copy.deepcopy(binding.value)
         self.saved_values = self.values()
+        self._source_values = ({b.key: copy.deepcopy(b.entry['value']) for b in self.bindings}
+                               if rom == self.original_rom else None)
+
+    @property
+    def original_rom(self) -> bytes:
+        return self._source.raw
 
     @classmethod
     def load(cls, path: str | Path) -> EditorDocument:
         path = Path(path)
         raw = path.read_bytes()
-        document = json.loads(raw) if path.suffix.lower() == '.json' else engine.export_document(raw)
-        if 'fields' not in document:
-            raise ValueError('Open a complete exported BIOS JSON, not a recovered schema or oracle capture')
-        return cls(document, path)
+        if path.suffix.lower() != '.json':
+            return cls(engine.export_document(raw), path)
+        return cls.from_project(json.loads(raw), path)
+
+    @classmethod
+    def from_project(cls, project: dict, path=None) -> EditorDocument:
+        source, diffs = projects.FirmwareSource.read(project)
+        doc = cls(engine.export_document(source.raw), path)
+        doc._source = source
+        states = []
+        for key, value in diffs.items():
+            binding = doc.by_key.get(key)
+            if not binding or not binding.editable:
+                raise ValueError(f'Unknown or read-only field {key}')
+            states.append((binding, ValueState(value, False)))
+        # Replay exactly the stored values without triggering new automatic tweaks.
+        if states:
+            doc._apply_values(states)
+            doc.saved_values = doc.values()
+        return doc
+
+    def project_bytes(self) -> bytes:
+        raw = self.original_rom
+        if self._source_values is None:
+            self._source_values = type(self)(engine.export_document(raw))._source_values
+        return self._source.serialize(projects.changes(self.bindings, self._source_values))
 
     def values(self) -> dict[str, object]:
         return {b.key: copy.deepcopy(b.value) for b in self.bindings}
@@ -316,7 +348,7 @@ class EditorDocument:
             raise ValueError('Choose a new destination. The opened source is never overwritten.')
         output = engine.import_document(self.data)
         if not rom:
-            output = (json.dumps(self.data, indent=2) + '\n').encode()
+            output = self.project_bytes()
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix='.radeation-', dir=path.parent)
         try:

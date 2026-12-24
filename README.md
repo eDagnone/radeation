@@ -31,19 +31,27 @@ The launchers create `.venv` and install dependencies automatically. The first r
 
 ## Edit a BIOS
 
-1. Open a ROM or a complete Radeation JSON export in the desktop editor.
+1. Open a ROM or a Radeation JSON project in the desktop editor.
 2. Edit clock and fan values directly in the Overclocking tables. Unsupported fields stay read-only.
 3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
 4. Export the result as a new BIOS file or JSON document.
 
 See the [editor guide](docs/qt-editor.md) for controls and supported edits.
 
-For CLI editing:
+JSON projects store the original ROM compressed with a context-mixing codec and encoded as printable
+ASCII Base92, its SHA-256 digest, and a `diffs` object mapping changed field keys
+to replacement values. The editor includes automatic edits. Import replays the
+listed values together and regenerates derived bytes. Keep the firmware string
+and digest intact. Older full-document saves are incompatible.
+
+To edit from the CLI, use the field list as a reference only.
 
 ```sh
 ./radeation-cli inspect path/to/bios.rom
 ./radeation-cli export path/to/bios.rom edited.json
-# Edit supported fields' value entries; keep the rest of the document intact.
+./radeation-cli export path/to/bios.rom fields.json --fields
+# Copy only the keys you want to change from fields.json into edited.json's
+# "diffs" object and set their new values.
 ./radeation-cli import edited.json edited.rom
 ./radeation-cli inspect edited.rom
 ```
@@ -59,3 +67,12 @@ Keep the original ROM. The default save mode preserves bytes outside edited fiel
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
 See [early ATI BIOS support](docs/rabit.md) for more detail on older cards.
+
+
+### Project compression
+
+The codec and JSON conversion live in `radeation_cli/project/`. `context.py`
+predicts each bit by mixing several context models, following the methods in
+[Data Compression Explained](https://mattmahoney.net/dc/dce.html). Numba compiles
+it on first use, which takes a few seconds, and caches the result. The editor
+reuses the original payload on later saves.

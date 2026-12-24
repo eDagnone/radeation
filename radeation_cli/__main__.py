@@ -48,6 +48,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         sub.add_argument('input', type=Path)
         sub.add_argument('output', type=Path)
         sub.add_argument('--force', action='store_true')
+        if name == 'export':
+            sub.add_argument('--fields', action='store_true', help='Write editable field values for reference')
         if name == 'import':
             sub.add_argument('--save-mode', choices=('lossless', 'atombios', 'rabit', 'vbe7'), default='lossless',
                              help='lossless preserves unedited bytes; atombios, rabit and vbe7 apply compatible save normalization')
@@ -103,11 +105,17 @@ def main(argv: Iterable[str] | None = None) -> int:
             atomic_write(args.output, output, args.force)
             return 0
         from .engine import export_document, import_document
+        from radeation_qt.document import EditorDocument
         if args.command == 'export':
-            output = (json.dumps(export_document(args.input.read_bytes()), indent=2, ensure_ascii=True) + '\n').encode()
+            doc = EditorDocument(export_document(args.input.read_bytes()))
+            if args.fields:
+                fields = {b.key: b.entry['value'] for b in doc.bindings if b.editable}
+                output = (json.dumps(fields, indent=2) + '\n').encode()
+            else:
+                output = doc.project_bytes()
         else:
-            document = json.loads(args.input.read_text())
-            output = import_document(document, save_mode=args.save_mode, timestamp=args.timestamp)
+            doc = EditorDocument.from_project(json.loads(args.input.read_bytes()))
+            output = import_document(doc.data, save_mode=args.save_mode, timestamp=args.timestamp)
         atomic_write(args.output, output, args.force)
         return 0
     except (BiosError, ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError, StopIteration, struct.error, subprocess.SubprocessError) as exc:

@@ -60,7 +60,7 @@ class ModernRecordDocumentTests(unittest.TestCase):
                         source = Path(folder) / 'without-sections.json'
                         source.write_text(json.dumps(old))
                     self.assertEqual(engine.import_document(old), self.sources[name])
-                    doc = EditorDocument.load(source)
+                    doc = EditorDocument(old, source)
                     self.assertEqual(doc.data, self.exports[name])
                     output = Path(folder) / 'normalized.json'
                     rom = Path(folder) / 'unchanged.rom'

@@ -9,6 +9,7 @@ import unittest
 from radeation_cli import codec
 from radeation_cli.binary import BiosError, Image
 from radeation_cli.engine import export_document, import_document, schema_for
+from radeation_qt.document import EditorDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -97,12 +98,14 @@ class BiosCliTests(unittest.TestCase):
             source = Path(directory) / 'bad.json'
             output = Path(directory) / 'out.rom'
             source.write_text('{"format": "wrong"}')
-            run = subprocess.run([str(ROOT / 'radeation'), 'import', str(source), str(output)], capture_output=True)
+            run = subprocess.run([str(ROOT / 'radeation-cli'), 'import', str(source), str(output)],
+                                 capture_output=True, timeout=120)
             self.assertEqual(run.returncode, 2)
             self.assertFalse(output.exists())
             output.write_bytes(b'keep me')
-            source.write_text(json.dumps(self.document))
-            run = subprocess.run([str(ROOT / 'radeation'), 'import', str(source), str(output)], capture_output=True)
+            source.write_bytes(EditorDocument(self.document).project_bytes())
+            run = subprocess.run([str(ROOT / 'radeation-cli'), 'import', str(source), str(output)],
+                                 capture_output=True, timeout=120)
             self.assertEqual(run.returncode, 2)
             self.assertEqual(output.read_bytes(), b'keep me')
 
@@ -125,8 +128,8 @@ class BiosCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'input.rom'
             source.write_bytes(self.data)
-            run = subprocess.run([str(ROOT / 'radeation'), 'extract-table', str(source),
-                                  'data', '15', str(source), '--force'], capture_output=True)
+            run = subprocess.run([str(ROOT / 'radeation-cli'), 'extract-table', str(source),
+                                  'data', '15', str(source), '--force'], capture_output=True, timeout=120)
             self.assertEqual(run.returncode, 2)
             self.assertEqual(source.read_bytes(), self.data)
 

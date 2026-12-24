@@ -11,6 +11,7 @@ import zlib
 
 from radeation_cli import engine, vbe7
 from radeation_cli.binary import BiosError
+from radeation_qt.document import EditorDocument
 
 DATA = Path(__file__).parent / 'data/vbe7'
 ORACLE = json.loads((DATA / 'oracle.json').read_text())
@@ -192,8 +193,12 @@ class Vbe7ParityTests(unittest.TestCase):
             rom.write_bytes(source(case))
             command = [sys.executable, '-m', 'radeation_cli']
             subprocess.run(command + ['export', str(rom), str(exported)], check=True, capture_output=True)
-            document = json.loads(exported.read_text())
+            document = engine.export_document(source(case))
             apply_args(document, case)
-            exported.write_text(json.dumps(document))
+            edited = json.loads(EditorDocument(document).project_bytes())
+            project = json.loads(exported.read_text())
+            self.assertEqual(edited['original'], project['original'])
+            project['diffs'] = edited['diffs']
+            exported.write_text(json.dumps(project))
             subprocess.run(command + ['import', str(exported), str(output), '--save-mode', 'vbe7'], check=True, capture_output=True)
             self.assertEqual(hashlib.sha256(output.read_bytes()).hexdigest(), case['output_sha256'])

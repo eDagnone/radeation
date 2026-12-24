@@ -8,6 +8,7 @@ import unittest
 
 from radeation_cli import engine, gcn
 from radeation_cli.binary import BiosError
+from radeation_qt.document import EditorDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 ROMS = sorted((ROOT / 'bios' / name for name in ('HD7770.Asus.2048.130410.rom', 'R7260X.Asus.2048.140611.rom', 'R9290X.Asus.4096.140805.rom', 'R9285.Gigabyte.2048.F4.rom', 'HD7870.Sapphire.2048.original.rom'))) + sorted((ROOT / 'bios' / name for name in ('R9380X.Asus.4096.151105.rom', 'RX580.Asus.8192.170328.rom', 'RX480.MSI.8192.161128_1.rom', 'R9280X.Sapphire.3072.140727.rom', 'HD7970.XFX.3072.120715.rom')))
@@ -91,8 +92,9 @@ class FullBiosTests(unittest.TestCase):
             gcn.import_document(document)
 
     def test_cli_invalid_import_keeps_existing_output(self) -> None:
-        document = gcn.export_document(ROMS[0].read_bytes())
-        document['fields'][0]['value'] = -1
+        doc = EditorDocument.load(ROMS[0])
+        document = json.loads(doc.project_bytes())
+        document['diffs'] = {next(b.key for b in doc.bindings if not b.editable): -1}
         with tempfile.TemporaryDirectory() as directory:
             source, output = Path(directory) / 'edit.json', Path(directory) / 'out.rom'
             source.write_text(json.dumps(document))
