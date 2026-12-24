@@ -8,15 +8,16 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
 import re
-from typing import Literal, TYPE_CHECKING
+from typing import Literal, NamedTuple, TYPE_CHECKING
 
-from .atom_disasm import disassemble_rom, disassemble_table
+from .atom_disasm import _TABLE_NAMES, disassemble_rom, disassemble_table
 from .atom_ir import (BasicBlock, Expr, Function, Operation, Program, Source,
                       Terminator, binary, constant, intrinsic, variable)
 from .binary import BiosError, Image
@@ -330,6 +331,43 @@ def _recover_flags(blocks: list[BasicBlock], instructions: dict[int, dict],
             _condition(instruction['condition'], **resolved), source=term.source)
 
 
+def _cases(instruction: dict) -> tuple[tuple[int, int], ...]:
+    return tuple((case['value'], case['target']) for case in instruction.get('cases', ()))
+
+
+def _split_blocks(records: dict[int, dict]) -> Iterator[tuple[list[dict], str, tuple[int, ...]]]:
+    """Yield each basic block's instructions with its terminator kind and targets."""
+    leaders = {6}
+    for instruction in records.values():
+        if instruction['name'] in _CONTROL:
+            leaders.update(instruction['successors'])
+    remaining = set(records)
+    for start in sorted(records):
+        if start not in remaining:
+            continue
+        offset, members = start, []
+        while True:
+            remaining.remove(offset)
+            instruction = records[offset]
+            members.append(instruction)
+            name, following = instruction['name'], offset + instruction['size']
+            if name == 'EOT':
+                yield members, 'return', ()
+            elif name == 'JUMP':
+                if instruction['condition'] == 'ALWAYS':
+                    yield members, 'goto', (instruction['target'],)
+                else:
+                    yield members, 'branch', (instruction['target'], following)
+            elif name == 'SWITCH':
+                yield members, 'switch', (*(c['target'] for c in instruction['cases']), following)
+            elif following in leaders or following not in remaining:
+                yield members, 'goto' if following in records else 'invalid', (following,)
+            else:
+                offset = following
+                continue
+            break
+
+
 def lift_table(raw: bytes, table: dict | None = None, *, report: dict | None = None,
                present_tables: set[int] | None = None) -> Function:
     """Lift a six-byte-header command table without reading hardware or executing calls."""
@@ -343,10 +381,7 @@ def lift_table(raw: bytes, table: dict | None = None, *, report: dict | None = N
             instruction['call_present'] = instruction['call_table'] in present
     sources = {offset: _source(instruction, table) for offset, instruction in records.items()}
     errors = [dict(e, rom_offset=table['offset'] + e['offset']) for e in report['errors']]
-    leaders = {6}
     for instruction in records.values():
-        if instruction['name'] in _CONTROL:
-            leaders.update(instruction['successors'])
         for target in instruction['successors']:
             if target not in records:
                 error = dict(offset=instruction['offset'], target=target,
@@ -356,15 +391,11 @@ def lift_table(raw: bytes, table: dict | None = None, *, report: dict | None = N
                     errors.append(error)
     lifter = _Lifter(table, raw, present)
     blocks, unlifted, embedded = [], [], []
-    remaining = set(records)
-    for start in sorted(leaders | set(records)):
-        if start not in remaining:
-            continue
-        offset, operations, block_sources = start, [], []
-        while offset in remaining:
-            remaining.remove(offset)
-            instruction, source = records[offset], sources[offset]
-            block_sources.append(source)
+    for members, kind, targets in _split_blocks(records):
+        operations = []
+        for instruction in members:
+            offset = instruction['offset']
+            source = sources[offset]
             try:
                 operations.extend(lifter.lift(instruction, source))
             except (BiosError, KeyError, ValueError) as error:
@@ -376,31 +407,12 @@ def lift_table(raw: bytes, table: dict | None = None, *, report: dict | None = N
                 embedded.append(dict(payload, rom_offset=table['offset'] + payload['offset'],
                                      raw=raw[payload['offset']:payload['offset'] + payload['size']].hex(),
                                      classification='skipped_embedded_data'))
-            successors = tuple(instruction['successors'])
-            if instruction['name'] == 'EOT':
-                term = Terminator('return', source=source)
-                break
-            if instruction['name'] == 'JUMP':
-                kind = 'goto' if instruction['condition'] == 'ALWAYS' else 'branch'
-                targets = (instruction['target'],) if kind == 'goto' else (
-                    instruction['target'], offset + instruction['size'])
-                term = Terminator(kind, targets,
-                    _condition(instruction['condition']) if kind == 'branch' else None, source=source)
-                break
-            if instruction['name'] == 'SWITCH':
-                switch_value = operations[-1].target
-                switch_targets = tuple(c['target'] for c in instruction['cases']) + (offset + instruction['size'],)
-                term = Terminator('switch', switch_targets, switch_value,
-                                  tuple((c['value'], c['target']) for c in instruction['cases']), source)
-                break
-            next_offset = offset + instruction['size']
-            if next_offset in leaders or next_offset not in remaining:
-                term = Terminator('goto' if next_offset in records else 'invalid', (next_offset,))
-                break
-            offset = next_offset
-        else:
-            term = Terminator('invalid')
-        blocks.append(BasicBlock(start, operations, term, tuple(block_sources)))
+        condition = (_condition(instruction['condition']) if kind == 'branch'
+                     else operations[-1].target if kind == 'switch' else None)
+        blocks.append(BasicBlock(members[0]['offset'], operations,
+            Terminator(kind, targets, condition, _cases(instruction),
+                       source if instruction['name'] in _CONTROL else None),
+            tuple(sources[i['offset']] for i in members)))
     _recover_flags(blocks, records, lifter.flag_expressions)
     classified, unknown = classify_spans(raw, table, report)
     function = Function(dict(table), report.get('name', table.get('name', f"command_{table['index']}")),
@@ -478,13 +490,17 @@ def structure_function(function: Function) -> list[RenderRegion]:
     Other blocks retain labels and explicit transfers, including irreducible CFGs.
     No instruction or volatile expression is moved across a block boundary.
     """
-    by_offset = {b.offset: b for b in function.blocks}
+    return _regions(function.blocks)
+
+
+def _regions(blocks: list[BasicBlock]) -> list[RenderRegion]:
+    by_offset = {b.offset: b for b in blocks}
     predecessors = defaultdict(set)
-    for block in function.blocks:
+    for block in blocks:
         for target in block.terminator.targets:
             predecessors[target].add(block.offset)
     regions, consumed = [], set()
-    for block in function.blocks:
+    for block in blocks:
         if block.offset in consumed:
             continue
         term = block.terminator
@@ -516,6 +532,116 @@ def structure_function(function: Function) -> list[RenderRegion]:
         regions.append(region)
         consumed.update(b.offset for b in region.blocks)
     return regions
+
+
+def _goto_count(region: RenderRegion) -> int:
+    """How many goto statements render_function() writes for a region."""
+    term = region.header.terminator
+    if region.kind != 'block':
+        return 0 if region.kind == 'forever' else 1
+    if term.kind == 'switch':
+        return len({value for value, _ in term.cases}) + 1
+    return {'goto': 1, 'branch': 2}.get(term.kind, 0)
+
+
+class TableSurvey(NamedTuple):
+    """What decoding establishes about a command table, whatever its place in the ROM.
+
+    Every offset is relative to the table. The masks hold one bit per table byte.
+    """
+    decode_errors: int
+    instructions: int
+    gotos: int
+    calls: tuple[tuple[int, int], ...]     # instruction offset, called table
+    literals: tuple[tuple, ...]            # instruction offset, name, destination, operand offset, operand size
+    starts: int
+    decoded: int
+    unknown: int
+    classified: int
+    payload: int
+
+
+class RomSurvey(NamedTuple):
+    complete: bool
+    coverage: dict[str, int]
+    tables: list[tuple[dict, str, TableSurvey]]
+
+
+def _mask(spans: Iterable[dict]) -> int:
+    mask = 0
+    for span in spans:
+        mask |= ((1 << span['size']) - 1) << span['offset']
+    return mask
+
+
+# Reads only the table's own bytes, so an edited image reuses every table it did not change.
+@lru_cache(maxsize=256)
+def survey_table(raw: bytes) -> TableSurvey:
+    """Decode one table and measure what lift_table() and render_function() would report.
+
+    Every instruction that decodes also lifts, and a decoded successor is always a block,
+    so a table is complete exactly when decoding reported no error.
+    """
+    try:
+        report = disassemble_table(raw)
+    except BiosError:
+        return TableSurvey(1, 0, 0, (), (), 0, 0, 0, 0, 0)
+    instructions = report['instructions']
+    blocks = [BasicBlock(members[0]['offset'], [], Terminator(kind, targets, cases=_cases(members[-1])), ())
+              for members, kind, targets in _split_blocks({i['offset']: i for i in instructions})]
+    literals = []
+    for instruction in instructions:
+        name, operands = instruction['name'], instruction['operands']
+        if name in ('DELAY_MS', 'DELAY_US') or name == 'MOVE' and operands[-1]['space'] == 'IMM':
+            literals.append((instruction['offset'], name,
+                             None if name != 'MOVE' else (operands[0]['space'], operands[0]['value']),
+                             operands[-1]['encoded_offset'], operands[-1]['encoded_size']))
+    classified, unknown = classify_spans(raw, dict(index=0, offset=0), report)
+    return TableSurvey(
+        len(report['errors']), len(instructions), sum(map(_goto_count, _regions(blocks))),
+        tuple((i['offset'], i['call_table']) for i in instructions if 'call_table' in i), tuple(literals),
+        sum(1 << i['offset'] for i in instructions), _mask(instructions), _mask(unknown),
+        _mask(s for s in classified if not s['reachable']), _mask(s['payload'] for s in classified))
+
+
+def survey_rom(data: bytes) -> RomSurvey:
+    """Return the status, coverage and literals of decompile_rom() without building its IR."""
+    image = Image(data)
+    tables = []
+    starts = decoded = unknown = classified = payload = 0
+    for table in image.tables:
+        if table['kind'] != 'command':
+            continue
+        index, offset = table['index'], table['offset']
+        survey = survey_table(image.span(offset, table['size']))
+        _check_calls(image, index, survey.calls)
+        tables.append((table, _TABLE_NAMES.get(index, f'command_{index}'), survey))
+        # Tables may share bytes; count each ROM byte once.
+        starts |= survey.starts << offset
+        decoded |= survey.decoded << offset
+        unknown |= survey.unknown << offset
+        classified |= survey.classified << offset
+        payload |= survey.payload << offset
+    classified &= ~decoded
+    unknown &= ~(classified | decoded)
+    surveys = [survey for _, _, survey in tables]
+    errors = sum(survey.decode_errors for survey in surveys)
+    return RomSurvey(not errors, dict(classified_data_bytes=classified.bit_count(),
+        undecoded_payload_bytes=payload.bit_count(),
+        source_instructions=starts.bit_count(), lifted_instructions=starts.bit_count(),
+        decode_errors=errors, unknown_bytes=unknown.bit_count(),
+        goto_fallbacks=sum(survey.gotos for survey in surveys), functions=len(tables),
+        logical_table_instructions=sum(survey.instructions for survey in surveys),
+        unlifted_instructions=0), tables)
+
+
+def _check_calls(image: Image, index: int, calls: Iterable[tuple[int, int]]) -> None:
+    master = image.u16(image.header + 30)
+    count = (image.u16(master) - 4) // 2
+    for offset, callee in calls:
+        if callee >= count:
+            raise BiosError(f'command table {index} at +{offset:#x} calls index {callee} '
+                            f'outside command directory of {count} entries')
 
 
 def validate_render_plan(function: Function, regions: list[RenderRegion]) -> list[str]:
@@ -553,6 +679,14 @@ def validate_render_plan(function: Function, regions: list[RenderRegion]) -> lis
         if transfers.get(block.offset) != block.terminator.targets:
             errors.append(f'rendered control transfer differs at +{block.offset:#x}')
     return errors
+
+
+def _render_plan(function: Function) -> list[RenderRegion]:
+    regions = structure_function(function)
+    problems = validate_render_plan(function, regions)
+    if problems:
+        raise BiosError('; '.join(problems))
+    return regions
 
 
 def render_expression(expression: Expr) -> str:
@@ -599,10 +733,7 @@ def _label(offset: int) -> str:
 
 
 def render_function(function: Function, annotations: dict[tuple[int, int], list[dict]] | None = None) -> str:
-    regions = structure_function(function)
-    problems = validate_render_plan(function, regions)
-    if problems:
-        raise BiosError('; '.join(problems))
+    regions = _render_plan(function)
     lines = [f'/* Table {function.table["index"]} at ROM {function.table["offset"]:#x}; '
              f'format {function.table.get("format", 0)}.{function.table.get("revision", 0)}; '
              f'{"complete" if function.complete else "INCOMPLETE"} */',
@@ -769,8 +900,6 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
     image = Image(data)
     profile = _load_profile(data, image, profile)
     tables = {t['index']: t for t in image.tables if t['kind'] == 'command'}
-    command_master = image.u16(image.header + 30)
-    command_count = (image.u16(command_master) - 4) // 2 if command_master else 0
     if table_index is not None and table_index not in tables:
         raise BiosError(f'command table {table_index} is absent')
     if max_symbolic_steps <= 0:
@@ -787,11 +916,8 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
     reports = disassemble_rom(data, None if explain else table_index)
     for report in reports['tables']:
         table = report['table']
-        for instruction in report['instructions']:
-            if instruction['name'] == 'CALL_TABLE' and instruction['call_table'] >= command_count:
-                raise BiosError(f"command table {table['index']} at +{instruction['offset']:#x} "
-                                f"calls index {instruction['call_table']} outside command directory "
-                                f"of {command_count} entries")
+        _check_calls(image, table['index'], ((i['offset'], i['call_table']) for i in report['instructions']
+                                             if i['name'] == 'CALL_TABLE'))
         function = lift_table(image.span(table['offset'], table['size']), table, report=report,
                               present_tables=set(tables))
         shared = aliases_by_address[table['offset']]
@@ -875,7 +1001,7 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
             program.functions = functions
             program.call_graph = [e for e in call_graph if e['caller'] == table_index]
     for function in functions:
-        render_function(function)
+        function.coverage['goto_fallbacks'] = sum(map(_goto_count, _render_plan(function)))
     all_sources = {s.rom_offset for f in functions for s in f.instructions}
     unlifted = {u['rom_offset'] for f in functions for u in f.unlifted}
     unknown = {offset for f in functions for span in f.unknown_spans
