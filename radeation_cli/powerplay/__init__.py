@@ -6,11 +6,8 @@ section and the complete table retain their bytes, including unknown revisions.
 """
 from __future__ import annotations
 
-import copy
 from dataclasses import dataclass
-from functools import lru_cache
 import hashlib
-import json
 import marshal
 
 from ..binary import BiosError, Image
@@ -28,7 +25,6 @@ class Field:
     description: str | None = None
 
 
-@lru_cache(maxsize=256)
 def layout(spec: str) -> tuple:
     """name:byte-width[:unit[:signed]] descriptors in disk order."""
     result = []
@@ -487,10 +483,7 @@ def validate_reference_edit(document, section_name, name, original, value) -> No
 
 
 def identical(value: object, expected: object) -> bool:
-    """Whether two JSON values serialize to the same bytes, which marshal does much faster than JSON.
-
-    Types count: 1, True and 1.0 differ. So does key order, so False does not prove different JSON.
-    """
+    """Whether two JSON values have equal contents, types and key order. Much faster than dumping JSON."""
     try:
         return marshal.dumps(value, 2) == marshal.dumps(expected, 2)
     except ValueError:
@@ -503,26 +496,24 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
 
     original is read_document(data), for callers that already hold it. Never take it from the document.
     """
+    import copy
+    import json
     if original is None:
         original = read_document(data)
+    if identical(document, original):
+        return bytes.fromhex(original['table']['raw_hex'])
+    voltage_sections = copy.deepcopy(original['sections'])
+    if original['source']['table_offset']:
+        constrain_powerplay(data if voltage_data is None else voltage_data, voltage_sections)
     if not isinstance(document, dict) or not isinstance(document.get('sections'), dict):
         raise BiosError('Malformed PowerPlay JSON document')
-    proposed = dict(document, sections=dict(document['sections']))
+    proposed = copy.deepcopy(document)
     proposed.setdefault('diagnostics', original['diagnostics'])
-    expected = dict(original, sections=dict(original['sections']))
     output = bytearray.fromhex(original['table']['raw_hex'])
     if proposed.get('format') != SCHEMA:
         raise BiosError('PowerPlay writes require an atombios-powerplay-v2 document')
     for section_name, section in original['sections'].items():
         edited = proposed['sections'].get(section_name, {})
-        if identical(edited, section):
-            del proposed['sections'][section_name], expected['sections'][section_name]
-            continue
-        # Only changed sections are copied, checked and compared below.
-        edited = proposed['sections'][section_name] = copy.deepcopy(edited)
-        voltage_section = copy.deepcopy(section)
-        if original['source']['table_offset']:
-            constrain_powerplay(data if voltage_data is None else voltage_data, {section_name: voltage_section})
         if not isinstance(edited, dict):
             raise BiosError('Malformed PowerPlay section')
         pairs = [(section.get('header'), edited.get('header'))]
@@ -535,7 +526,7 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
                 continue
             if not isinstance(candidate, dict) or not isinstance(candidate.get('fields'), dict):
                 raise BiosError('Malformed PowerPlay record')
-            constraints = (voltage_section['records'][section['records'].index(record)]['fields']
+            constraints = (voltage_sections[section_name]['records'][section['records'].index(record)]['fields']
                            if record in section['records'] else {})
             for name, field in record['fields'].items():
                 entry = candidate['fields'].get(name)
@@ -570,11 +561,10 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
                         entry[key] = field[key]
                     else:
                         entry.pop(key, None)
-    if (not identical(proposed, expected)
-            and json.dumps(proposed, sort_keys=True) != json.dumps(expected, sort_keys=True)):
+    if (not identical(proposed, original)
+            and json.dumps(proposed, sort_keys=True) != json.dumps(original, sort_keys=True)):
         raise BiosError('PowerPlay source or layout metadata changed; structural edits are unsupported')
-    if expected['sections']:
-        read_document(bytes(output))
+    read_document(bytes(output))
     return bytes(output)
 
 

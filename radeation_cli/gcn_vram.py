@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .binary import BiosError, Image
-from .gcn_fields import Fields, bit_layout
+from .gcn_fields import Fields
 from .memory_timing_names import MODE_REGISTER_TIMING_NAMES, timing_name
 
 _LAYOUTS = json.loads(Path(__file__).with_name('gcn_vram_layouts.json').read_text())
@@ -63,26 +63,25 @@ def _reserved(name: str) -> bool:
 
 
 @lru_cache(maxsize=512)
-def _bitfields(type_name: str, editable: bool, reason: str | None) -> tuple:
-    """Describe a union's bitfields for Fields.add_bits. They depend only on the register definition."""
+def _bitfields(type_name: str, editable: bool, reason: str | None) -> list[tuple[str, str, dict]]:
+    """The path suffix, name and Fields.add options of each bitfield, the same for every such register."""
     result = []
     for field, low, bits in _UNIONS[type_name]['fields']:
         reserved = _reserved(field)
         label = timing_name(field)
         if type_name.startswith(('gddr5_mr', 'ddr3_mr')):
             label = MODE_REGISTER_TIMING_NAMES.get(field, label)
-        result.append(bit_layout(field, label, _UNIONS[type_name]['size'],
-                                 low=low, bits=bits, editable=editable and not reserved,
-                                 reason=('Reserved encoding' if reserved else reason),
-                                 unit='register encoding',
-                                 description=_timing_description(type_name, field, label),
-                                 signed=type_name == 'gddr5_mr2' and not reserved))
-    return tuple(result)
+        result.append(('/' + field, label, dict(
+            low=low, bits=bits, editable=editable and not reserved,
+            reason=('Reserved encoding' if reserved else reason), unit='register encoding',
+            description=_timing_description(type_name, field, label),
+            signed=type_name == 'gddr5_mr2' and not reserved)))
+    return result
 
 
 @lru_cache(maxsize=1024)
 def _register_layout(registry: str, index: int, gmc: str | None) -> tuple[str, str | None]:
-    """Return a register's name and its union type, or no type when the layout is unknown or ambiguous."""
+    """A register's name and union type. The type is None if the layout is unknown or ambiguous."""
     candidates = _LAYOUTS[registry].get(str(index), [])
     matching = [entry for entry in candidates if gmc in entry[2]] if gmc else []
     shapes = {json.dumps(_UNIONS[entry[1]], sort_keys=True) for entry in matching}
@@ -123,7 +122,8 @@ class _Parser:
             self.add(path + '/raw', group, name, offset, shape['size'], editable=False,
                      reason=reason or 'Raw alias; edit the named bitfields')
         self.span(offset, shape['size'])
-        self.fields.add_bits(path, group, offset, shape['size'], _bitfields(type_name, editable, reason))
+        for suffix, label, options in _bitfields(type_name, editable, reason):
+            self.fields.add(path + suffix, group, label, offset, shape['size'], **options)
 
     def module(self, number: int, offset: int, version: int, bound: int) -> int:
         minimum = 33 if version == 7 else 45

@@ -51,24 +51,17 @@ class Layout:
         return self.base + field['offset']
 
 
-def tables(data) -> tuple[dict, dict] | None:
-    """Return the PowerPlay and voltage object tables, if VBE7 supports their revisions."""
+def layout(data, *, required: bool = False, document: dict | None = None):
+    """document is powerplay.read_document(data), for callers that already hold it."""
     image = Image(data)
     pp = image.table('data', 15)
     voltage = next((t for t in image.tables if (t['kind'], t['index']) == ('data', 32)), None)
     supported = ((pp['format'], pp['revision']) == (6, 1) and voltage is not None
                  and (voltage['format'], voltage['revision']) == (3, 1))
-    return (pp, voltage) if supported else None
-
-
-def layout(data, *, required: bool = False, document: dict | None = None):
-    """document is powerplay.read_document(data), for callers that already hold it."""
-    supported = tables(data)
-    if supported is None:
+    if not supported:
         if required:
             raise BiosError('VBE7 requires PowerPlay 6.1 and voltage object table 3.1')
         return None
-    pp, voltage = supported
     sections = (document or powerplay.read_document(data))['sections']
     ranges = sorted((section['offset'], section['offset'] + section['size'])
                     for section in sections.values() if section['size'])
@@ -108,14 +101,10 @@ def layout(data, *, required: bool = False, document: dict | None = None):
     return Layout(pp['offset'], sections, objects, controller, gpio)
 
 
-def append_fields(data, fields) -> dict | None:
-    """Add the voltage aliases. Return the PowerPlay document if they needed it."""
-    if tables(data) is None:
-        return None
-    document = powerplay.read_document(data)
-    shape = layout(data, document=document)
+def append_fields(data, fields) -> None:
+    shape = layout(data)
     if shape is None or shape.controller not in (0, *CONTROLLERS):
-        return document
+        return
     aliases = {record['fields']['VDDC']['value'] for record in shape.clocks()}
     for index, mode in enumerate((17, 16)):
         at = shape.objects.get(mode)
@@ -124,7 +113,6 @@ def append_fields(data, fields) -> dict | None:
                        at + 8, 2, unit='mV', description=(
                            'VBE7 voltage alias. Updates the leakage object, controller codes and matching GPIO lookup entries. '
                            'The stored millivolts are preserved; controller codes clamp to the controller range.'))
-    return document
 
 
 def validate_voltage_edits(data, result, shape, requested) -> None:

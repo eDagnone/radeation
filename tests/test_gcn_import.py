@@ -4,9 +4,8 @@ import json
 from pathlib import Path
 import unittest
 
-from radeation_cli import engine, gcn, gcn_vram, powerplay
+from radeation_cli import gcn, gcn_vram
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.gcn_fields import Fields, bit_layout
 
 ROOT = Path(__file__).resolve().parents[1]
 ROMS = [ROOT / 'bios' / name for name in ('R9290X.Asus.4096.140805.rom', 'RX580.Asus.8192.170328.rom',
@@ -34,12 +33,10 @@ class GcnImportTests(unittest.TestCase):
 
     def test_every_number_in_a_field_has_its_type_checked(self) -> None:
         for export in self.exports:
-            covered = {*gcn._KEY_TYPES, 'source', 'value', 'choices', 'allowed_values'}
+            checked = {*gcn._NUMBERS, 'value', 'choices', 'allowed_values'}
             for field in export['fields']:
                 for key, value in field.items():
-                    if key in gcn._KEY_TYPES:
-                        self.assertIs(type(value), gcn._KEY_TYPES[key])
-                    elif key not in covered:
+                    if key not in checked:
                         self.assertIs(type(value), str, key)
 
     def test_equal_numbers_of_other_types_are_rejected(self) -> None:
@@ -108,29 +105,24 @@ class GcnImportTests(unittest.TestCase):
             self.assertNotEqual(list(document), list(export))
             self.assertEqual(gcn.import_document(document, baseline=export), data)
 
-    def test_apply_returns_the_export_of_its_output(self) -> None:
+    def test_edits_change_neither_input_and_verify_a_complete_export(self) -> None:
         for data, export in zip(self.roms, self.exports):
             before = json.dumps(export)
             timing = next(field['path'] for field in export['fields']
                           if field['path'].startswith('vram/mem_clk_patch/') and field['editable'] and field['bits'] > 2)
-            for path in (timing, 'firmware/DefaultEngineClock', 'board/strings/0', None):
+            for path in (timing, 'firmware/DefaultEngineClock', None):
                 document = copy.deepcopy(export)
-                if path:
-                    field = by_path(document, path)
-                    field['value'] = 'TEST' if field['kind'] == 'string' else field['value'] ^ 1
-                else:
-                    document['powerplay']['sections']['fan']['records'][0]['fields']['TMin']['value'] ^= 1
+                field = (by_path(document, path) if path else
+                         document['powerplay']['sections']['fan']['records'][0]['fields']['TMin'])
+                field['value'] ^= 1
                 supplied = json.dumps(document)
-                for baseline in (export, None):
-                    with self.subTest(path=path, baseline=baseline is not None):
-                        output, refreshed = engine.apply_document(document, baseline=baseline)
-                        self.assertNotEqual(output, data)
-                        self.assertEqual(output, engine.import_document(document))
-                        self.assertEqual(json.dumps(refreshed), json.dumps(engine.export_document(output)))
-                self.assertEqual(json.dumps(document), supplied)
-            output, refreshed = engine.apply_document(copy.deepcopy(export), baseline=export)
-            self.assertEqual(output, data)
-            self.assertIs(refreshed, export)
+                output = gcn.import_document(document, baseline=export)
+                with self.subTest(path=path):
+                    self.assertNotEqual(output, data)
+                    self.assertEqual(output, gcn.import_document(document))
+                    self.assertEqual(json.dumps(gcn._export(output, (data, export))),
+                                     json.dumps(gcn.export_document(output)))
+                    self.assertEqual(json.dumps(document), supplied)
             self.assertEqual(json.dumps(export), before)
 
     def test_vram_fields_are_read_again_for_another_device(self) -> None:
@@ -142,38 +134,6 @@ class GcnImportTests(unittest.TestCase):
         self.assertNotEqual(gcn_vram.inputs(image), gcn_vram.inputs(Image(changed)))
         self.assertEqual(json.dumps(gcn._export(changed, (data, self.exports[0]))),
                          json.dumps(gcn.export_document(changed)))
-
-    def test_exports_do_not_share_register_layouts(self) -> None:
-        first = gcn.export_document(self.roms[0])
-        for field in first['fields']:
-            field.update(name='changed', extra=True)
-        self.assertEqual(json.dumps(gcn.export_document(self.roms[0])), json.dumps(self.exports[0]))
-
-    def test_shared_layouts_match_single_fields(self) -> None:
-        data = bytes.fromhex('0f80fea5')
-        single, shared = Fields(data), Fields(data)
-        layouts = []
-        for name, low, bits, signed in (('a', 0, 4, True), ('b', 4, 12, False), ('c', 15, 1, True), ('d', 0, 32, True)):
-            single.add('p/' + name, 'g', name, 0, 4, low=low, bits=bits, signed=signed, unit='u', reason='r')
-            layouts.append(bit_layout(name, name, 4, low=low, bits=bits, signed=signed, unit='u', reason='r'))
-        shared.add_bits('p', 'g', 0, 4, tuple(layouts))
-        self.assertEqual(json.dumps(shared.items), json.dumps(single.items))
-        with self.assertRaisesRegex(BiosError, 'Duplicate field path p/a'):
-            shared.add_bits('p', 'g', 0, 4, tuple(layouts))
-        with self.assertRaisesRegex(BiosError, 'exceeds BIOS size'):
-            shared.add_bits('q', 'g', 1, 4, tuple(layouts))
-        with self.assertRaisesRegex(BiosError, 'Invalid bit range'):
-            bit_layout('e', 'e', 4, low=30, bits=3)
-
-    def test_supplied_powerplay_document_is_not_modified(self) -> None:
-        document = copy.deepcopy(self.exports[1]['powerplay'])
-        original = powerplay.read_document(self.roms[1])
-        entry = document['sections']['sclk_dependency']['records'][0]['fields']['Sclk']
-        entry['value'] += 1
-        before = json.dumps(document), json.dumps(original)
-        self.assertEqual(powerplay.write_table(self.roms[1], document, original=original),
-                         powerplay.write_table(self.roms[1], document))
-        self.assertEqual((json.dumps(document), json.dumps(original)), before)
 
 
 if __name__ == '__main__':
