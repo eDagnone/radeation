@@ -4,13 +4,14 @@ import json
 from pathlib import Path
 import unittest
 
-from radeation_cli import gcn, gcn_vram
-from radeation_cli.binary import BiosError, Image
+from radeation_cli import gcn
+from radeation_cli.binary import BiosError
 
 ROOT = Path(__file__).resolve().parents[1]
 ROMS = [ROOT / 'bios' / name for name in ('R9290X.Asus.4096.140805.rom', 'RX580.Asus.8192.170328.rom',
                                           'HD7970.XFX.3072.120715.rom')]
 METADATA = 'BIOS source or field metadata changed; edit values only'
+LAYOUT = 'Edits change the discovered BIOS layout'
 PP_METADATA = 'PowerPlay source or layout metadata changed; structural edits are unsupported'
 
 
@@ -105,7 +106,7 @@ class GcnImportTests(unittest.TestCase):
             self.assertNotEqual(list(document), list(export))
             self.assertEqual(gcn.import_document(document, baseline=export), data)
 
-    def test_edits_change_neither_input_and_verify_a_complete_export(self) -> None:
+    def test_edits_change_neither_the_document_nor_the_baseline(self) -> None:
         for data, export in zip(self.roms, self.exports):
             before = json.dumps(export)
             timing = next(field['path'] for field in export['fields']
@@ -120,20 +121,48 @@ class GcnImportTests(unittest.TestCase):
                 with self.subTest(path=path):
                     self.assertNotEqual(output, data)
                     self.assertEqual(output, gcn.import_document(document))
-                    self.assertEqual(json.dumps(gcn._export(output, (data, export))),
-                                     json.dumps(gcn.export_document(output)))
                     self.assertEqual(json.dumps(document), supplied)
             self.assertEqual(json.dumps(export), before)
 
-    def test_vram_fields_are_read_again_for_another_device(self) -> None:
-        data = self.roms[0]
-        image = Image(data)
-        changed = bytearray(data)
-        changed[image.pcir + 6:image.pcir + 8] = b'\x98\x67'
-        changed = bytes(changed)
-        self.assertNotEqual(gcn_vram.inputs(image), gcn_vram.inputs(Image(changed)))
-        self.assertEqual(json.dumps(gcn._export(changed, (data, self.exports[0]))),
-                         json.dumps(gcn.export_document(changed)))
+    def test_altered_baselines_cannot_write_wrong_bytes(self) -> None:
+        """The import takes the baseline on trust, but its checks must read the ROM and not the baseline."""
+        clock = 'firmware/DefaultEngineClock'
+        timing = next(field['path'] for field in self.exports[0]['fields'] if field['editable'] and field['size'] == 4
+                      and field['path'].startswith('vram/mem_clk_patch/') and 2 < field['bits'] < 32)
+
+        def raw_hex(baseline):
+            table = baseline['powerplay']['table']
+            table['raw_hex'] = table['raw_hex'][:-2] + '01'
+
+        def record_offsets(baseline):
+            for record in baseline['powerplay']['sections']['vddc_sclk_dependency']['records']:
+                record['fields']['Clock']['offset'] += 1
+
+        def raise_clocks(document):
+            for record in document['powerplay']['sections']['clocks']['records']:
+                record['fields']['EngineClock']['value'] += 5000
+
+        def change(path):
+            def edit(document):
+                by_path(document, path)['value'] ^= 1
+            return edit
+
+        for name, number, alter, edit, message in (
+            ('PowerPlay bytes', 0, raw_hex, lambda document: None, PP_METADATA),
+            ('PowerPlay record offsets', 2, record_offsets, raise_clocks, PP_METADATA),
+            ('VRAM field name', 0, lambda b: by_path(b, timing).update(name='x'), change(clock), LAYOUT),
+            ('VRAM field offset', 0, lambda b: by_path(b, timing).update(offset=by_path(b, clock)['offset']),
+             change(timing), LAYOUT),
+            ('field value', 0, lambda b: by_path(b, clock).update(value=float('nan')), lambda document: None,
+             f'{clock} must be an integer in 0..4294967295'),
+        ):
+            baseline = copy.deepcopy(self.exports[number])
+            alter(baseline)
+            document = copy.deepcopy(baseline)
+            edit(document)
+            with self.subTest(name=name), self.assertRaises(BiosError) as caught:
+                gcn.import_document(document, baseline=baseline)
+            self.assertEqual(str(caught.exception), message)
 
 
 if __name__ == '__main__':

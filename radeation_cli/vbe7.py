@@ -51,8 +51,7 @@ class Layout:
         return self.base + field['offset']
 
 
-def layout(data, *, required: bool = False, document: dict | None = None):
-    """document is powerplay.read_document(data), for callers that already hold it."""
+def layout(data, *, required: bool = False):
     image = Image(data)
     pp = image.table('data', 15)
     voltage = next((t for t in image.tables if (t['kind'], t['index']) == ('data', 32)), None)
@@ -62,7 +61,7 @@ def layout(data, *, required: bool = False, document: dict | None = None):
         if required:
             raise BiosError('VBE7 requires PowerPlay 6.1 and voltage object table 3.1')
         return None
-    sections = (document or powerplay.read_document(data))['sections']
+    sections = powerplay.read_document(data)['sections']
     ranges = sorted((section['offset'], section['offset'] + section['size'])
                     for section in sections.values() if section['size'])
     if any(end > following for (_, end), (following, _) in zip(ranges, ranges[1:])):

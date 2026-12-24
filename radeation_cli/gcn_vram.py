@@ -322,12 +322,6 @@ class _Parser:
                                'mc_seq_bit_remap_b0_d0_6_0')
 
 
-def inputs(image: Image) -> tuple[dict, bytes, int]:
-    """Everything that parse reads: equal inputs give equal fields."""
-    table = image.table('data', 28)
-    return table, image.span(table['offset'], table['size']), image.u16(image.pcir + 6)
-
-
 def parse(image: Image, fields: Fields) -> None:
     """Add fields from the live master-directory VRAM pointer, if present."""
     table = next((t for t in image.tables if t['kind'] == 'data' and t['index'] == 28), None)

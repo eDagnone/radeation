@@ -490,16 +490,11 @@ def identical(value: object, expected: object) -> bool:
         return False
 
 
-def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = None,
-                original: dict | None = None) -> bytes:
-    """Apply fixed-width values, requiring all layout and source metadata intact.
-
-    original is read_document(data), for callers that already hold it. Never take it from the document.
-    """
+def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = None) -> bytes:
+    """Apply fixed-width values, requiring all layout and source metadata intact."""
     import copy
     import json
-    if original is None:
-        original = read_document(data)
+    original = read_document(data)
     if identical(document, original):
         return bytes.fromhex(original['table']['raw_hex'])
     voltage_sections = copy.deepcopy(original['sections'])

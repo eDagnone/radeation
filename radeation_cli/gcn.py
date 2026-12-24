@@ -43,11 +43,6 @@ def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
 
 
 def export_document(data: bytes) -> dict:
-    return _export(data)
-
-
-def _export(data: bytes, previous: tuple[bytes, dict] | None = None) -> dict:
-    """Export a ROM, sharing the VRAM fields of a previous ROM and its export if they are the same."""
     from . import gcn_commands, gcn_tables, gcn_vram, atom_command_fields
     if not supports(data):
         raise BiosError('Unsupported GCN PowerPlay/VRAM table revisions')
@@ -67,10 +62,7 @@ def _export(data: bytes, previous: tuple[bytes, dict] | None = None) -> dict:
     fields = Fields(data)
     gcn_tables.parse(image, fields)
     vbe7.append_fields(data, fields)
-    if previous and gcn_vram.inputs(image) == gcn_vram.inputs(Image(previous[0])):
-        fields.items += [field for field in previous[1]['fields'] if field['path'].startswith('vram/')]
-    else:
-        gcn_vram.parse(image, fields)
+    gcn_vram.parse(image, fields)
     gcn_commands.parse(image, fields)
     decompiler = atom_command_fields.append_fields(data, fields)
     atom_command_fields.constrain_fields(data, fields.items)
@@ -188,7 +180,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     result = bytearray(data)
     assigned = {}
     requested_voltage = {}
-    shape = vbe7.layout(data, required=save_mode == 'vbe7', document=baseline['powerplay'])
+    shape = vbe7.layout(data, required=save_mode == 'vbe7')
 
     def assign(offset, encoded, masks) -> None:
         for index, (value, mask) in enumerate(zip(encoded, masks)):
@@ -200,12 +192,13 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             assigned[position] = (old_mask | mask, (old_value & ~mask) | (value & mask))
 
     for index, (field, candidate) in enumerate(zip(baseline['fields'], incoming)):
-        if candidate == field and type(candidate['value']) is type(field['value']):
-            continue
         if not isinstance(candidate, dict) or 'value' not in candidate:
             raise BiosError('Every field requires its original metadata and a value')
         value = candidate['value']
-        if value != field['value'] or type(value) is not type(field['value']):
+        if value == field['value'] and type(value) is type(field['value']):
+            if candidate == field:
+                continue
+        else:
             if not field['editable']:
                 raise BiosError(f"{field['path']} is read-only")
             start, size = field['offset'], field['size']
@@ -233,7 +226,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             else:
                 candidate.pop(key, None)
     pp = proposed.get('powerplay')
-    payload = powerplay.write_table(data, pp, voltage_data=bytes(result), original=baseline['powerplay'])
+    payload = powerplay.write_table(data, pp, voltage_data=bytes(result))
     table = Image(data).table('data', 15)
     start = table['offset']
     for index, (old, new) in enumerate(zip(data[start:start + table['size']], payload)):
@@ -254,7 +247,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
         output = bytes(result)
     else:
         output = checksum(result, baseline['pci_images'])
-    refreshed = _export(output, (data, baseline))
+    refreshed = export_document(output)
     from .gcn_tables import validate_edits
     validate_edits(baseline['fields'], refreshed['fields'])
     from .atom_command_fields import constrain_fields
