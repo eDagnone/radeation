@@ -1,5 +1,7 @@
-"""Project firmware payload. Each 22-byte group fits in 27 JSON-safe digits."""
+"""Project firmware payload: LZMA in Base92. Each 22-byte group fits in 27 JSON-safe digits."""
+import lzma
 
+LIMIT = 16 << 20
 
 ALPHABET = ''.join(chr(i) for i in range(33, 127) if i not in (34, 92))
 DIGITS = {c: i for i, c in enumerate(ALPHABET)}
@@ -31,15 +33,19 @@ def unbase92(text: str) -> bytes:
 
 
 def pack(raw: bytes) -> str:
-    from . import context
-    return base92(context.compress(raw))
+    if len(raw) > LIMIT:
+        raise ValueError('Firmware is too large')
+    return base92(lzma.compress(raw, preset=6 | lzma.PRESET_EXTREME))
 
 
 def unpack(payload: str) -> bytes:
-    from . import context
     if not isinstance(payload, str) or not payload:
         raise ValueError('Missing firmware payload')
+    decoder = lzma.LZMADecompressor(lzma.FORMAT_XZ)
     try:
-        return context.decompress(unbase92(payload))
-    except (KeyError, OverflowError) as exc:
+        raw = decoder.decompress(unbase92(payload), LIMIT)
+    except (KeyError, OverflowError, lzma.LZMAError) as exc:
         raise ValueError('Invalid compressed firmware') from exc
+    if not decoder.eof or decoder.unused_data:
+        raise ValueError('Invalid compressed firmware')
+    return raw

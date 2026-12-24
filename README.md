@@ -31,8 +31,6 @@ Requires Bash and Python 3.10 or later with `venv` support. From the repository 
 
 Both launchers create `.venv` if needed. The desktop launcher installs PySide6 Essentials on first use and needs internet access for the download.
 
-An optional C compiler (`cc`, `gcc` or `clang`) speeds up opening and saving JSON projects. Without one, this takes 10 to 50 seconds for most ROMs and minutes for 2 MB ones.
-
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
@@ -42,7 +40,7 @@ An optional C compiler (`cc`, `gcc` or `clang`) speeds up opening and saving JSO
 
 See the [editor guide](docs/qt-editor.md) for controls and supported edits.
 
-JSON projects contain only three keys. `original` holds the compressed ROM encoded in Base92. `sha256` is the digest of the uncompressed ROM. `diffs` maps changed field keys to new values, including automatic edits made by the editor. Import applies these changes together and regenerates derived bytes. Older full-document JSON saves are incompatible.
+JSON projects contain only three keys. `original` holds the LZMA-compressed ROM encoded in Base92. `sha256` is the digest of the uncompressed ROM. `diffs` maps changed field keys to new values, including automatic edits made by the editor. Import applies these changes together and regenerates derived bytes. JSON files in older formats are incompatible.
 
 Edit only `diffs`. Use `export --fields` to list editable keys and values for reference.
 
@@ -76,12 +74,3 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
 See [early ATI BIOS support](docs/rabit.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md) and [memory timing conversions](docs/memory-timing-conversions.md).
-
-### Project compression
-
-The codec and JSON conversion live in `radeation_cli/project/`. `context.py`
-predicts each bit by mixing several context models, following the methods in
-[Data Compression Explained](https://mattmahoney.net/dc/dce.html). On first use, `native.py` compiles `context.c` and caches the library in
-`~/.cache/radeation` or `$XDG_CACHE_HOME/radeation`. Without a working compiler,
-the Python implementation produces the same stream. The editor reuses the
-original payload on later saves.
