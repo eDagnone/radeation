@@ -8,8 +8,11 @@ source "$radeation_root/.venv/bin/activate"
 export VIRTUAL_ENV="$radeation_root/.venv"
 export PATH="$VIRTUAL_ENV/bin:$PATH"
 export PYTHONPATH="$radeation_root${PYTHONPATH:+:$PYTHONPATH}"
-if ! cmp -s "$radeation_root/requirements-qt.txt" "$VIRTUAL_ENV/.requirements-installed"; then
-    "$VIRTUAL_ENV/bin/python" -m pip install -r "$radeation_root/requirements-qt.txt" >&2
-    cp "$radeation_root/requirements-qt.txt" "$VIRTUAL_ENV/.requirements-installed"
+requirements=$(<"$radeation_root/requirements-qt.txt")
+# Both launchers share .venv. Run pip only for lines that its last run did not cover.
+installed=$(cat "$VIRTUAL_ENV/.requirements-installed" 2>/dev/null || true)
+if [[ -n $(grep -vxF -e "$installed" <<< "$requirements") ]]; then
+    "$VIRTUAL_ENV/bin/python" -m pip install -r /dev/stdin <<< "$requirements" >&2
+    printf '%s\n' "$requirements" > "$VIRTUAL_ENV/.requirements-installed"
 fi
 exec "$VIRTUAL_ENV/bin/python" -m radeation_qt "$@"
