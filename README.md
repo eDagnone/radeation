@@ -31,6 +31,8 @@ Requires Bash and Python 3.10 or later with `venv` support. From the repository 
 
 Both launchers create `.venv` if needed. The desktop launcher installs PySide6 Essentials on first use and needs internet access for the download.
 
+On Windows, run the desktop editor from PowerShell with `./radeation.ps1`, which takes the same optional BIOS path. If PowerShell reports that running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
