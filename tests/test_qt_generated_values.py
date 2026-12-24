@@ -132,11 +132,14 @@ class GeneratedValueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'read-only'):
             doc.set_values({source: value + 1, dependent: 1300})
         self.assertEqual(state(), before)
-        for operation in (lambda: doc.set_values({source: value + 1}), doc.undo, doc.redo):
-            with patch('radeation_qt.document.engine.export_document', side_effect=ValueError('Preview failed')):
-                with self.assertRaisesRegex(ValueError, 'Preview failed'):
-                    operation()
+        with patch('radeation_qt.document.engine.export_document', side_effect=ValueError('Preview failed')):
+            with self.assertRaisesRegex(ValueError, 'Preview failed'):
+                doc.set_values({source: value + 1})
             self.assertEqual(state(), before)
+            # Undo and redo return to states that were already previewed.
+            doc.redo()
+            doc.undo()
+        self.assertEqual(state(), before)
 
     def test_generated_checksum_refreshes_without_becoming_an_import_request(self) -> None:
         doc = EditorDocument.load(ROOT / 'bios/R7260X.Asus.2048.140611.rom')

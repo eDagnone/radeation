@@ -59,6 +59,43 @@ class DocumentTests(unittest.TestCase):
                 self.assertEqual(doc._source_export, engine.export_document(doc.original_rom))
                 self.assertEqual(engine.import_document(doc.data), doc.original_rom)
 
+    def test_undo_and_redo_match_a_fresh_engine_preview(self) -> None:
+        def state(doc: EditorDocument) -> tuple:
+            return (copy.deepcopy(doc.data), doc.values(), dict(doc.preview_values), doc.changes(),
+                    [b.automatic for b in doc.bindings], doc.dirty)
+
+        # Disabling a command table also changes the choices that field offers.
+        for name, key, value in (
+                ('HD3870.RV670_sapphire.rom', 'firmware/tables/commands/setvoltage', 'Disabled'),
+                ('HD7970.XFX.3072.120715.rom', 'pp/vddc_sclk_dependency/0/Clock', 30100),
+                ('RX580.Asus.8192.170328.rom', 'pp/fan/0/PWMMin', 2200),
+                ('RX5700XT.Dicasver.8192.230213.rom', None, None)):
+            with self.subTest(path=name):
+                doc = EditorDocument.load(ROOT / 'bios' / name)
+                states = [state(doc)]
+                binding = doc.by_key[key] if key else next(b for b in doc.bindings if b.editable)
+                self.assertTrue(doc.set_values({binding.key: binding.value ^ 1 if key is None else value}))
+                states.append(state(doc))
+                if type(binding.value) is int:
+                    self.assertTrue(doc.set_values({binding.key: ''}))
+                    states.append(state(doc))
+                for step, expected in [(doc.undo, s) for s in states[-2::-1]] + [(doc.redo, s) for s in states[1:]]:
+                    step()
+                    self.assertEqual(state(doc), expected)
+                    effective = engine.export_document(engine.import_document(doc.data))
+                    fields = doc._effective_fields(effective)
+                    self.assertEqual(doc.preview_values, doc._generated_values(fields))
+                    for b in (b for b in doc.bindings if b.key in fields):
+                        for constraint in ('allowed_values', 'choices'):
+                            self.assertEqual(b.entry.get(constraint), fields[b.key].get(constraint), b.key)
+
+    def test_returned_values_are_independent_of_the_document(self) -> None:
+        original = self.doc.values()
+        self.doc.values().clear()
+        self.doc.changes().append(None)
+        self.assertEqual(self.doc.values(), original)
+        self.assertFalse(self.doc.dirty)
+
     def test_unsupported_research_roms_are_rejected(self) -> None:
         for name, message in UNSUPPORTED_ROMS.items():
             with self.subTest(path=name), self.assertRaisesRegex(BiosError, message):

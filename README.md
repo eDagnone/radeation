@@ -29,6 +29,10 @@ Requires Bash and Python 3 with `venv` support. From the repository root:
 
 The launchers create `.venv` and install dependencies automatically. The first run needs internet access.
 
+A C compiler (`cc`, from the `gcc` or `clang` package) is optional. Without one, saving and
+opening JSON projects takes 10 to 50 seconds for most ROMs and minutes for 2 MB ones. Working
+with ROM files directly is not affected.
+
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
@@ -73,6 +77,10 @@ See [early ATI BIOS support](docs/rabit.md) for more detail on older cards.
 
 The codec and JSON conversion live in `radeation_cli/project/`. `context.py`
 predicts each bit by mixing several context models, following the methods in
-[Data Compression Explained](https://mattmahoney.net/dc/dce.html). Numba compiles
-it on first use, which takes a few seconds, and caches the result. The editor
-reuses the original payload on later saves.
+[Data Compression Explained](https://mattmahoney.net/dc/dce.html). The same
+algorithm in `context.c` does the work: `native.py` compiles it on first use, in
+about 0.2 seconds, and keeps the library in `~/.cache/radeation` (or
+`$XDG_CACHE_HOME/radeation`). Without a C compiler, the Python version runs
+instead, about 200 times slower. Both write identical streams. The model's table
+size is part of the format: 15 MB of memory for a 128 KB image, 235 MB for 2 MB.
+The editor reuses the original payload on later saves.
