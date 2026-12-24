@@ -1,5 +1,7 @@
 """Run: python -m unittest discover -s tests -p test_qt_editor.py -v."""
+from concurrent.futures import ProcessPoolExecutor
 import copy
+from functools import cached_property
 import json
 import os
 from pathlib import Path
@@ -17,18 +19,45 @@ UNSUPPORTED_ROMS = {
 }
 
 
+def noop_roundtrip(path: Path) -> tuple[bool, bool]:
+    """Open a ROM and save it unedited. Return whether the bytes match and the document is dirty."""
+    doc = EditorDocument.load(path)
+    return engine.import_document(doc.data) == path.read_bytes(), doc.dirty
+
+
 class DocumentTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.doc = EditorDocument.load(ROM)
+    @cached_property
+    def doc(self) -> EditorDocument:
+        return EditorDocument.load(ROM)
 
     def test_noop_roundtrip_supplied_roms(self) -> None:
-        for path in sorted((ROOT / 'bios').glob('*.rom')):
-            if path.name in UNSUPPORTED_ROMS:
-                continue
-            with self.subTest(path=path.name):
-                doc = EditorDocument.load(path)
-                self.assertEqual(engine.import_document(doc.data), path.read_bytes())
-                self.assertFalse(doc.dirty)
+        paths = [path for path in (ROOT / 'bios').glob('*.rom') if path.name not in UNSUPPORTED_ROMS]
+        self.assertTrue(paths, 'No supplied ROMs')
+        # Large ROMs tend to be slowest. Starting them first keeps the workers evenly busy.
+        paths.sort(key=lambda path: path.stat().st_size, reverse=True)
+        with ProcessPoolExecutor() as pool:
+            results = [(path, pool.submit(noop_roundtrip, path)) for path in paths]
+            for path, result in results:
+                with self.subTest(path=path.name):
+                    identical, dirty = result.result()
+                    self.assertTrue(identical, 'Saving without edits changed the ROM')
+                    self.assertFalse(dirty)
+
+    def test_edits_leave_the_shared_source_export_unchanged(self) -> None:
+        for name in ('RX580.Asus.8192.170328.rom', 'HD5870.Asus.1024.090914.rom',
+                     'X1800XT.PowerColor.256.051123.rom', 'RX5700XT.Dicasver.8192.230213.rom'):
+            with self.subTest(path=name):
+                doc = EditorDocument.load(ROOT / 'bios' / name)
+                binding = next(b for b in doc.bindings if b.editable
+                               and (b.unit in ('ms', 'us') or b.name == 'FanPwmMin'))
+                doc.set_values({binding.key: binding.value ^ 1})
+                self.assertEqual(doc._source_export, engine.export_document(doc.original_rom))
+                output = engine.import_document(doc.data, baseline=doc._source_export)
+                self.assertEqual(output, engine.import_document(doc.data))
+                self.assertNotEqual(output, doc.original_rom)
+                doc.undo()
+                self.assertEqual(doc._source_export, engine.export_document(doc.original_rom))
+                self.assertEqual(engine.import_document(doc.data), doc.original_rom)
 
     def test_unsupported_research_roms_are_rejected(self) -> None:
         for name, message in UNSUPPORTED_ROMS.items():

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import asdict, dataclass, field, fields, is_dataclass, replace
+from functools import lru_cache
 import hashlib
 from typing import Literal, cast
 
@@ -23,6 +24,12 @@ _CONTEXT = dict(equal=1, above=1, quotient=32, remainder=32, data_block=16,
 
 
 def _sources(*groups: tuple[Source, ...]) -> tuple[Source, ...]:
+    """Merge groups that are each already sorted, unique and bounded."""
+    groups = tuple(group for group in groups if group)
+    if not groups:
+        return ()
+    if all(group is groups[0] for group in groups):
+        return groups[0]
     unique = {(s.table_index, s.table_offset): s for group in groups for s in group}
     return tuple(unique[k] for k in sorted(unique)[:MAX_PROVENANCE])
 
@@ -55,6 +62,9 @@ class ValueFact:
                          _sources(self.provenance, (source,)), self.reason, self.rom_reads)
 
     def join(self, other: ValueFact) -> ValueFact:
+        # Provenance and reads are always stored sorted, so a fact joined with itself is unchanged.
+        if self is other:
+            return self
         mask = self.known_mask & other.known_mask & ~(self.known_value ^ other.known_value)
         expr = self.expression if self.expression == other.expression else None
         if mask == (1 << self.bits) - 1:
@@ -148,13 +158,16 @@ class Meaning:
         sources, reads = {}, {}
 
         def encode(value: object) -> object:
+            if value is None or type(value) in (int, str, bool):
+                return value
             if isinstance(value, RomRead):
                 key = f't{value.source.table_index}+{value.source.table_offset:#x}:{value.purpose}:rom{value.rom_offset:#x}+{value.size}'
                 reads[key] = {f.name: encode(getattr(value, f.name)) for f in fields(value)}
                 return key
             if isinstance(value, Source):
                 key = f't{value.table_index}+{value.table_offset:#x}'
-                sources[key] = asdict(value)
+                if key not in sources:
+                    sources[key] = asdict(value)
                 return key
             if is_dataclass(value):
                 result = {f.name: encode(getattr(value, f.name)) for f in fields(value)}
@@ -212,6 +225,7 @@ class _State:
                       self.may_write | other.may_write, self.must_write & other.must_write)
 
 
+@lru_cache(maxsize=1024)
 def _entry(name: str, bits: int = 32) -> ValueFact:
     return ValueFact(bits, expression=variable('entry.' + name, bits))
 

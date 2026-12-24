@@ -510,6 +510,8 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
                 continue
             if not isinstance(candidate, dict) or not isinstance(candidate.get('fields'), dict):
                 raise BiosError('Malformed PowerPlay record')
+            constraints = (voltage_sections[section_name]['records'][section['records'].index(record)]['fields']
+                           if record in section['records'] else {})
             for name, field in record['fields'].items():
                 entry = candidate['fields'].get(name)
                 if not isinstance(entry, dict) or 'value' not in entry:
@@ -530,12 +532,9 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
                 if (section_name == 'header' and name == 'PlatformCaps' and
                         original['table']['format_revision'] == 6 and (value ^ field['value']) & (1 << 23)):
                     raise BiosError('PlatformCaps EVV discriminator cannot be edited')
-                constraints = voltage_sections[section_name]['records']
-                if record in section['records']:
-                    index = section['records'].index(record)
-                    allowed = constraints[index]['fields'][name].get('allowed_values')
-                    if value != field['value'] and allowed is not None and value not in allowed:
-                        raise BiosError(f'{name} must be one of {allowed}')
+                allowed = constraints.get(name, {}).get('allowed_values')
+                if value != field['value'] and allowed is not None and value not in allowed:
+                    raise BiosError(f'{name} must be one of {allowed}')
                 validate_reference_edit(original, section_name, name, field['value'], value)
                 output[field['offset']:field['offset'] + bits // 8] = value.to_bytes(bits // 8, 'little', signed=signed)
                 entry['value'] = field['value']

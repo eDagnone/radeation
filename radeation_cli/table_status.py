@@ -1,8 +1,16 @@
 """Read and change table status through ATOM directory entries."""
 from __future__ import annotations
 
+from functools import lru_cache
+
 from .binary import BiosError, Image
 from .table_edit import replace_table
+
+
+# One export resolves every status field of the same image. Nothing here changes it.
+@lru_cache(maxsize=2)
+def _image(data: bytes, strict: bool) -> Image:
+    return Image(data, strict=strict)
 
 
 def location(data: bytes, field: dict, *, strict: bool = True) -> tuple[str, int, int]:
@@ -18,7 +26,7 @@ def location(data: bytes, field: dict, *, strict: bool = True) -> tuple[str, int
             or anchor[0] not in ('command_directory', 'data_directory')
             or type(anchor[2]) is not int or anchor[2] < 4 or anchor[2] % 2):
         raise BiosError('Table status requires an ATOM directory-entry anchor')
-    image = Image(data, strict=strict)
+    image = _image(bytes(data), strict)
     kind = anchor[0].removesuffix('_directory')
     directory = image.u16(image.header + (30 if kind == 'command' else 32))
     relative = anchor[2]

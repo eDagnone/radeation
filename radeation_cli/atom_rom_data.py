@@ -63,6 +63,8 @@ class RomRead:
 
 
 def merge_reads(*groups: tuple[RomRead, ...]) -> tuple[RomRead, ...]:
+    if not any(groups):
+        return ()
     return tuple(sorted({r for group in groups for r in group},
                         key=lambda r: (r.source.table_index, r.source.table_offset,
                                        r.rom_offset, r.size, r.purpose)))

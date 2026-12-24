@@ -1,5 +1,6 @@
 """Source-backed editor rows from reachable, lifted ATOM instructions."""
 from collections.abc import Iterable
+from functools import lru_cache
 
 from .gcn_fields import Fields
 from .binary import BiosError, Image
@@ -7,18 +8,15 @@ from . import atom_decompile, codec
 from .atom_disasm import decode_instruction
 
 
-def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
-    """Return decompiler status and fixed-width operands, without executing firmware."""
-    try:
-        program = atom_decompile.decompile_rom(data)
-    except BiosError as error:
-        return dict(available=False, reason=str(error)), []
-    occupied = set()
-    for field in existing:
-        if not field.get('editable', field.get('supported') and not field.get('read_only')):
-            continue
-        width = field.get('size', codec.WIDTHS.get(field['kind'], field.get('length', 0)))
-        occupied.update(range(field['offset'], field['offset'] + width))
+# MOVE and DELAY_MS/DELAY_US: the only instructions whose literals are listed.
+_LITERAL_OPCODES = {*range(1, 7), 80, 81}
+
+
+# Exports, imports and edits revisit the same few images; decompiling dominates each visit.
+@lru_cache(maxsize=4)
+def _literals(data: bytes) -> tuple[dict, tuple[dict, ...]]:
+    """Return decompiler status and every literal operand worth listing. Callers must copy both."""
+    program = atom_decompile.decompile_rom(data)
     rows = []
     for function in program.functions:
         if not function.complete or function.alias_of is not None:
@@ -26,6 +24,8 @@ def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
         table = function.table
         raw = data[table['offset']:table['offset'] + table['size']]
         for source in function.instructions:
+            if raw[source.table_offset] not in _LITERAL_OPCODES:
+                continue
             instruction = decode_instruction(raw, source.table_offset)
             name, operands = instruction['name'], instruction['operands']
             delay = name in ('DELAY_MS', 'DELAY_US')
@@ -34,10 +34,6 @@ def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
                 continue
             operand = operands[-1]
             offset, size = table['offset'] + operand['encoded_offset'], operand['encoded_size']
-            span = set(range(offset, offset + size))
-            if occupied & span:
-                continue
-            occupied.update(span)
             label = ('Delay' if delay else f"MOVE {operands[0]['space']}[{operands[0]['value']:#x}] immediate")
             row = dict(offset=offset, size=size, bits=size * 8, table_index=table['index'],
                        relative=source.table_offset, name=f'{label} at +{source.table_offset:#x}',
@@ -51,7 +47,29 @@ def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
                 row['reason'] = 'Literal is identified; its hardware domain or parameter meaning is not established.'
             rows.append(row)
     return dict(available=True, bytecode_complete=program.complete, coverage=program.coverage,
-                functions=len(program.functions), discovered_operands=len(rows),
+                functions=len(program.functions)), tuple(rows)
+
+
+def discover(data: bytes, existing: Iterable[dict]) -> tuple[dict, list[dict]]:
+    """Return decompiler status and fixed-width operands, without executing firmware."""
+    try:
+        status, literals = _literals(bytes(data))
+    except BiosError as error:
+        return dict(available=False, reason=str(error)), []
+    occupied = set()
+    for field in existing:
+        if not field.get('editable', field.get('supported') and not field.get('read_only')):
+            continue
+        width = field.get('size', codec.WIDTHS.get(field['kind'], field.get('length', 0)))
+        occupied.update(range(field['offset'], field['offset'] + width))
+    rows = []
+    for literal in literals:
+        span = range(literal['offset'], literal['offset'] + literal['size'])
+        if not occupied.isdisjoint(span):
+            continue
+        occupied.update(span)
+        rows.append(dict(literal, source=dict(literal['source'])))
+    return dict(status, coverage=dict(status['coverage']), discovered_operands=len(rows),
                 editable_operands=sum(row['editable'] for row in rows)), rows
 
 

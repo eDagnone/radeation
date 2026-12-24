@@ -4,6 +4,7 @@ import base64
 import copy
 import binascii
 import datetime as dt
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -46,35 +47,57 @@ def _refresh_schema(data: bytes, image: Image, schema: dict) -> dict:
     return schema
 
 
+def _schema_files() -> tuple[tuple[Path, int], ...]:
+    paths = sorted([*SCHEMAS.glob('*.rom.json'), *SCHEMAS.glob('*.bin.json')])
+    return tuple((path, path.stat().st_mtime_ns) for path in paths)
+
+
+def _read_schema(path: Path, variant: int | None) -> dict:
+    schema = json.loads(path.read_text())
+    variants = schema.pop('variants', [])
+    return schema if variant is None else dict(schema, **variants[variant])
+
+
+def _shape(tables: list[dict]) -> frozenset[tuple]:
+    return frozenset((t['kind'],t['index'],t['size'],t['format'],t['revision']) for t in tables
+                     if (t['kind'],t['index']) not in (('data',15),('data',22)))
+
+
+@lru_cache(maxsize=2)
+def _schema_index(files: tuple[tuple[Path, int], ...]) -> tuple[dict, ...]:
+    """Identify every captured schema, so a ROM only parses the one it uses."""
+    index = []
+    for path, _ in files:
+        captured = json.loads(path.read_text())
+        variants = captured.pop('variants', [])
+        for variant in (None, *range(len(variants))):
+            schema = captured if variant is None else dict(captured, **variants[variant])
+            index.append(dict(source=(path, variant), layout=schema['layout'], sample=schema['sample'],
+                              header=schema['header'], pcir=schema.get('pcir'), shape=_shape(schema['tables'])))
+    return tuple(index)
+
+
 def _schema_for(data: bytes) -> dict:
     image = Image(data, strict=False)
     layout = image.layout()
-    schemas = []
-    for path in sorted([*SCHEMAS.glob('*.rom.json'), *SCHEMAS.glob('*.bin.json')]):
-        captured = json.loads(path.read_text())
-        variants = captured.pop('variants', [])
-        schemas.append(captured)
-        schemas.extend(dict(copy.deepcopy(captured), **variant) for variant in variants)
-    for schema in schemas:
-        if schema['layout']==layout:
-            return _refresh_schema(data,image,schema)
+    index = _schema_index(_schema_files())
+    for entry in index:
+        if entry['layout']==layout:
+            return _refresh_schema(data,image,_read_schema(*entry['source']))
 
-    def shape(tables) -> set[tuple]:
-        return {(t['kind'],t['index'],t['size'],t['format'],t['revision']) for t in tables
-                if (t['kind'],t['index']) not in (('data',15),('data',22))}
-
-    current_shape=shape(image.tables)
-    candidates=[]
-    for schema in schemas:
-        original_shape=shape(schema['tables'])
-        if (schema['header']==image.header and schema.get('pcir')==image.pcir
-                and current_shape <= original_shape):
-            candidates.append((len(original_shape-current_shape),schema))
+    current_shape=_shape(image.tables)
+    candidates=[(len(entry['shape']-current_shape),entry) for entry in index
+                if entry['header']==image.header and entry['pcir']==image.pcir
+                and current_shape <= entry['shape']]
     if not candidates:
-        from .legacy import firmware_schema
+        from .legacy import firmware_sample, firmware_schema
         from .powerplay.early_fan import refresh_fields as refresh_fan
         from .legacy import refresh_firmware_fields
-        schema = firmware_schema(image, schemas)
+        sample = firmware_sample(image)
+        source = next((entry['source'] for entry in index if entry['sample']==sample), None)
+        if source is None:
+            raise BiosError('Unsupported FirmwareInfo revision')
+        schema = firmware_schema(image, _read_schema(*source))
         refresh_fan(image, schema['fields'], schema['tables'])
         refresh_firmware_fields(image, schema['fields'])
         if image.invalid_tables:
@@ -83,10 +106,10 @@ def _schema_for(data: bytes) -> dict:
                     field.update(supported=False, unsupported_reason='Command fields are unavailable in a damaged ROM')
         return schema
     score=min(item[0] for item in candidates)
-    closest=[schema for distance,schema in candidates if distance==score]
+    closest=[entry for distance,entry in candidates if distance==score]
     if len(closest)!=1:
         raise BiosError('ROM matches multiple supported field layouts')
-    schema=closest[0]
+    schema=_read_schema(*closest[0]['source'])
     original={(t['kind'],t['index']):t for t in schema['tables']}
     current={(t['kind'],t['index']):t for t in image.tables}
     for field in schema['fields']:
@@ -133,7 +156,10 @@ def export_document(data: bytes) -> dict:
         return modern.export_document(data)
     if gcn.supports(data):
         return gcn.export_document(data)
-    schema = schema_for(data)
+    return _export_legacy(data, schema_for(data))
+
+
+def _export_legacy(data: bytes, schema: dict) -> dict:
     fields = []
     for field in schema['fields']:
         supported = field['supported']
@@ -204,20 +230,26 @@ def changes(document: dict, baseline: dict) -> list[tuple[list[int], object]]:
 
 
 def import_document(document: dict, *, save_mode: str = 'lossless',
-                    timestamp: dt.datetime | None = None) -> bytes:
+                    timestamp: dt.datetime | None = None, baseline: dict | None = None) -> bytes:
+    """Apply a document's edits to its embedded ROM.
+
+    baseline is export_document() of that ROM, for callers that already hold it.
+    It decides what may change, so never take it from the document being imported.
+    """
     from . import gcn, modern, rabit
     if isinstance(document, dict) and document.get('format') == rabit.SCHEMA:
-        return rabit.import_document(document, save_mode=save_mode, timestamp=timestamp)
+        return rabit.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
     if isinstance(document, dict) and document.get('format') == modern.SCHEMA:
-        return modern.import_document(document, save_mode=save_mode, timestamp=timestamp)
+        return modern.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
     if isinstance(document, dict) and document.get('format') == gcn.SCHEMA:
-        return gcn.import_document(document, save_mode=save_mode, timestamp=timestamp)
+        return gcn.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
     data = source_bytes(document)
     schema = schema_for(data)
-    baseline = export_document(data)
+    if baseline is None:
+        baseline = _export_legacy(data, schema)
     from .field_hierarchy import resolve_fields
     document = dict(document, fields=resolve_fields(document.get('fields'), schema['fields']))
-    baseline['fields'] = resolve_fields(baseline['fields'], schema['fields'])
+    baseline = dict(baseline, fields=resolve_fields(baseline['fields'], schema['fields']))
     edits = changes(document, baseline)
     by_path = {tuple(field['path']): field for field in schema['fields']}
     mirrored = {}

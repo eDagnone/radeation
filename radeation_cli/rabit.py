@@ -498,11 +498,12 @@ def _upgrade_historical_atom(document, baseline):
     return upgraded
 
 
-def import_document(document, *, save_mode='lossless', timestamp=None):
+def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
     if save_mode not in ('lossless', 'rabit') or timestamp is not None:
         raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
     data = source_bytes(document)
-    baseline = export_document(data)
+    if baseline is None:
+        baseline = export_document(data)
     # Historical exports predate the optional standard timing records.
     full = baseline
     fields = document.get('fields')

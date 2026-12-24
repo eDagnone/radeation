@@ -3,13 +3,17 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from radeation_cli import atom_decompile, engine
+from radeation_cli import atom_command_fields, atom_decompile, engine
 from radeation_cli.binary import BiosError
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DecompiledControlTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Some tests observe or replace the decompiler, so none may start from a cached result.
+        atom_command_fields._literals.cache_clear()
+
     def load(self, name: str = 'RX580.Asus.8192.170328.rom') -> tuple[bytes, dict]:
         data = (ROOT / 'bios' / name).read_bytes()
         return data, engine.export_document(data)

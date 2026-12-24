@@ -114,16 +114,21 @@ def storage_maximum(entry: dict) -> int:
 
 
 class EditorDocument:
-    def __init__(self, document: dict, source_path: str | Path | None = None) -> None:
+    def __init__(self, document: dict, source_path: str | Path | None = None, *,
+                 source_export: dict | None = None) -> None:
+        """source_export is a trusted engine.export_document() of the document's own ROM."""
         self.source_path = Path(source_path).resolve() if source_path else None
         # The backend reconstructs authoritative permissions from the embedded ROM.
-        rom = engine.import_document(document)
+        rom = engine.import_document(document, baseline=source_export)
         from radeation_cli import gcn, modern, rabit
         decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
                    rabit.SCHEMA: rabit.source_bytes,
                    'atombios-json': engine.source_bytes}.get(document['format'])
         self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
-        baseline = engine.export_document(rom)
+        unchanged = rom == self.original_rom
+        baseline = source_export if unchanged and source_export else engine.export_document(rom)
+        # Every edit is checked against the source again. Nothing may modify this export.
+        self._source_export = baseline if unchanged else source_export
         if (baseline.get('format') == 'atombios-rabit-v1'
                 or isinstance(baseline.get('powerplay'), list)
                 or ('powerplay' not in document and 'powerplay' in baseline)):
@@ -203,7 +208,7 @@ class EditorDocument:
             binding.original = copy.deepcopy(binding.value)
         self.saved_values = self.values()
         self._source_values = ({b.key: copy.deepcopy(b.entry['value']) for b in self.bindings}
-                               if rom == self.original_rom else None)
+                               if unchanged else None)
 
     @property
     def original_rom(self) -> bytes:
@@ -214,13 +219,18 @@ class EditorDocument:
         path = Path(path)
         raw = path.read_bytes()
         if path.suffix.lower() != '.json':
-            return cls(engine.export_document(raw), path)
+            return cls._from_rom(raw, path)
         return cls.from_project(json.loads(raw), path)
+
+    @classmethod
+    def _from_rom(cls, raw: bytes, path: str | Path | None = None) -> EditorDocument:
+        export = engine.export_document(raw)
+        return cls(export, path, source_export=export)
 
     @classmethod
     def from_project(cls, project: dict, path=None) -> EditorDocument:
         source, diffs = projects.FirmwareSource.read(project)
-        doc = cls(engine.export_document(source.raw), path)
+        doc = cls._from_rom(source.raw, path)
         doc._source = source
         states = []
         for key, value in diffs.items():
@@ -237,7 +247,7 @@ class EditorDocument:
     def project_bytes(self) -> bytes:
         raw = self.original_rom
         if self._source_values is None:
-            self._source_values = type(self)(engine.export_document(raw))._source_values
+            self._source_values = type(self)._from_rom(raw)._source_values
         return self._source.serialize(projects.changes(self.bindings, self._source_values))
 
     def values(self) -> dict[str, object]:
@@ -274,7 +284,7 @@ class EditorDocument:
         try:
             for binding, state in states:
                 binding.entry['value'] = state.value
-            effective = engine.export_document(engine.import_document(self.data))
+            effective = engine.export_document(engine.import_document(self.data, baseline=self._source_export))
             fields = self._effective_fields(effective)
             preview = self._generated_values(fields)
         except Exception:
@@ -347,7 +357,7 @@ class EditorDocument:
         path = Path(path).resolve()
         if path == self.source_path:
             raise ValueError('Choose a new destination. The opened source is never overwritten.')
-        output = engine.import_document(self.data)
+        output = engine.import_document(self.data, baseline=self._source_export)
         if not rom:
             output = self.project_bytes()
         path.parent.mkdir(parents=True, exist_ok=True)

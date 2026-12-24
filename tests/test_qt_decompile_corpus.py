@@ -19,7 +19,7 @@ try:
 except ImportError:
     HAS_QT = False
 
-from radeation_cli import atom_decompile, combios_decompile, engine
+from radeation_cli import atom_command_fields, atom_decompile, combios_decompile, engine, modern
 from radeation_qt.document import EditorDocument
 
 
@@ -112,6 +112,9 @@ class DecompileCorpusTests(unittest.TestCase):
                 hashes.add(digest)
                 module, function = ((combios_decompile, 'decompile') if name.startswith('R9700')
                                     else (atom_decompile, 'decompile_rom'))
+                # Earlier tests may have opened this ROM. Drop their results to observe a first load.
+                atom_command_fields._literals.cache_clear()
+                modern._analyze.cache_clear()
                 with patch.object(module, function, wraps=getattr(module, function)) as call:
                     document = EditorDocument.load(path)
                 self.assertGreater(call.call_count, 0, 'Loading the BIOS must invoke its decompiler')

@@ -139,11 +139,12 @@ def checksum(data: bytes | bytearray, images: list[dict[str, int | bool]]) -> by
 
 
 def import_document(document: dict, *, save_mode: str = 'lossless',
-                    timestamp: datetime | None = None) -> bytes:
+                    timestamp: datetime | None = None, baseline: dict | None = None) -> bytes:
     if save_mode not in ('lossless', 'vbe7') or timestamp is not None:
         raise BiosError('GCN BIOS imports support lossless or vbe7 saves without timestamps')
     data = source_bytes(document)
-    baseline = export_document(data)
+    if baseline is None:
+        baseline = export_document(data)
     proposed = copy.deepcopy(document)
     incoming = proposed.get('fields')
     older_document = 'decompiler' not in proposed

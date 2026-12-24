@@ -1,7 +1,7 @@
 """Semantic paths for BIOS fields."""
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-import copy
+from functools import lru_cache
 import re
 
 from .binary import BiosError
@@ -9,6 +9,7 @@ from .binary import BiosError
 FORMAT = 'atombios-json'
 
 
+@lru_cache(maxsize=8192)
 def _slug(value: str) -> str:
     return re.sub(r'[^a-z0-9]+', '_', value.lower()).strip('_') or 'field'
 
@@ -76,7 +77,7 @@ def _layout(fields: Sequence[dict]) -> list[tuple[str, tuple[str, ...]]]:
 
 
 def export_fields(fields: list[dict]) -> list[dict]:
-    result = copy.deepcopy(fields)
+    result = [dict(field) for field in fields]
     for field, (path, group) in zip(result, _layout(fields)):
         field['path'] = path
         field['group'] = ' / '.join(group)
@@ -87,15 +88,18 @@ def export_fields(fields: list[dict]) -> list[dict]:
 
 
 def resolve_fields(fields: list[dict], schema_fields: Sequence[dict]) -> list[dict]:
-    """Resolve exported paths to internal identities from the source ROM."""
+    """Resolve exported paths to internal identities from the source ROM.
+
+    The input fields are untouched, but nested metadata is shared with them.
+    """
     if not isinstance(fields, list):
         raise BiosError('fields must be an array')
-    mapping = {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
-    result = copy.deepcopy(fields)
-    for field in result:
+    paths = {path: field['path'] for field, (path, _) in zip(schema_fields, _layout(schema_fields))}
+    result = []
+    for field in fields:
         if not isinstance(field, dict) or not isinstance(field.get('path'), str):
             raise BiosError('Field path must be a semantic string')
-        if field['path'] not in mapping:
+        if field['path'] not in paths:
             raise BiosError(f'Unknown field path {field["path"]}')
-        field['path'] = list(mapping[field['path']])
+        result.append(dict(field, path=list(paths[field['path']])))
     return result

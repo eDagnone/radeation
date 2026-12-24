@@ -278,11 +278,10 @@ def _decompiler(image, base, fields) -> dict:
         program, meaning = _analyze(bytes(image.data), tuple(entry_context.items()))
     except BiosError as error:
         return dict(available=False, reason=str(error))
-    meaning = copy.deepcopy(meaning)
     reads = []
     for key, read in meaning['rom_reads'].items():
         source = meaning['sources'][read['source']]
-        entry = dict(read, id=key, relative_rom_offset=read['rom_offset'],
+        entry = dict(copy.deepcopy(read), id=key, relative_rom_offset=read['rom_offset'],
                      rom_offset=base+read['rom_offset'], offset=base+read['rom_offset'],
                      instruction_offset=base+source['rom_offset'], table_index=source['table_index'])
         reads.append(entry)
@@ -418,11 +417,12 @@ def _apply(data: bytes, baseline: dict, edits: dict[str, int]) -> bytes:
     return checksum(result, baseline['roms'][0]['pci_images'])
 
 
-def import_document(document, *, save_mode='lossless', timestamp=None):
+def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
     if save_mode!='lossless' or timestamp is not None:
         raise BiosError('Modern BIOS imports support lossless saves only')
     data = source_bytes(document)
-    baseline = export_document(data)
+    if baseline is None:
+        baseline = export_document(data)
     if _matches_import(document, baseline):
         return data
     # Exports made before write support have no writable fields and carry no edits.

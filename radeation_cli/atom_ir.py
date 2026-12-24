@@ -6,6 +6,7 @@ expression rewriting cannot accidentally duplicate a volatile access.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
@@ -20,10 +21,13 @@ class Expr:
     bits: int = 32
 
 
+# Leaves are immutable and repeat constantly, so equal ones share an object.
+@lru_cache(maxsize=8192, typed=True)
 def constant(value: int, bits: int = 32) -> Expr:
     return Expr('constant', value, bits=bits)
 
 
+@lru_cache(maxsize=8192, typed=True)
 def variable(name: str, bits: int = 32) -> Expr:
     return Expr('variable', name, bits=bits)
 

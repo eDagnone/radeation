@@ -36,12 +36,14 @@ def refresh_firmware_fields(image, fields) -> None:
                      source=dict(kind='data', index=4, relative=relative, offset=offset, size=4, bits=32))
 
 
-def firmware_schema(image, schemas) -> dict:
+def firmware_sample(image) -> str | None:
+    """Name the captured ROM with the same FirmwareInfo revision."""
     table = image.table('data', 4)
-    sample = FIRMWARE_SAMPLES.get((table['format'], table['revision']))
-    template = next((schema for schema in schemas if schema['sample'] == sample), None)
-    if template is None:
-        raise BiosError('Unsupported FirmwareInfo revision')
+    return FIRMWARE_SAMPLES.get((table['format'], table['revision']))
+
+
+def firmware_schema(image, template: dict) -> dict:
+    table = image.table('data', 4)
     fields = []
     for original in template['fields']:
         spec = FIRMWARE_FIELDS.get(original['id'])
