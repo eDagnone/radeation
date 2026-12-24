@@ -115,6 +115,7 @@ class DecompileCorpusTests(unittest.TestCase):
                                     else (atom_decompile, 'survey_rom'))
                 # Earlier tests may have opened this ROM. Drop their results to observe a first load.
                 atom_command_fields._literals.cache_clear()
+                engine._packed_schema.cache_clear()
                 atom_decompile.survey_table.cache_clear()
                 modern._analyze.cache_clear()
                 with patch.object(module, function, wraps=getattr(module, function)) as call:
