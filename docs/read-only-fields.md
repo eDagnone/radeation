@@ -29,7 +29,7 @@ The CLI and Qt editor obtain these permissions from the same backend fields. His
 | Reserved storage, conjectural MR7 locations, unknown register/access layouts | No reliable independent setting is established. Preserve the original bytes |
 | Missing tables, damaged-ROM command fields, native runtime rows outside the image | No valid writable ROM location exists under the selected parser |
 | Seven captured Hardware Clock Limitation “Voltage” rows | No revision-scoped mapping establishes the purported voltage location. Retained as unverified independent setters, not declared inherently immutable |
-| Modern firmware data, policy and memory tables | The current importer preserves complete ROM/container bytes but has no verified authenticated write and redundant-slot update contract |
+| Modern firmware data, policy and memory tables | The importer has no authenticated write or redundant-slot update. The Navi 10 fields listed below are the only exception |
 
 Many retained restrictions reflect missing editing support rather than immutable hardware. Removing them requires evidence for the writer and its coupled fields. A correctly encoded number alone does not establish a valid firmware update.
 
@@ -37,7 +37,27 @@ Many retained restrictions reflect missing editing support rather than immutable
 
 The audit includes the supplied Vega, Navi10, Navi22, Navi3x and Navi48 BIOSes. Extracted modern policy tests also cover Vega20, Navi21, Navi23 and Navi24 layouts. Unknown policy revisions remain raw.
 
-The [MPT manifest](../tools/gcn_oracle/mpt_field_manifest.json) records selected application reads and writes. The [coverage checker](../tools/gcn_oracle/check_mpt_field_coverage.py) matches all captured spans for Navi10, Vega20, Navi22 and the shared Navi24 layout. This establishes field mapping, not a ROM signing or flash-container update procedure. The PSP decoder explicitly leaves signature authenticity unverified. Modern ROM locks therefore remain; this change does not add research ROM or SoftPowerPlay output.
+The [MPT manifest](../tools/gcn_oracle/mpt_field_manifest.json) records selected application reads and writes. The [coverage checker](../tools/gcn_oracle/check_mpt_field_coverage.py) matches all captured spans for Navi10, Vega20, Navi22 and the shared Navi24 layout. This establishes field mapping, not a ROM signing or flash-container update procedure. The PSP decoder explicitly leaves signature authenticity unverified. Modern ROM locks therefore remain, except on Navi 10.
+
+### Navi 10 write support
+
+[modern_edit.py](../radeation_cli/modern_edit.py) unlocks a small set of fields on PCI device `1002:731f` (RX 5700 series):
+
+| Area | Writable | Evidence for the field |
+| --- | --- | --- |
+| GDDR6 straps | Named timings, plus the four other controls that differ between stock straps | Red BIOS Editor 1.0.9 setters |
+| Power and current | Socket power (AC and DC), GFX and SoC TDC | MorePowerTool writes |
+| Clocks | GFX, SoC and memory frequency entries in use, DC-mode and power-saving limits | MorePowerTool writes |
+| Fan | Start and stop temperature, minimum PWM, RPM limits, targets, zero-RPM switch | MorePowerTool writes |
+| Overdrive limits | Clock, power and fan-speed limits | MorePowerTool writes |
+
+Voltages, feature masks, overdrive capabilities, guard-band coefficients and thermal limits stay locked, although MorePowerTool writes some of them. PowerPlay fields unlock only when `pplib_pptable_id` is zero. Otherwise the driver uses its own table and ignores the ROM's. Edits must keep minimum and maximum values in order.
+
+A save changes the edited bits and the checksum byte at `0x21`. The CRC block addressed by the ROM header is not updated because its algorithm was not identified.
+
+**The image is signed.** PSP directory entry 4 spans the legacy image, `0x0` to `0xe000` on the supplied RX 5700 XT. That range includes every writable field. Entry 5 is an RSA-2048 PSS signature that decodes under the key in entry 0x38, and AMD's root key in entry 0 certifies that key. Hashing the entry 4 bytes does not reproduce the signed digest, so the exact coverage is unknown. Radeation cannot re-sign the image.
+
+Users in a [Hive OS thread](https://hiveon.com/forum/t/instructions-to-bios-mod-rx-5700-xt-on-hive-os/23707) report RX 5700 XT cards running with edited memory timings. No equivalent report was found for edited PowerPlay values in a flashed Navi 10 ROM. This project has not flashed a card.
 
 ## Reproduce
 
@@ -53,6 +73,6 @@ The tool reports current locks, including nested legacy PowerPlay values hidden 
 
 The supplied corpus has 146 files, of which 72 decode. All 72 passed unchanged, byte-identical imports. The audit enabled 243 previously locked field instances across 26 ROMs. Unsupported files remain explicitly listed in the report; this work does not add parsers for the older VGA/Mach/Rage families.
 
-Focused tests check actual save/reopen values, unchanged surrounding bytes, fixed string capacity, malformed optional string tails, historical JSON imports, protected fields, invalid values, and Qt permissions/undo. Modern backend tests check continued lossless imports and refusal of unsupported edits. A separate modern Qt test currently fails five fixture assertions because its local “historical” exports already contain `sections`; those failures occur before the import under test.
+Focused tests check actual save/reopen values, unchanged surrounding bytes, fixed string capacity, malformed optional string tails, historical JSON imports, protected fields, invalid values, and Qt permissions/undo. Modern backend tests check continued lossless imports, Navi 10 edits and refusal of unsupported edits. A separate modern Qt test currently fails five fixture assertions because its local “historical” exports already contain `sections`; those failures occur before the import under test.
 
 The broader Qt corpus test also attempts six ROM files that already failed decoding in the initial audit. Those subcases remain errors. The supported-corpus roundtrip check and the focused editing tests pass independently of these fixture assumptions.

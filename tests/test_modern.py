@@ -1,4 +1,4 @@
-"""Modern firmware decode boundaries and lossless read-only imports."""
+"""Modern firmware decode boundaries and lossless imports."""
 import copy
 from pathlib import Path
 import unittest
@@ -23,9 +23,9 @@ class ModernBiosTests(unittest.TestCase):
             with self.subTest(name=name):
                 data=self.data[name]
                 self.assertEqual(doc['format'],modern.SCHEMA)
-                self.assertTrue(doc['read_only'])
+                self.assertEqual(doc['read_only'],name!=NAMES[1])
                 self.assertEqual(engine.import_document(doc),data)
-                self.assertFalse(any(f['editable'] for f in doc['fields']))
+                self.assertEqual(any(f['editable'] for f in doc['fields']),not doc['read_only'])
                 self.assertTrue(all(f.get('description') for f in doc['fields']))
                 for rom in doc['roms']:
                     for table in rom['tables']:

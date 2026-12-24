@@ -121,17 +121,18 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(self.doc.values(), original)
         self.assertFalse(any(b.automatically_changed for b in self.doc.bindings))
 
-    def test_modern_json_remains_readonly(self) -> None:
+    def test_modern_json_remains_readonly_outside_navi10(self) -> None:
         for path in sorted((ROOT / 'bios/json').glob('*.json')):
             data = json.loads(path.read_text())
             if data.get('format') != 'atombios-bios-v3':
                 continue
             with self.subTest(path=path.name):
                 doc = EditorDocument(data, path)
-                self.assertFalse(any(b.editable for b in doc.bindings))
+                writable = path.name.startswith('RX5700XT')
+                self.assertEqual(any(b.editable for b in doc.bindings), writable)
                 self.assertEqual(doc._automatic_values({}), {})
-                for graph in curves(doc):
-                    self.assertFalse(any(b.editable for b in graph.source_bindings(doc)))
+                self.assertEqual(any(b.editable for graph in curves(doc)
+                                     for b in graph.source_bindings(doc)), writable)
 
     def test_permissions_cannot_be_promoted_by_json(self) -> None:
         document = copy.deepcopy(self.doc.data)

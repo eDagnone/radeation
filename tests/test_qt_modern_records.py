@@ -28,7 +28,7 @@ class ModernRecordDocumentTests(unittest.TestCase):
                 self.assertEqual(len(doc.bindings), len(exported['fields']))
                 self.assertEqual(len(doc.by_key), len(doc.bindings))
                 self.assertFalse(any(b.key.startswith('powerplay/') for b in doc.bindings))
-                self.assertFalse(any(b.editable for b in doc.bindings))
+                self.assertEqual(any(b.editable for b in doc.bindings), 'RX5700XT' in name)
                 self.assertEqual(bool(curves(doc)), 'RX7700XT' not in name)
                 self.assertFalse(doc.dirty)
                 bindings = {b.entry['path']: b for b in doc.bindings}

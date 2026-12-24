@@ -50,7 +50,7 @@ Read-only values refresh immediately from the backend's generated ROM. For examp
 
 Selections throughout the application use the same dark-green highlight and light text.
 
-Double-click a writable value in **Overclocking** to edit it. Validation rejects the entire edit on error. Use Undo, Redo or Review changes in the toolbar. Tables show stored firmware values. Modern signed firmware remains read-only where required by the backend.
+Double-click a writable value in **Overclocking** to edit it. Validation rejects the entire edit on error. Use Undo, Redo or Review changes in the toolbar. Tables show stored firmware values. Modern firmware is read-only except for [selected Navi 10 fields](read-only-fields.md#navi-10-write-support).
 
 ## Automatic edit adjustments
 

@@ -56,7 +56,7 @@ To edit from the CLI, use the field list as a reference only.
 ./radeation-cli inspect edited.rom
 ```
 
-Keep the original ROM. The default save mode preserves bytes outside edited fields and required related changes. Existing output files require `--force`; output must differ from input. Modern read-only exports can be imported unchanged.
+Keep the original ROM. The default save mode preserves bytes outside edited fields and required related changes. Existing output files require `--force`; output must differ from input. Modern BIOSes are read-only and can be imported unchanged, except for [selected Navi 10 fields](docs/read-only-fields.md#navi-10-write-support).
 
 ## Subsystems
 

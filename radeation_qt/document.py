@@ -118,8 +118,9 @@ class EditorDocument:
         self.source_path = Path(source_path).resolve() if source_path else None
         # The backend reconstructs authoritative permissions from the embedded ROM.
         rom = engine.import_document(document)
-        from radeation_cli import gcn, rabit
-        decoder = {gcn.SCHEMA: gcn.source_bytes, rabit.SCHEMA: rabit.source_bytes,
+        from radeation_cli import gcn, modern, rabit
+        decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
+                   rabit.SCHEMA: rabit.source_bytes,
                    'atombios-json': engine.source_bytes}.get(document['format'])
         self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
         baseline = engine.export_document(rom)
@@ -485,6 +486,7 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
             visible_rows = rows if count is None else rows[:count]
             if not visible_rows or any(field not in row for row in visible_rows):
                 return
+            access = 'Editable' if any(row[field].editable for row in visible_rows) else 'Read-only'
             trace = TableRow('Stored/base voltage' if voltage else 'Stored frequency',
                               [RecordCell(None, row[field], i) for i, row in enumerate(visible_rows)],
                               scale, voltage)
@@ -492,7 +494,7 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
                 title + suffix, [], x_label,
                 index_x=True, traces=[trace],
                 sources=[b for row in rows for b in row.values()] + list(context),
-                note=f'Read-only {identity}. {note} These are stored BIOS values, not measured operating curves.'))
+                note=f'{access} {identity}. {note} These are stored BIOS values, not measured operating curves.'))
 
         if family == 'vega10':
             for section, field, title in (

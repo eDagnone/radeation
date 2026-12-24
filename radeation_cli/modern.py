@@ -1,16 +1,20 @@
-"""Read-only atomfirmware exports, including embedded option ROM instances.
+"""Atomfirmware exports, including embedded option ROM instances.
 
 Layouts follow Linux v6.18 drivers/gpu/drm/amd/include/atomfirmware.h.
 Signed firmware and flash-container redundancy are preserved without editing.
+Everything is read-only except the Navi 10 fields selected by modern_edit.
 """
 import base64
 import binascii
+import copy
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
 
 from .binary import BiosError, Image
-from .gcn import pci_images
+from . import modern_edit
+from .gcn import checksum, encode_field, pci_images
 from .gcn_fields import Fields
 
 SCHEMA = 'atombios-bios-v3'
@@ -258,17 +262,23 @@ def _decode(image, base, fields) -> None:
                 cursor += length
 
 
-def _decompiler(image, base, fields) -> dict:
+# Every edit exports the unchanged source again, so its analysis is worth keeping.
+@lru_cache(maxsize=4)
+def _analyze(rom: bytes, entry_context: tuple):
     from .atom_decompile import decompile_rom
     from .atom_meaning import analyze_meaning
+    program = decompile_rom(rom)
+    program.meaning = analyze_meaning(program, rom=rom, max_steps=100, entry_context=dict(entry_context))
+    return program, program.meaning.to_dict()
+
+
+def _decompiler(image, base, fields) -> dict:
     entry_context = dict(data_block=0, reg_block=0, fb_base=0, quotient=0, remainder=0, io_mode=0)
     try:
-        program = decompile_rom(image.data)
-        program.meaning = analyze_meaning(program, rom=image.data, max_steps=100,
-            entry_context=entry_context)
+        program, meaning = _analyze(bytes(image.data), tuple(entry_context.items()))
     except BiosError as error:
         return dict(available=False, reason=str(error))
-    meaning = program.meaning.to_dict()
+    meaning = copy.deepcopy(meaning)
     reads = []
     for key, read in meaning['rom_reads'].items():
         source = meaning['sources'][read['source']]
@@ -280,10 +290,10 @@ def _decompiler(image, base, fields) -> dict:
         for field in fields.items:
             if base <= field['offset'] < base+len(image.data) and field['offset'] < end and start < field['offset']+field['size']:
                 field.setdefault('command_consumers',[]).append(dict(table_index=entry['table_index'],instruction_offset=entry['instruction_offset'],read_offset=start,read_size=entry['size'],claim=read['claim']))
-    return dict(available=True, bytecode_complete=program.complete, analysis_step_limit=100, coverage=program.coverage,
+    return dict(available=True, bytecode_complete=program.complete, analysis_step_limit=100, coverage=copy.deepcopy(program.coverage),
                 entry_context=entry_context,
                 function_analysis=[dict(table_index=function.table_index, complete=function.complete,
-                                        limitations=function.limitations) for function in program.meaning.functions],
+                                        limitations=copy.deepcopy(function.limitations)) for function in program.meaning.functions],
                 rom_reads=reads, note='Conditional static may-read evidence from the repository decompiler, analyzing each root with the listed public-entry reset context; internal calls can inherit different contexts; offset and rom_offset are absolute source offsets; relative_rom_offset is relative to the embedded ROM chain. Read source_sha256 identifies that chain. Bytecode completeness does not imply semantic analysis completeness. This does not execute hardware or infer SMU policy.')
 
 
@@ -309,17 +319,51 @@ def export_document(data) -> dict:
     from .powerplay import modern_policy, modern_psp
     policies.extend(modern_psp.discover(data))
     powerplay = modern_policy.decode(data, policies, fields)
-    return dict(format=SCHEMA,backend='independent',read_only=True,read_only_reason=REASON,
+    document = dict(format=SCHEMA,backend='independent',read_only=True,read_only_reason=REASON,
                 source=dict(sha256=hashlib.sha256(data).hexdigest(),size=len(data),image_base64=base64.b64encode(data).decode()),
                 references=[REFERENCE, modern_policy.REFERENCE],roms=roms,powerplay=powerplay,fields=fields.items,
                 limitations=['Only explicitly supported table revisions receive named fields; every discovered table is also retained raw.',
                              'Only identified PowerPlay wrapper and SMU versions are decoded; unsupported policy bytes remain raw.',
                              'Multiple embedded ROMs are exported independently without selecting an active instance.'])
+    if modern_edit.unlock(data, instances, powerplay, fields.items):
+        document['read_only'] = False
+        del document['read_only_reason']
+        document['limitations'].append(modern_edit.SIGNATURE_NOTE)
+        straps_writable = any(f['editable'] for f in fields.items if f['group'] == 'memory_timings')
+        for rom in roms:
+            for table in rom['memory_timings']:
+                table['read_only'] = not straps_writable
+    return document
 
 
-def import_document(document, *, save_mode='lossless', timestamp=None):
-    if save_mode!='lossless' or timestamp is not None:
-        raise BiosError('Modern BIOS exports support unchanged lossless imports only')
+def _all_fields(document):
+    """Yield listed fields, then the copies nested in PowerPlay records."""
+    yield from document['fields']
+    for policy in document['powerplay']:
+        for section in policy.get('sections', {}).values():
+            for record in section['records']:
+                yield from record['fields'].values()
+
+
+def _locked(document) -> dict:
+    """Return the export as it was before any modern field became writable."""
+    from . import modern_memory
+    from .powerplay import modern_policy
+    document = copy.deepcopy(document)
+    if not document.get('read_only', True):
+        document.update(read_only=True, read_only_reason=REASON)
+        document['limitations'].remove(modern_edit.SIGNATURE_NOTE)
+        for rom in document['roms']:
+            for table in rom['memory_timings']:
+                table['read_only'] = True
+        for field in _all_fields(document):
+            if field['editable']:
+                policy = field['path'].startswith('powerplay/')
+                field.update(editable=False, reason=modern_policy.REASON if policy else modern_memory.REASON)
+    return document
+
+
+def source_bytes(document) -> bytes:
     source=document.get('source')
     if not isinstance(source,dict):
         raise BiosError('Missing BIOS source identity')
@@ -329,7 +373,65 @@ def import_document(document, *, save_mode='lossless', timestamp=None):
         raise BiosError('Invalid embedded BIOS image') from error
     if len(data)!=source.get('size') or hashlib.sha256(data).hexdigest()!=source.get('sha256'):
         raise BiosError('Embedded BIOS does not match source identity')
+    return data
+
+
+def _take_edits(document, baseline) -> tuple[dict, dict[str, int]]:
+    """Split a document into its unedited form and the requested values."""
+    document = copy.deepcopy(document)
+    originals = {field['path']: field for field in baseline['fields']}
+    edits = {}
+
+    def restore(field, *, nested: bool) -> None:
+        path, value = field['path'], field['value']
+        original = originals.get(path)
+        if original is None or value == original['value'] and type(value) is type(original['value']):
+            return
+        if not original['editable']:
+            raise BiosError(f'{path} is read-only')
+        if nested and (path not in edits or edits[path] != value):
+            raise BiosError(f'{path} differs from its entry in fields; edit that entry')
+        edits[path] = value
+        field['value'] = original['value']
+
+    try:
+        listed = {id(field) for field in document['fields']}
+        for field in document['fields']:
+            restore(field, nested=False)
+        # In memory the nested copies can be the same objects, already restored.
+        for field in _all_fields(document):
+            if id(field) not in listed:
+                restore(field, nested=True)
+    except (KeyError, TypeError, AttributeError) as error:
+        raise BiosError('Edit values in a complete modern BIOS export') from error
+    return document, edits
+
+
+def _apply(data: bytes, baseline: dict, edits: dict[str, int]) -> bytes:
+    result = bytearray(data)
+    for field in baseline['fields']:
+        if field['path'] in edits:
+            start, end = field['offset'], field['offset'] + field['size']
+            # Bitfields share registers, so encode against the bytes edited so far.
+            result[start:end], _ = encode_field(field, edits[field['path']], bytes(result[start:end]))
+    modern_edit.validate(baseline['fields'], edits)
+    return checksum(result, baseline['roms'][0]['pci_images'])
+
+
+def import_document(document, *, save_mode='lossless', timestamp=None):
+    if save_mode!='lossless' or timestamp is not None:
+        raise BiosError('Modern BIOS imports support lossless saves only')
+    data = source_bytes(document)
     baseline = export_document(data)
+    if _matches_import(document, baseline):
+        return data
+    # Exports made before write support have no writable fields and carry no edits.
+    if not baseline.get('read_only', True) and document.get('read_only') is False:
+        unedited, edits = _take_edits(document, baseline)
+        if not _matches_import(unedited, baseline):
+            raise BiosError('BIOS source or field metadata changed; edit values only')
+        return _apply(data, baseline, edits)
+    baseline = _locked(baseline)
     if _matches_import(document, baseline):
         return data
     from .powerplay import modern_policy
