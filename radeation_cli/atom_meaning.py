@@ -39,7 +39,7 @@ def _nodes(expr: Expr) -> int:
     return 1 + sum(_nodes(a) for a in expr.args)
 
 
-# Built constantly, and a frozen dataclass is several times slower to build. Facts are shared, so never modify one.
+# Not frozen, because that makes construction much slower. Facts are shared, so never modify one.
 @dataclass(slots=True)
 class ValueFact:
     bits: int = 32
