@@ -111,9 +111,11 @@ class DecompileCorpusTests(unittest.TestCase):
                 self.assertNotIn(digest, hashes)
                 hashes.add(digest)
                 module, function = ((combios_decompile, 'decompile') if name.startswith('R9700')
-                                    else (atom_decompile, 'decompile_rom'))
+                                    else (atom_decompile, 'decompile_rom') if name.startswith('RX7700')
+                                    else (atom_decompile, 'survey_rom'))
                 # Earlier tests may have opened this ROM. Drop their results to observe a first load.
                 atom_command_fields._literals.cache_clear()
+                atom_decompile.survey_table.cache_clear()
                 modern._analyze.cache_clear()
                 with patch.object(module, function, wraps=getattr(module, function)) as call:
                     document = EditorDocument.load(path)

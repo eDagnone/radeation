@@ -13,6 +13,7 @@ class DecompiledControlTests(unittest.TestCase):
     def setUp(self) -> None:
         # Some tests observe or replace the decompiler, so none may start from a cached result.
         atom_command_fields._literals.cache_clear()
+        atom_decompile.survey_table.cache_clear()
 
     def load(self, name: str = 'RX580.Asus.8192.170328.rom') -> tuple[bytes, dict]:
         data = (ROOT / 'bios' / name).read_bytes()
@@ -23,7 +24,7 @@ class DecompiledControlTests(unittest.TestCase):
                      'X1800XT.PowerColor.256.051123.rom'):
             with self.subTest(name=name):
                 data = (ROOT / 'bios' / name).read_bytes()
-                with patch.object(atom_decompile, 'decompile_rom', wraps=atom_decompile.decompile_rom) as decompile:
+                with patch.object(atom_decompile, 'survey_rom', wraps=atom_decompile.survey_rom) as decompile:
                     doc = engine.export_document(data)
                 self.assertTrue(decompile.called)
                 self.assertTrue(doc['decompiler']['available'])
@@ -111,7 +112,7 @@ class DecompiledControlTests(unittest.TestCase):
             self.assertEqual(engine.import_document(doc), data)
 
     def test_decompiler_failure_keeps_existing_fields_available(self) -> None:
-        with patch.object(atom_decompile, 'decompile_rom', side_effect=BiosError('bad command')):
+        with patch.object(atom_decompile, 'survey_rom', side_effect=BiosError('bad command')):
             _, doc = self.load()
         self.assertFalse(doc['decompiler']['available'])
         self.assertTrue(any(f['editable'] for f in doc['fields']))
