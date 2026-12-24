@@ -62,6 +62,15 @@ To edit from the CLI, use the field list as a reference only.
 
 Keep the original ROM. The default save mode preserves bytes outside edited fields and required related changes. Existing output files require `--force`; output must differ from input. Modern BIOSes are read-only and can be imported unchanged, except for [selected Navi 10 fields](docs/read-only-fields.md#navi-10-write-support).
 
+## Tests
+
+```sh
+.venv/bin/python -m tests              # All tests, one process per core
+.venv/bin/python -m tests test_rabit   # Only these modules, classes or methods
+```
+
+Failures are printed in full. Most tests need the BIOS files in `bios/`, which are not part of the repository.
+
 ## Subsystems
 
 - **Desktop editor** — Qt tables, curves, undo/redo, and change review.
