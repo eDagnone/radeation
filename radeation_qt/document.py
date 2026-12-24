@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 
 from radeation_cli import engine, project as projects
 
@@ -83,9 +84,18 @@ class ValueChange:
 
 
 @dataclass(frozen=True)
+class DerivedState:
+    """What the engine derives from the requested values, for the fields one edit affects."""
+    generated: dict[str, object]
+    constraints: dict[str, dict]
+
+
+@dataclass(frozen=True)
 class EditCommand:
     label: str
     changes: list[ValueChange]
+    before: DerivedState
+    after: DerivedState
 
 
 POWER_LIMITS = {
@@ -113,22 +123,76 @@ def storage_maximum(entry: dict) -> int:
     return (1 << (bits - int(entry.get('signed', False)))) - 1
 
 
+def _category(key: str, group: str, tab: str | None) -> str:
+    group = group.lower()
+    if 'power' in group or tab == 'Performance':
+        return 'PowerPlay'
+    if key.startswith('vram/') or group.startswith(('memory', 'vram')) or tab in ('MemAdjustment', 'MemInfo'):
+        return 'Memory timings'
+    return 'Other fields'
+
+
+def _constraints(entry: dict) -> dict:
+    return {key: entry[key] for key in ('allowed_values', 'choices') if key in entry}
+
+
+def _set_constraints(entry: dict, constraints: dict) -> None:
+    entry.pop('allowed_values', None)
+    entry.pop('choices', None)
+    entry.update(constraints)
+
+
+def _editable_copy(export: dict) -> dict:
+    """Copy the field entries, which the editor changes. Everything else stays shared with the export."""
+    copies = {id(field): dict(field) for field in export.get('fields', [])}
+
+    def record_copy(record: dict) -> dict:
+        # Modern PowerPlay records hold the same entries as the field list.
+        return dict(record, fields={name: copies.get(id(entry)) or dict(entry)
+                                    for name, entry in record['fields'].items()})
+
+    def powerplay_copy(powerplay: dict) -> dict:
+        sections = {}
+        for name, shape in powerplay['sections'].items():
+            sections[name] = dict(shape, records=[record_copy(record) for record in shape['records']])
+            if shape.get('header'):
+                sections[name]['header'] = record_copy(shape['header'])
+        return dict(powerplay, sections=sections)
+
+    document = dict(export)
+    if 'fields' in export:
+        document['fields'] = [copies[id(field)] for field in export['fields']]
+    powerplay = export.get('powerplay')
+    if isinstance(powerplay, list):
+        document['powerplay'] = [powerplay_copy(policy) for policy in powerplay]
+    elif powerplay:
+        document['powerplay'] = powerplay_copy(powerplay)
+    return document
+
+
 class EditorDocument:
     def __init__(self, document: dict, source_path: str | Path | None = None, *,
-                 source_export: dict | None = None) -> None:
-        """source_export is a trusted engine.export_document() of the document's own ROM."""
+                 rom: bytes | None = None) -> None:
+        """Pass rom only when document is this process's own engine.export_document(rom).
+
+        Such an export needs no validation. Every other document is imported and checked.
+        """
         self.source_path = Path(source_path).resolve() if source_path else None
-        # The backend reconstructs authoritative permissions from the embedded ROM.
-        rom = engine.import_document(document, baseline=source_export)
-        from radeation_cli import gcn, modern, rabit
-        decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
-                   rabit.SCHEMA: rabit.source_bytes,
-                   'atombios-json': engine.source_bytes}.get(document['format'])
-        self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
-        unchanged = rom == self.original_rom
-        baseline = source_export if unchanged and source_export else engine.export_document(rom)
+        if rom is not None:
+            unchanged, baseline = True, document
+            self._source = projects.FirmwareSource(rom)
+        else:
+            # The backend reconstructs authoritative permissions from the embedded ROM.
+            rom = engine.import_document(document)
+            from radeation_cli import gcn, modern, rabit
+            decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
+                       rabit.SCHEMA: rabit.source_bytes,
+                       'atombios-json': engine.source_bytes}.get(document['format'])
+            self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
+            unchanged = rom == self.original_rom
+            baseline = engine.export_document(rom)
         # Every edit is checked against the source again. Nothing may modify this export.
-        self._source_export = baseline if unchanged else source_export
+        self._source_export = baseline if unchanged else None
         if (baseline.get('format') == 'atombios-rabit-v1'
                 or isinstance(baseline.get('powerplay'), list)
                 or ('powerplay' not in document and 'powerplay' in baseline)):
@@ -137,11 +201,13 @@ class EditorDocument:
         if baseline.get('format') == 'atombios-rabit-v1':
             from radeation_cli.legacy_tv import legacy_hardware
             self.legacy_tv = legacy_hardware(rom, baseline['bios'])
-        self.data = copy.deepcopy(document)
-        present = {str(field['path']) for field in self.data.get('fields', [])}
-        self.data.setdefault('fields', []).extend(copy.deepcopy(field) for field in baseline.get('fields', [])
-                                                  if str(field['path']) not in present)
+        self.data = _editable_copy(document) if document is baseline else copy.deepcopy(document)
+        fields = {str(field['path']): field for field in self.data.setdefault('fields', [])}
         authoritative = {str(f['path']): f for f in baseline.get('fields', [])}
+        for path, field in authoritative.items():
+            if path not in fields:
+                fields[path] = dict(field)
+                self.data['fields'].append(fields[path])
         # Preserve firmware record order even when an imported JSON field list is reordered.
         self.timing_paths = [key for key in authoritative if key.startswith((
             "memory/modules/module_", "memory/clock_timings/", "vram/mem_clk_patch/rows/"))]
@@ -157,58 +223,59 @@ class EditorDocument:
                                 f'pp/{instance}/{section}/{index}/{name}', name,
                                 f'{instance} / {section} / {index}')
         self.bindings = []
+        self.preview_values = {}
         self.listeners = []
         self.undo_stack = []
         self.redo_stack = []
-        fields = {str(field['path']): field for field in self.data.get('fields', [])}
         for path in [*(path for path in fields if path not in policy_bindings), *policy_bindings]:
             field = fields[path]
-            key = path
             auth = authoritative.get(path, {})
-            name = auth.get('name', path)
-            group = auth.get('group', ' / '.join(filter(None, (auth.get('tab'), auth.get('function')))) or 'Fields')
-            category = 'Memory timings' if key.startswith('vram/') or group.lower().startswith(('memory', 'vram')) or auth.get('tab') in ('MemAdjustment', 'MemInfo') else 'Other fields'
-            if 'power' in group.lower() or auth.get('tab') == 'Performance':
-                category = 'PowerPlay'
-            category = auth.get('category', category)
             if path in policy_bindings:
                 key, name, group = policy_bindings[path]
                 category = 'PowerPlay'
-            metadata = {k: v for k, v in auth.items() if k != 'value'}
+            else:
+                key = path
+                name = auth.get('name', path)
+                group = (auth['group'] if 'group' in auth else
+                         ' / '.join(filter(None, (auth.get('tab'), auth.get('function')))) or 'Fields')
+                category = auth['category'] if 'category' in auth else _category(key, group, auth.get('tab'))
+            value = field['value']
             for constraint in ('allowed_values', 'choices'):
                 field.pop(constraint, None)
             if path.startswith('board/tables/3/timings/') and auth.get('editable'):
                 field.pop('reason', None)
-            field.update(metadata)
+            field.update(auth, value=value)
             self.bindings.append(FieldBinding(key, field, name, group, category,
-                                              bool(auth.get('editable')), copy.deepcopy(field['value'])))
+                                              bool(auth.get('editable')), value, self.preview_values))
         if isinstance(pp, dict) and isinstance(pp.get('sections'), dict):
             for section, shape in pp['sections'].items():
                 baseline_shape = baseline.get('powerplay', {}).get('sections', {}).get(section, {})
                 records = [('header', shape['header'])] if shape.get('header') else []
                 records += [(str(i), r) for i, r in enumerate(shape.get('records', []))]
                 for index, record in records:
+                    baseline_record = (baseline_shape.get('header', {}) if index == 'header'
+                                       else baseline_shape.get('records', [])[int(index)])
+                    baseline_fields = baseline_record.get('fields', {})
                     for name, entry in record['fields'].items():
-                        baseline_record = (baseline_shape.get('header', {}) if index == 'header'
-                                           else baseline_shape.get('records', [])[int(index)])
-                        auth = baseline_record.get('fields', {}).get(name, {})
+                        auth = baseline_fields.get(name, {})
                         for key in ('allowed_values', 'choices'):
                             entry.pop(key, None)
                             if key in auth:
-                                entry[key] = copy.deepcopy(auth[key])
+                                entry[key] = auth[key]
                         structural = (section in ('header', 'extended_header') and name.endswith('Offset') and name != 'UlvVoltageOffset') or name in {
                             'StructureSize', 'FormatRevision', 'ContentRevision', 'DataRevision', 'TableRevision', 'TableSize', 'FormatID', 'Size', 'RevId', 'NumEntries', 'EntrySize', 'NumStates', 'NumDPMLevels', 'StateEntrySize', 'ClockInfoSize', 'NonClockSize', 'NumCustomThermalPolicy'}
                         editable = not structural and not name.startswith(('Reserved', 'Padding')) and not (section == 'sclk_dependency' and name == 'VddInd')
                         self.bindings.append(FieldBinding(f'pp/{section}/{index}/{name}', entry, name,
-                                                         f'{section} / {index}', 'PowerPlay', editable, entry['value']))
+                                                         f'{section} / {index}', 'PowerPlay', editable, entry['value'],
+                                                         self.preview_values))
         self.by_key = {b.key: b for b in self.bindings}
-        self.preview_values = self._generated_values(self._effective_fields(baseline))
-        for binding in self.bindings:
-            binding.preview_values = self.preview_values
-            binding.original = copy.deepcopy(binding.value)
+        if document is not baseline:
+            self.preview_values.update(self._generated_values(self._effective_fields(baseline)))
+            for key, value in self.preview_values.items():
+                self.by_key[key].original = value
+        self._values = {b.key: b.original for b in self.bindings}
         self.saved_values = self.values()
-        self._source_values = ({b.key: copy.deepcopy(b.entry['value']) for b in self.bindings}
-                               if unchanged else None)
+        self._source_values = {b.key: b.entry['value'] for b in self.bindings} if unchanged else None
 
     @property
     def original_rom(self) -> bytes:
@@ -224,8 +291,7 @@ class EditorDocument:
 
     @classmethod
     def _from_rom(cls, raw: bytes, path: str | Path | None = None) -> EditorDocument:
-        export = engine.export_document(raw)
-        return cls(export, path, source_export=export)
+        return cls(engine.export_document(raw), path, rom=raw)
 
     @classmethod
     def from_project(cls, project: dict, path=None) -> EditorDocument:
@@ -251,11 +317,12 @@ class EditorDocument:
         return self._source.serialize(projects.changes(self.bindings, self._source_values))
 
     def values(self) -> dict[str, object]:
-        return {b.key: copy.deepcopy(b.value) for b in self.bindings}
+        # The engine only accepts int, str and None, so no value can be modified in place.
+        return dict(self._values)
 
     @property
     def dirty(self) -> bool:
-        return self.values() != self.saved_values
+        return self._values != self.saved_values
 
     def notify(self) -> None:
         for listener in self.listeners:
@@ -279,7 +346,8 @@ class EditorDocument:
                 and (not b.editable or (b.key.startswith('pp/vddc_sclk_dependency/')
                                        and b.name == 'Clock'))}
 
-    def _apply_values(self, states: list[tuple[FieldBinding, ValueState]]) -> None:
+    def _apply_values(self, states: list[tuple[FieldBinding, ValueState]]) -> tuple[DerivedState, DerivedState]:
+        """Validate new values and apply them. Return the affected derived state before and after."""
         previous = [(binding, binding.entry['value']) for binding, _ in states]
         try:
             for binding, state in states:
@@ -291,17 +359,35 @@ class EditorDocument:
             for binding, value in previous:
                 binding.entry['value'] = value
             raise
-        for binding, state in states:
-            binding.automatic = state.automatic
+        generated = {key for key, _ in self.preview_values.items() ^ preview.items()}
+        before = DerivedState({key: self.preview_values[key] for key in generated if key in self.preview_values}, {})
+        after = DerivedState({key: preview[key] for key in generated if key in preview}, {})
         for binding in self.bindings:
-            entry = fields.get(binding.key)
-            if entry is not None:
-                for key in ('allowed_values', 'choices'):
-                    binding.entry.pop(key, None)
-                    if key in entry:
-                        binding.entry[key] = copy.deepcopy(entry[key])
-        self.preview_values.clear()
-        self.preview_values.update(preview)
+            entry, refreshed = binding.entry, fields.get(binding.key)
+            if refreshed is None or not ('choices' in entry or 'choices' in refreshed
+                                         or 'allowed_values' in entry or 'allowed_values' in refreshed):
+                continue
+            old, new = _constraints(entry), _constraints(refreshed)
+            if old != new:
+                before.constraints[binding.key], after.constraints[binding.key] = old, new
+            else:
+                _set_constraints(entry, old)
+        self._restore(states, before, after)
+        return before, after
+
+    def _restore(self, states: list[tuple[FieldBinding, ValueState]],
+                 current: DerivedState, target: DerivedState) -> None:
+        """Move to values the engine has already accepted, with what it derived from them."""
+        for binding, state in states:
+            binding.entry['value'] = state.value
+            binding.automatic = state.automatic
+        for key in current.generated:
+            del self.preview_values[key]
+        self.preview_values.update(target.generated)
+        for key, constraints in target.constraints.items():
+            _set_constraints(self.by_key[key].entry, constraints)
+        for key in {binding.key for binding, _ in states} | current.generated.keys() | target.generated.keys():
+            self._values[key] = self.by_key[key].value
 
     def set_values(self, proposals: Mapping[str, object], label: str = 'Edit') -> bool:
         direct = {}
@@ -324,34 +410,34 @@ class EditorDocument:
         changes = []
         for key, after in states.items():
             binding = self.by_key[key]
-            before = ValueState(copy.deepcopy(binding.entry['value']), binding.automatic)
+            before = ValueState(binding.entry['value'], binding.automatic)
             if before != after or type(before.value) is not type(after.value):
                 changes.append(ValueChange(binding, before, after))
         if changes:
-            self._apply_values([(change.binding, change.after) for change in changes])
-            self.undo_stack.append(EditCommand(label, changes))
+            derived = self._apply_values([(change.binding, change.after) for change in changes])
+            self.undo_stack.append(EditCommand(label, changes, *derived))
             self.redo_stack.clear()
             self.notify()
         return bool(changes)
 
     def undo(self) -> None:
         if self.undo_stack:
-            command = self.undo_stack[-1]
-            self._apply_values([(change.binding, change.before) for change in command.changes])
-            self.undo_stack.pop()
+            command = self.undo_stack.pop()
+            self._restore([(change.binding, change.before) for change in command.changes],
+                          command.after, command.before)
             self.redo_stack.append(command)
             self.notify()
 
     def redo(self) -> None:
         if self.redo_stack:
-            command = self.redo_stack[-1]
-            self._apply_values([(change.binding, change.after) for change in command.changes])
-            self.redo_stack.pop()
+            command = self.redo_stack.pop()
+            self._restore([(change.binding, change.after) for change in command.changes],
+                          command.before, command.after)
             self.undo_stack.append(command)
             self.notify()
 
     def changes(self) -> list[tuple[FieldBinding, object, object]]:
-        return [(b, b.original, b.value) for b in self.bindings if b.value != b.original]
+        return [(b, b.original, b.value) for b in self.bindings if self._values[b.key] != b.original]
 
     def save(self, path: str | Path, rom: bool = False) -> None:
         path = Path(path).resolve()
@@ -374,38 +460,59 @@ class EditorDocument:
         self.saved_values = self.values()
         self.notify()
 
-    def _automatic_values(self, direct: Mapping[str, object]) -> dict[str, int]:
-        values = {binding.key: direct.get(binding.key, binding.value) for binding in self.bindings}
-        proposals = {}
+    @cached_property
+    def _automatic_rules(self) -> list[tuple[str, FieldBinding, list[str]]]:
+        """Each field that edits adjust: its rule, its binding and the fields the rule reads."""
+        clocks = {}
+        for binding in self.bindings:
+            parts = binding.key.split('/')
+            if parts[0] == 'pp':
+                clocks.setdefault((*parts[1:-3], parts[-3], binding.name), []).append(binding.key)
+        rules = []
         for binding in self.bindings:
             if not binding.editable:
                 continue
             parts = binding.key.split('/')
             if parts[0] == 'pp':
                 section = parts[-3]
-                instance = parts[1:-3]
                 if binding.name in POWER_LIMITS.get(section, set()):
-                    proposals[binding.key] = ((storage_maximum(binding.entry) - 1)
-                                              * binding.entry.get('divisor', 1))
-                pair = CLOCK_PAIRS.get((section, binding.name))
-                if pair:
-                    clocks = [values[field.key] for field in self.bindings
-                              if field.key.split('/')[0] == 'pp'
-                              and field.key.split('/')[1:-3] == instance
-                              and field.key.split('/')[-3] in pair[0] and field.name == pair[1]
-                              and isinstance(values[field.key], int)]
-                    if clocks:
-                        ceiling = storage_maximum(binding.entry) * binding.entry.get('divisor', 1)
-                        headroom = (max(clocks) * 120 + 99) // 100
-                        proposals[binding.key] = min(ceiling, max(values[binding.key], headroom))
-            if (binding.group == 'ASIC_InternalSS_Info' and binding.name == 'percentage'):
-                clock = self.by_key.get(binding.key.rsplit('/', 1)[0] + '/ClockIndication')
-                if clock is not None and values[clock.key] in (1, 2):
-                    proposals[binding.key] = 0
+                    rules.append(('maximum', binding, []))
+                sections, clock = CLOCK_PAIRS.get((section, binding.name), ((), ''))
+                sources = [key for source in sections
+                           for key in clocks.get((*parts[1:-3], source, clock), [])]
+                if sources:
+                    rules.append(('headroom', binding, sources))
+            if binding.group == 'ASIC_InternalSS_Info' and binding.name == 'percentage':
+                clock = binding.key.rsplit('/', 1)[0] + '/ClockIndication'
+                if clock in self.by_key:
+                    rules.append(('spread', binding, [clock]))
             if binding.key in ('firmware/FirmwareCapability/MemoryClockSS_Support',
                                'firmware/FirmwareCapability/EngineClockSS_Support'):
-                proposals[binding.key] = 0
-        return {key: value for key, value in proposals.items() if value != values[key]}
+                rules.append(('off', binding, []))
+        return rules
+
+    def _automatic_values(self, direct: Mapping[str, object]) -> dict[str, int]:
+        def current(key: str) -> object:
+            return direct[key] if key in direct else self.by_key[key].value
+
+        proposals = {}
+        for rule, binding, sources in self._automatic_rules:
+            if rule == 'maximum':
+                value = (storage_maximum(binding.entry) - 1) * binding.entry.get('divisor', 1)
+            elif rule == 'headroom':
+                clocks = [clock for clock in map(current, sources) if isinstance(clock, int)]
+                if not clocks:
+                    continue
+                ceiling = storage_maximum(binding.entry) * binding.entry.get('divisor', 1)
+                headroom = (max(clocks) * 120 + 99) // 100
+                value = min(ceiling, max(current(binding.key), headroom))
+            elif rule == 'spread' and current(sources[0]) not in (1, 2):
+                continue
+            else:
+                value = 0
+            if value != current(binding.key):
+                proposals[binding.key] = value
+        return proposals
 
 
 @dataclass
