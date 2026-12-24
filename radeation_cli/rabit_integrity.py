@@ -196,7 +196,8 @@ def _rol(value, shift):
     return ((value << shift) | (value >> (32 - shift))) & _MASK
 
 
-def _sha0(data):
+@lru_cache(maxsize=4)
+def _sha0(data: bytes) -> bytes:
     state = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]
     size = len(data)
     data = data + b'\x80' + b'\0' * ((55 - size) % 64) + struct.pack('>Q', 8 * size)
@@ -298,9 +299,8 @@ class _Rom:
         return _sha0(b''.join(parts))[:16]
 
 
-def _secure_key(rom):
-    digest = rom.digest()
-    stored = rom.check(rom.crc + 12, 16)
+@lru_cache(maxsize=4)
+def _secure_key(stored: bytes, digest: bytes) -> bytes:
     for seed in range(255):
         candidate = _key(seed)
         if _des(stored, candidate, False) == digest:
@@ -309,8 +309,17 @@ def _secure_key(rom):
 
 
 def _rotate_checksum(data):
+    # Each byte is rotated by its distance from the end, so bytes 32 apart share
+    # a rotation. XOR the image down to 32 bytes before rotating.
+    folded = int.from_bytes(data, 'big')
+    bits = 256
+    while bits < folded.bit_length():
+        bits *= 2
+    while bits > 256:
+        bits //= 2
+        folded = (folded >> bits) ^ (folded & ((1 << bits) - 1))
     value = 0
-    for byte in data:
+    for byte in folded.to_bytes(32, 'big'):
         value = _rol(value, 1) ^ byte
     return value
 
@@ -328,7 +337,7 @@ def normalize(data: bytes, source: bytes | None = None) -> bytes:
         raise BiosError('RaBiT integrity source has a different ROM layout')
     result = bytearray(data)
     if original.secure():
-        key = _secure_key(original)
+        key = _secure_key(bytes(original.check(rom.crc + 12, 16)), original.digest())
         result[rom.crc + 12:rom.crc + 28] = _des(rom.digest(), key)
     elif rom.secure():
         raise BiosError('RaBiT SecureVBIOS state differs from the source')
