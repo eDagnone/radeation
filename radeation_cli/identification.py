@@ -34,7 +34,7 @@ def _strings(data: bytes | bytearray, image: Image) -> list[tuple[int, int]]:
 def _add(fields: list[dict], index: int, name: str, offset: int, kind: str = 'string') -> dict:
     field = dict(path=[0, 90, index], tab='ID', function='BIOS Identifications',
                  name=name, offset=offset, kind=kind, radix=10, choices=[], ext_flags=0,
-                 supported=True, read_only=False, unsupported_reason='', optional=True)
+                 supported=True, read_only=False, unsupported_reason='')
     fields.append(field)
     return field
 

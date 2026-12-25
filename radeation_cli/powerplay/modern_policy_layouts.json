@@ -4399,7 +4399,6 @@
           "size": 4
         }
       ],
-      "legacy": false,
       "wrapper_revision": 2,
       "nested_revisions": {
         "power_saving_clock/revision": 1,
@@ -10702,7 +10701,6 @@
           "description": "In mV(Q2)",
           "offset": 898,
           "size": 2,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -10711,7 +10709,6 @@
           "description": "In mV(Q2)",
           "offset": 900,
           "size": 2,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -10720,7 +10717,6 @@
           "description": "In mV(Q2)",
           "offset": 902,
           "size": 2,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -10729,7 +10725,6 @@
           "description": "In mV(Q2)",
           "offset": 904,
           "size": 2,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -10738,7 +10733,6 @@
           "description": "In mV(Q2)",
           "offset": 906,
           "size": 2,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12430,7 +12424,6 @@
           "encoding": "float32",
           "offset": 1514,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12440,7 +12433,6 @@
           "encoding": "float32",
           "offset": 1518,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12450,7 +12442,6 @@
           "encoding": "float32",
           "offset": 1522,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12460,7 +12451,6 @@
           "encoding": "float32",
           "offset": 1526,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12470,7 +12460,6 @@
           "encoding": "float32",
           "offset": 1530,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12480,7 +12469,6 @@
           "encoding": "float32",
           "offset": 1534,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12490,7 +12478,6 @@
           "encoding": "float32",
           "offset": 1538,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12500,7 +12487,6 @@
           "encoding": "float32",
           "offset": 1542,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12510,7 +12496,6 @@
           "encoding": "float32",
           "offset": 1546,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12520,7 +12505,6 @@
           "encoding": "float32",
           "offset": 1550,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12530,7 +12514,6 @@
           "encoding": "float32",
           "offset": 1554,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12540,7 +12523,6 @@
           "encoding": "float32",
           "offset": 1558,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12550,7 +12532,6 @@
           "encoding": "float32",
           "offset": 1562,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12560,7 +12541,6 @@
           "encoding": "float32",
           "offset": 1566,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -12570,7 +12550,6 @@
           "encoding": "float32",
           "offset": 1570,
           "size": 4,
-          "legacy": false,
           "reference": "https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu11_driver_if_sienna_cichlid.h"
         },
         {
@@ -21665,7 +21644,6 @@
           "size": 1
         }
       ],
-      "legacy": false,
       "wrapper_revision": 2,
       "nested_revisions": {
         "power_saving_clock/revision": 1,

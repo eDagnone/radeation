@@ -123,7 +123,7 @@ def refresh_fields(image, fields, expected_tables):
                          low_bit=spec.low, high_bit=spec.low + spec.bits - 1,
                          ext_flags=0,
                          supported=True, read_only=False, unsupported_reason='', choices=[],
-                         anchor=['command', 57, spec.relative], optional=True)
+                         anchor=['command', 57, spec.relative])
             fields.append(field)
         field.update(supported=True, read_only=False, unsupported_reason='',
                      unit=spec.unit, description=spec.description, bits=spec.bits,

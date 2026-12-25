@@ -1,10 +1,9 @@
 """Early fan controls retain bounded owners through real ROM round trips."""
 import copy
-import json
 from pathlib import Path
 import unittest
 
-from radeation_cli import engine, rabit
+from radeation_cli import engine
 from radeation_cli.binary import BiosError, Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,41 +20,6 @@ def fan_fields(document: dict) -> list[dict]:
 
 
 class EarlyFanParametersTests(unittest.TestCase):
-
-    def test_historical_atom_export_preserves_edits_and_current_validation(self) -> None:
-        source = data_for('X1800XT.PowerColor.256.051123.rom')
-        previous = rabit.export_document(source)
-        previous.pop('decompiler')
-        previous['fields'] = json.loads((ROOT / 'tests/fixtures/x1800-previous-fields.json').read_text())
-        self.assertEqual(rabit.import_document(previous), source)
-        previous['bios'].pop('radedit')
-        self.assertEqual(rabit.import_document(previous), source)
-        forged_layout = copy.deepcopy(previous)
-        forged_layout['bios']['radedit'] = {}
-        with self.assertRaises(BiosError):
-            rabit.import_document(forged_layout)
-        edited = copy.deepcopy(previous)
-        field = next(field for field in edited['fields'] if field['path'] == 'features.fan.2.temperature')
-        field['value'] = 67
-        reopened = rabit.export_document(rabit.import_document(edited))
-        self.assertEqual(next(field['value'] for field in reopened['fields']
-                              if field['path'] == 'features.fan.2.temperature'), 67)
-        for path, value in (('firmware.asic_max_engine_clock', 1),
-                            ('memory.profiles.0.timings.tcl', 32),
-                            ('features.fan.2.temperature', True)):
-            invalid = copy.deepcopy(previous)
-            field = next(field for field in invalid['fields'] if field['path'] == path)
-            field['value'] = value
-            with self.subTest(path=path), self.assertRaises(BiosError):
-                rabit.import_document(invalid)
-        for key, value in (('offset', 1), ('name', 'invented'),
-                           ('description', 'invented'), ('editable', 0)):
-            forged = copy.deepcopy(previous)
-            field = next(field for field in forged['fields']
-                         if field['path'] == 'firmware.max_engine_clock')
-            field[key] = value
-            with self.subTest(key=key), self.assertRaises(BiosError):
-                rabit.import_document(forged)
 
     def test_combined_scalar_and_disjoint_bit_edits_change_only_intended_bits(self) -> None:
         for name in CASES:

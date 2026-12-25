@@ -188,7 +188,7 @@ def _export_legacy(data: bytes, schema: dict) -> dict:
         value = codec.read(data, field) if supported else None
         entry = {key: field[key] for key in ('path', 'tab', 'function', 'name', 'kind', 'choices')}
         entry.update(value=value, editable=supported and not field['read_only'])
-        for key in ('unit', 'description', 'bits', 'source', 'optional', 'allowed_values', 'reason'):
+        for key in ('unit', 'description', 'bits', 'source', 'allowed_values', 'reason'):
             if key in field:
                 entry[key] = field[key]
         if not supported:
@@ -245,8 +245,7 @@ def changes(document: dict, baseline: dict) -> list[tuple[list[int], object]]:
             if not original['editable']:
                 raise BiosError(f"{original['name']} is read-only or unsupported")
             edits.append((path, field['value']))
-    if set(expected) - seen - {key for key, field in expected.items() if field.get('optional')
-                                   and not ('decompiler' in document and key[0] == 99)}:
+    if set(expected) - seen:
         raise BiosError('Fields are missing; edit values in a complete exported document')
     return edits
 

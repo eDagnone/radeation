@@ -69,7 +69,7 @@ def append_legacy(data: bytes, schema: dict) -> dict:
                      function=row['group'].split(' / ', 1)[1], name=row['name'],
                      offset=row['offset'], kind={1:'u8', 2:'u16', 4:'u32'}[row['size']],
                      bits=row['bits'], choices=[], ext_flags=0, supported=True, read_only=not row['editable'],
-                     unsupported_reason='', optional=True, source=row['source'],
+                     unsupported_reason='', source=row['source'],
                      description=row['description'], anchor=['command', row['table_index'],
                                                             row['source']['relative']])
         if 'unit' in row:

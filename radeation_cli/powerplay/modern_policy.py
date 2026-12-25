@@ -35,7 +35,7 @@ def _record_field(sections, field) -> None:
     record[name] = field
 
 
-def decode(data, descriptors, fields, *, _legacy: bool = False):
+def decode(data, descriptors, fields):
     result = []
     for descriptor in descriptors:
         start, size = descriptor['offset'], descriptor['size']
@@ -48,8 +48,7 @@ def decode(data, descriptors, fields, *, _legacy: bool = False):
         table = dict(descriptor, format=revision[0], revision=revision[1],
                      raw_hex=raw.hex(), sections={}, decoded_sections=[], limitations=[])
         result.append(table)
-        layout = next((item for item in LAYOUTS.values() if revision in item.get('revisions', [item['revision']])
-                       and (not _legacy or item.get('legacy', True) and revision == item['revision'])), None)
+        layout = next((item for item in LAYOUTS.values() if revision in item.get('revisions', [item['revision']])), None)
         if not layout:
             table['limitations'].append('Unsupported PowerPlay table revision; retained raw.')
             continue
@@ -62,7 +61,7 @@ def decode(data, descriptors, fields, *, _legacy: bool = False):
 
         def add_layout(definition, relative=0, prefix='', select=lambda field: True) -> None:
             for member in definition['fields']:
-                if not select(member) or _legacy and not member.get('legacy', True):
+                if not select(member):
                     continue
                 offset = relative + member['offset']
                 if offset < 0 or offset + member['size'] > size:
@@ -78,9 +77,9 @@ def decode(data, descriptors, fields, *, _legacy: bool = False):
                 if member['type']=='float':
                     # Preserve bits, including NaNs, rather than inserting non-JSON numeric values.
                     field['description'] += ' IEEE-754 float32; value preserves the raw 32-bit encoding.'
-                if 'bit_names' in member and not _legacy:
+                if 'bit_names' in member:
                     field['bit_names'] = dict(member['bit_names'])
-                if member.get('encoding') == 'float32' and not _legacy:
+                if member.get('encoding') == 'float32':
                     number = struct.unpack('<f', raw[offset:offset + 4])[0]
                     field['encoding'] = 'float32'
                     field['decoded_value'] = ('NaN' if math.isnan(number) else

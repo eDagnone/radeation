@@ -72,50 +72,6 @@ class EarlyReadonlyTests(unittest.TestCase):
         with self.assertRaisesRegex(BiosError, 'read-only'):
             rabit.import_document(document)
 
-    def previous_export(self):
-        document = copy.deepcopy(self.original)
-        for entry in document['fields']:
-            path = entry['path']
-            if path in ('firmware.max_engine_clock', 'firmware.max_memory_clock'):
-                entry['editable'] = False
-            if path == 'firmware.asic_max_engine_clock':
-                entry.pop('reason')
-            if path.startswith('powerplay.'):
-                name = path.rsplit('.', 1)[1]
-                if name in ('misc', 'voltage_mv', 'minimum_temperature',
-                            'maximum_temperature', 'pcie_lanes'):
-                    entry['editable'] = False
-                    entry.pop('reason', None)
-                    entry.pop('allowed_values', None)
-        return document
-
-    def test_previous_access_metadata_supports_noop_and_value_edits(self) -> None:
-        document = self.previous_export()
-        self.assertEqual(rabit.import_document(document), self.source)
-        changes = {'firmware.max_engine_clock': 70001,
-                   'powerplay.0.minimum_temperature': 25,
-                   'powerplay.0.maximum_temperature': 110,
-                   'powerplay.0.pcie_lanes': 8}
-        for path, value in changes.items():
-            field(document, path)['value'] = value
-        reopened = rabit.export_document(rabit.import_document(document))
-        for path, value in changes.items():
-            self.assertEqual(field(reopened, path)['value'], value)
-
-    def test_previous_metadata_does_not_authorize_tampering_or_locked_edits(self) -> None:
-        for key, value in (('offset', 1000), ('size', 2), ('kind', 'bytes'),
-                           ('editable', 'true'), ('editable', 0), ('reason', 'invented')):
-            document = self.previous_export()
-            field(document, 'powerplay.0.minimum_temperature')[key] = value
-            with self.subTest(key=key), self.assertRaises(BiosError):
-                rabit.import_document(document)
-        for path in ('firmware.asic_max_engine_clock', 'powerplay.0.voltage_mv',
-                     'powerplay.0.misc'):
-            document = self.previous_export()
-            field(document, path)['value'] += 1
-            with self.subTest(path=path), self.assertRaisesRegex(BiosError, 'read-only'):
-                rabit.import_document(document)
-
 
 if __name__ == '__main__':
     unittest.main()

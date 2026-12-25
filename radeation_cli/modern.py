@@ -371,24 +371,6 @@ def _all_fields(document):
                 yield from record['fields'].values()
 
 
-def _locked(document) -> dict:
-    """Return the export as it was before any modern field became writable."""
-    from . import modern_memory
-    from .powerplay import modern_policy
-    document = copy.deepcopy(document)
-    if not document.get('read_only', True):
-        document.update(read_only=True, read_only_reason=REASON)
-        document['limitations'].remove(modern_edit.SIGNATURE_NOTE)
-        for rom in document['roms']:
-            for table in rom['memory_timings']:
-                table['read_only'] = True
-        for field in _all_fields(document):
-            if field['editable']:
-                policy = field['path'].startswith('powerplay/')
-                field.update(editable=False, reason=modern_policy.REASON if policy else modern_memory.REASON)
-    return document
-
-
 def source_bytes(document) -> bytes:
     source=document.get('source')
     if not isinstance(source,dict):
@@ -450,27 +432,12 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     data = source_bytes(document)
     if baseline is None:
         baseline = export_document(data)
-    # Exports made before write support have no writable fields and carry no edits.
-    if not baseline.get('read_only', True) and document.get('read_only') is False:
+    if not baseline.get('read_only', True):
         unedited, edits = _take_edits(document, baseline)
-        if not _matches_import(unedited, baseline):
+        if not _matches_export(unedited, baseline):
             raise BiosError('BIOS source or field metadata changed; edit values only')
         return _apply(data, baseline, edits) if edits else data
-    if _matches_import(document, baseline):
-        return data
-    baseline = _locked(baseline)
-    if _matches_import(document, baseline):
-        return data
-    from .powerplay import modern_policy
-    fields = Fields(data)
-    descriptor_keys = {'format', 'revision', 'raw_hex', 'sections', 'decoded_sections',
-                       'limitations', 'family', 'smu_version', 'supported_smu_version', 'supported_smu_versions'}
-    descriptors = [{key: value for key, value in policy.items() if key not in descriptor_keys}
-                   for policy in baseline['powerplay']]
-    baseline['powerplay'] = modern_policy.decode(data, descriptors, fields, _legacy=True)
-    baseline['fields'] = [field for field in baseline['fields']
-                          if not field['path'].startswith('powerplay/')] + fields.items
-    if _matches_import(document, baseline):
+    if _matches_export(document, baseline):
         return data
     raise BiosError('Modern BIOS document is read-only; fields and metadata must remain unchanged')
 
@@ -486,24 +453,6 @@ def _identical(a, b) -> bool:
     return a == b and (type(a) is not float or a != 0)
 
 
-def _matches_import(document, baseline) -> bool:
-    baseline = dict(baseline)
-    baseline['powerplay'] = [dict(policy) for policy in baseline['powerplay']]
-    supplied_fields = document.get('fields')
-    if isinstance(supplied_fields, list):
-        supplied_paths = {field.get('path') for field in supplied_fields if isinstance(field, dict)
-                          and isinstance(field.get('path'), str)}
-        baseline['fields'] = [field for field in baseline['fields']
-                              if field['path'] in supplied_paths or not (
-                                  (field['group'] == 'ROM_Header' and field['name'] in
-                                   ('bios_part_number', 'boot_message')) or
-                                  (field['group'].startswith('VoltageObject_Info/objects/') and
-                                   field['name'] in ('voltage_type', 'voltage_mode', 'object_size',
-                                                     'offset_trim', 'loadline_slope')))]
-    policies = document.get('powerplay')
-    if isinstance(policies, list) and len(policies) == len(baseline['powerplay']):
-        for supplied, expected in zip(policies, baseline['powerplay']):
-            if isinstance(supplied, dict) and 'sections' not in supplied:
-                del expected['sections']
+def _matches_export(document, baseline) -> bool:
     return (_identical(document, baseline)
             or json.dumps(document,sort_keys=True) == json.dumps(baseline,sort_keys=True))

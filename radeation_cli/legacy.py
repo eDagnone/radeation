@@ -29,7 +29,7 @@ def refresh_firmware_fields(image, fields) -> None:
             field = dict(path=[1, 91, index], tab='Performance', function='ASIC clock limits',
                          name=name, offset=offset, kind='u32', radix=10, choices=[], ext_flags=0,
                          supported=True, read_only=False, unsupported_reason='',
-                         anchor=['data', 4, relative], optional=True)
+                         anchor=['data', 4, relative])
             fields.append(field)
         field.update(unit='10 kHz', bits=32,
                      description='FirmwareInfo 1.4 ASIC clock limit. 100 storage units = 1 MHz.',

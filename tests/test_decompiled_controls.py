@@ -74,22 +74,6 @@ class DecompiledControlTests(unittest.TestCase):
         self.assertNotIn(1025, fields['firmware/BootUpVDDCVoltage']['allowed_values'])
         self.assertEqual(fields['firmware/BootUpVDDCVoltage']['value'], 1030)
 
-    def test_older_json_without_generated_fields_and_constraints_still_loads(self) -> None:
-        for name in ('RX580.Asus.8192.170328.rom', 'X1800XT.PowerColor.256.051123.rom'):
-            data, doc = self.load(name)
-            doc.pop('decompiler')
-            doc['fields'] = [f for f in doc['fields'] if not f['path'].startswith('command_constants/')]
-            for field in doc['fields']:
-                if 'allowed_values' in field and field['path'].startswith('firmware/'):
-                    field.pop('allowed_values')
-                    field.pop('choices')
-            for section in doc.get('powerplay', {}).get('sections', {}).values():
-                for record in section['records']:
-                    for field in record['fields'].values():
-                        field.pop('allowed_values', None)
-                        field.pop('choices', None)
-            self.assertEqual(engine.import_document(doc), data)
-
     def test_decompiler_failure_keeps_existing_fields_available(self) -> None:
         with patch.object(atom_decompile, 'survey_rom', side_effect=BiosError('bad command')):
             _, doc = self.load()

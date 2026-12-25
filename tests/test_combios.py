@@ -143,30 +143,13 @@ class RealRomTests(unittest.TestCase):
             self.assertFalse(any(f['path'].startswith('combios.')
                                  for f in engine.export_document(bytes(data))['fields']))
 
-    def test_exact_previous_export_migration_and_spoof_denial(self) -> None:
+    def test_incomplete_and_forged_documents_are_rejected(self) -> None:
         for name in SAMPLES:
-            source = (FIXTURES / name).read_bytes()
-            original = engine.export_document(source)
-            previous = copy.deepcopy(original)
-            previous['fields'] = [f for f in previous['fields'] if not f['path'].startswith('combios.')]
-            self.assertEqual(engine.import_document(previous), source)
-            named = copy.deepcopy(original)
-            named['fields'] = [f for f in named['fields']
-                               if not f['path'].startswith('combios.operands.')]
-            self.assertEqual(len(named['fields']) - len(previous['fields']), 31)
-            self.assertEqual(engine.import_document(named), source)
-            chosen = next(f for f in named['fields'] if f['path'].startswith('combios.'))
-            chosen['value'] ^= 1
-            migrated = engine.export_document(engine.import_document(named))
-            self.assertEqual(next(f['value'] for f in migrated['fields']
-                                  if f['path'] == chosen['path']), chosen['value'])
+            original = engine.export_document((FIXTURES / name).read_bytes())
             incomplete = copy.deepcopy(original)
             incomplete['fields'].pop()
             with self.assertRaises(BiosError):
                 engine.import_document(incomplete)
-            previous['fields'][0]['offset'] += 1
-            with self.assertRaises(BiosError):
-                engine.import_document(previous)
             for metadata in ('offset', 'size', 'low', 'bits', 'editable'):
                 forged = copy.deepcopy(original)
                 field = next(f for f in forged['fields'] if f['path'].startswith('combios.'))

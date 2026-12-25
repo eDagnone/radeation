@@ -28,7 +28,7 @@ def append_fields(data, schema):
             path=[103, row, slot], tab='Displays', function=f'VESA {row}' if row >= 0 else 'Limits',
             name=name, kind={16: 'u16', 8: 'u8', 1: 'bits'}[bits], bits=bits,
             offset=offset, low_bit=bit, high_bit=bit, supported=True, read_only=readonly,
-            optional=True, ext_flags=0, choices=[]))
+            ext_flags=0, choices=[]))
 
     for row in range(size // 32):
         base = start + row * 32
@@ -77,10 +77,10 @@ def append_tv(image, tables, schema) -> None:
     if not any(f.get('offset') == start + 5 and f['supported'] for f in schema['fields']):
         schema['fields'].append(dict(path=[104, 0, 0], tab='Displays', function='TV',
             name='Standard', kind='u8', bits=8, offset=start + 5, low_bit=None, high_bit=None,
-            supported=True, read_only=False, optional=True, ext_flags=0,
+            supported=True, read_only=False, ext_flags=0,
             allowed_values=list(range(len(names))), choices=[dict(value=i, label=n) for i, n in enumerate(names)]))
     for bit, name in enumerate(names[1:]):
         schema['fields'].append(dict(path=[104, 1, bit], tab='Displays', function='TV',
             name='Support ' + name, kind='bits', bits=1, offset=start + 4, low_bit=bit, high_bit=bit,
-            supported=True, read_only=False, optional=True, ext_flags=0,
+            supported=True, read_only=False, ext_flags=0,
             choices=[dict(value=0, label='Disabled'), dict(value=1, label='Enabled')]))

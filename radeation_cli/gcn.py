@@ -7,7 +7,6 @@ import json
 
 from .binary import BiosError, Image
 from .gcn_fields import Fields
-from .gcn_tables import STRUCTURAL
 from . import powerplay, vbe7
 
 SCHEMA = 'atombios-bios-v2'
@@ -164,17 +163,6 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     incoming = proposed.get('fields')
     if isinstance(incoming, list):
         incoming = proposed['fields'] = list(incoming)
-    older_document = 'decompiler' not in proposed
-    proposed.setdefault('decompiler', baseline['decompiler'])
-    if older_document and isinstance(incoming, list):
-        supplied_paths = {field.get('path') for field in incoming if isinstance(field, dict)}
-        incoming.extend(field for field in baseline['fields']
-                        if field['path'].startswith('command_constants/') and field['path'] not in supplied_paths)
-    if isinstance(incoming, list):
-        supplied = {field.get('path') for field in incoming if isinstance(field, dict)}
-        for index, field in enumerate(baseline['fields']):
-            if field['path'] in vbe7.PATHS and field['path'] not in supplied:
-                incoming.insert(index, field)
     if not isinstance(incoming, list) or len(incoming) != len(baseline['fields']):
         raise BiosError('Edit values in a complete exported fields array')
     result = bytearray(data)
@@ -208,18 +196,6 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             else:
                 assign(start, encoded, masks)
         candidate = incoming[index] = dict(candidate, value=field['value'])
-        # Earlier exports marked the VESA refresh byte as structural.
-        if (field['path'].startswith('board/tables/3/timings/')
-                and field['name'] == 'refresh_rate' and field['editable']
-                and candidate.get('editable') is False and candidate.get('reason') == STRUCTURAL):
-            candidate['editable'] = True
-            del candidate['reason']
-        if (field['path'].startswith('board/strings/')
-                and field['path'].rsplit('/', 1)[1] not in ('0', '4', '8')
-                and candidate.get('editable') is False and field['editable']):
-            candidate['editable'] = True
-        if 'description' in field:
-            candidate.setdefault('description', field['description'])
         for key in ('choices', 'allowed_values'):
             if key in field:
                 candidate[key] = field[key]

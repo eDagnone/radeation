@@ -1,6 +1,5 @@
 """Bounded COMBIOS and early ATOM fields recovered from RaBiT 2.2.1."""
 import base64
-import copy
 import hashlib
 import json
 
@@ -55,7 +54,7 @@ def supports(data):
     return data[0x30:0x3a] == b' 761295520'
 
 
-def _parse(data, *, radedit_controls: bool = True) -> tuple:
+def _parse(data) -> tuple:
     if len(data) > 65536:
         raise BiosError('RaBiT support is limited to early ROM images up to 64 KiB')
     images = pci_images(data)
@@ -218,7 +217,7 @@ def _parse(data, *, radedit_controls: bool = True) -> tuple:
                 raise BiosError('Unsupported COMBIOS clock divider configuration')
             clock_control = dict(script=script, size=position + 1 - script,
                                  ref_fb=ref_fb, spll=writes[0x0d], mpll=writes[0x12])
-        radedit = discover(data, header, size) if radedit_controls else None
+        radedit = discover(data, header, size)
         if (clock_control is None and radedit is not None and radedit['feedback'] is not None
                 and u16(pcir + 6) in (0x5144, 0x4242, 0x514c, 0x4966, 0x4150, 0x4e48)):
             feedback = radedit['feedback']
@@ -270,8 +269,6 @@ def _parse(data, *, radedit_controls: bool = True) -> tuple:
     layout = dict(kind=kind, header=header, header_size=header_size,
                   clock=clock, integrity=integrity, secure=secure,
                   pci_images=images, tables=tables, clock_control=clock_control, features=features, radedit=radedit)
-    if not radedit_controls:
-        layout.pop('radedit')
     return layout, fields.items, pp_records
 
 
@@ -280,8 +277,8 @@ def inspect_layout(data) -> dict:
     return _parse(data)[0]
 
 
-def export_document(data, *, _radedit_controls: bool = True) -> dict:
-    layout, fields, _ = _parse(data, radedit_controls=_radedit_controls)
+def export_document(data) -> dict:
+    layout, fields, _ = _parse(data)
     decompiler = None
     if layout['kind'] == 'ATOM':
         from .atom_command_fields import append_fields
@@ -297,9 +294,7 @@ def export_document(data, *, _radedit_controls: bool = True) -> dict:
         recovered = Fields(data)
         pcir = layout['pci_images'][0]['pcir']
         device_class = _device_class(int.from_bytes(data[pcir + 6:pcir + 8], 'little'))
-        # Exports without RadEdit controls still reserve the bits those controls store.
-        occupied = () if _radedit_controls else _parse(data)[1]
-        add_fields(data, fields, recovered.add, device_class=device_class, occupied_fields=occupied)
+        add_fields(data, fields, recovered.add, device_class=device_class)
         fields.extend(recovered.items)
     return dict(format=SCHEMA, backend='independent',
                 source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
@@ -314,197 +309,6 @@ def source_bytes(document):
     return decode_source(dict(document, format='atombios-bios-v2'))
 
 
-def _upgrade_early_parameters(document, baseline):
-    """Accept the exact older field metadata without relaxing value-only imports."""
-    added = {'firmware.max_memory_clock', 'features.fan.hysteresis',
-             'features.fan.spinup_time', 'features.fan.spinup_duty',
-             'features.fan.fast_tach_spinup'}
-    previous = copy.deepcopy(baseline)
-    previous['fields'] = [field for field in previous['fields'] if field['path'] not in added]
-    if len(previous['fields']) == len(baseline['fields']):
-        return document
-    for field in previous['fields']:
-        path = field['path']
-        if path in ('firmware.max_engine_clock', 'firmware.asic_max_engine_clock'):
-            field['name'] = ('Maximum engine clock' if path == 'firmware.max_engine_clock'
-                             else 'ASIC maximum engine clock')
-            field.pop('description', None)
-        elif path.startswith('features.fan.'):
-            if path.endswith('.temperature'):
-                field.pop('description', None)
-            elif path.endswith('.duty'):
-                field['description'] = 'Rounded to the LM63 controller duty step'
-    incoming = copy.deepcopy(document)
-    fields = incoming.get('fields')
-    if not isinstance(fields, list) or len(fields) != len(previous['fields']):
-        return document
-    values = {}
-    for field, expected in zip(fields, previous['fields']):
-        if not isinstance(field, dict) or 'value' not in field:
-            return document
-        values[expected['path']] = field['value']
-        field['value'] = expected['value']
-    if incoming != previous:
-        from .rabit_memory import ATOM_TIMINGS
-        timing_names = {key: name for key, name, *_ in ATOM_TIMINGS}
-        for field in previous['fields']:
-            parts = field['path'].split('.')
-            if (len(parts) != 5 or parts[:2] != ['memory', 'profiles']
-                    or not parts[2].isdigit() or parts[3] != 'timings'):
-                continue
-            name = timing_names.get(parts[4])
-            prefix = name + '. ' if name else ''
-            if prefix and field.get('description', '').startswith(prefix):
-                field['name'] = name
-                field['description'] = field['description'][len(prefix):]
-        if incoming != previous:
-            return document
-    upgraded = copy.deepcopy(baseline)
-    for field in upgraded['fields']:
-        if field['path'] in values:
-            field['value'] = values[field['path']]
-    return upgraded
-
-
-def _upgrade_radedit(document, baseline, data):
-    if 'radedit' in document.get('bios', {}):
-        return document
-    legacy = export_document(data, _radedit_controls=False)
-    document = _upgrade_early_parameters(document, legacy)
-    fields = document.get('fields')
-    if not isinstance(fields, list) or len(fields) != len(legacy['fields']):
-        return document
-    comparison = copy.deepcopy(document)
-    values = {}
-    for candidate, expected in zip(comparison['fields'], legacy['fields']):
-        if not isinstance(candidate, dict) or 'value' not in candidate:
-            return document
-        if candidate['value'] != expected['value'] or type(candidate['value']) is not type(expected['value']):
-            values[expected['path']] = candidate['value']
-        candidate['value'] = expected['value']
-    if comparison != legacy:
-        return document
-    upgraded = copy.deepcopy(baseline)
-    for field in upgraded['fields']:
-        if field['path'] in values:
-            field['value'] = values.pop(field['path'])
-    if values:
-        raise BiosError('Changed legacy operands now have named controls; export again before editing')
-    return upgraded
-
-
-def _upgrade_access_metadata(document, baseline):
-    """Accept only the exact previous metadata for newly audited controls."""
-    document = copy.deepcopy(document)
-    current = {field['path']: field for field in baseline['fields']}
-    incoming = document.get('fields')
-    if not isinstance(incoming, list):
-        return document
-    for index, candidate in enumerate(incoming):
-        if not isinstance(candidate, dict) or 'value' not in candidate:
-            continue
-        path = candidate.get('path')
-        if not isinstance(path, str) or path not in current:
-            continue
-        expected = current[path]
-        previous = copy.deepcopy(expected)
-        parts = path.split('.')
-        if path in ('firmware.max_engine_clock', 'firmware.max_memory_clock'):
-            previous['editable'] = False
-        elif path == 'firmware.asic_max_engine_clock':
-            previous.pop('reason', None)
-        elif (len(parts) == 3 and parts[0] == 'powerplay' and parts[1].isdigit()
-              and parts[2] in ('misc', 'voltage_mv', 'minimum_temperature',
-                               'maximum_temperature', 'pcie_lanes')):
-            previous['editable'] = False
-            previous.pop('reason', None)
-            previous.pop('allowed_values', None)
-        else:
-            continue
-        previous['value'] = candidate['value']
-        if json.dumps(candidate, sort_keys=True) == json.dumps(previous, sort_keys=True):
-            incoming[index] = dict(copy.deepcopy(expected), value=candidate['value'])
-    return document
-
-
-def _upgrade_historical_atom(document, baseline):
-    if baseline['bios']['kind'] != 'ATOM' or 'decompiler' in document:
-        return document
-    from .rabit_memory import ATOM_TIMINGS
-    timings = {key: (name, register, low, bits, bias)
-               for key, name, register, low, bits, bias in ATOM_TIMINGS}
-    ranges = ('feedback <= 110', 'feedback 111..137',
-              'feedback 138..157', 'feedback >= 158')
-    added = {'firmware.max_memory_clock', 'features.fan.hysteresis',
-             'features.fan.spinup_time', 'features.fan.spinup_duty',
-             'features.fan.fast_tach_spinup'}
-    previous = copy.deepcopy(baseline)
-    previous.pop('decompiler', None)
-    previous['fields'] = [field for field in previous['fields']
-                          if field['path'] not in added
-                          and not field['path'].startswith('command_constants/')]
-    for field in previous['fields']:
-        path = field['path']
-        parts = path.split('.')
-        if path in ('boot.sclk', 'boot.mclk'):
-            field['description'] = 'Raw boot clock; rabit saves round to the nearest 5 MHz'
-        elif path in ('firmware.max_engine_clock', 'firmware.asic_max_engine_clock'):
-            field['name'] = ('Maximum engine clock' if path == 'firmware.max_engine_clock'
-                             else 'ASIC maximum engine clock')
-            field['editable'] = False
-            field.pop('description', None)
-            field.pop('reason', None)
-        elif len(parts) == 3 and parts[0] == 'powerplay' and parts[1].isdigit():
-            if parts[2] in ('sclk', 'mclk'):
-                field['description'] = 'Raw state clock; rabit saves round to the nearest 5 MHz'
-            elif parts[2] in ('misc', 'voltage_mv', 'minimum_temperature',
-                              'maximum_temperature', 'pcie_lanes'):
-                field['editable'] = False
-                field.pop('reason', None)
-                field.pop('allowed_values', None)
-        elif (len(parts) == 5 and parts[:2] == ['memory', 'profiles']
-              and parts[2] in ('0', '1', '2', '3') and parts[3] == 'timings'
-              and parts[4] in timings):
-            name, register, low, bits, bias = timings[parts[4]]
-            field['name'] = name
-            mapping = f' Cycles = encoding + {bias}.' if bias else ' Cycles = encoding.'
-            field['description'] = (f'Native frequency-selected profile {parts[2]}, '
-                                    f'{ranges[int(parts[2])]}. MC {register:#x}, '
-                                    f'bits {low + bits - 1}:{low}.' + mapping)
-        elif path == 'memory.timings.trr':
-            field['description'] = (
-                'Calculated by Gfx_Init from the boot core clock and MC initialization; '
-                'RaBiT does not persist slider edits.' if field['name'] == 'Memory refresh rate'
-                else 'Initial stored MC 0x0a value; the executed refresh rate is not decoded for this command layout.')
-        elif path.startswith('features.fan.'):
-            if path.endswith('.temperature'):
-                field.pop('description', None)
-            elif path.endswith('.duty'):
-                field['description'] = 'Rounded to the LM63 controller duty step'
-    incoming = copy.deepcopy(document)
-    fields = incoming.get('fields')
-    if not isinstance(fields, list) or len(fields) != len(previous['fields']):
-        return document
-    values = {}
-    for candidate, expected in zip(fields, previous['fields']):
-        if not isinstance(candidate, dict) or 'value' not in candidate:
-            return document
-        values[expected['path']] = candidate['value']
-        candidate['value'] = expected['value']
-    serialized = json.dumps(incoming, sort_keys=True)
-    if serialized != json.dumps(previous, sort_keys=True):
-        if previous['bios'].get('radedit') is not None:
-            return document
-        previous['bios'].pop('radedit', None)
-        if serialized != json.dumps(previous, sort_keys=True):
-            return document
-    upgraded = copy.deepcopy(baseline)
-    for field in upgraded['fields']:
-        if field['path'] in values:
-            field['value'] = values[field['path']]
-    return upgraded
-
-
 def _matches_export(document, baseline):
     """Whether a document differs from an export in field values only."""
     fields = document.get('fields')
@@ -516,71 +320,12 @@ def _matches_export(document, baseline):
             == json.dumps(baseline, sort_keys=True))
 
 
-def _upgrade_document(document, baseline, data):
-    """Convert exact older exports. Return the document and the export it must match."""
-    # Historical exports predate the optional standard timing records.
-    full = baseline
-    fields = document.get('fields')
-    if (baseline['bios']['kind'] == 'ATOM' and isinstance(fields, list)
-            and not any(isinstance(f, dict) and str(f.get('path')).startswith('displays/vesa_') for f in fields)):
-        baseline = dict(full, fields=[f for f in full['fields'] if not f['path'].startswith(('displays/vesa_', 'displays/limits/'))])
-    if isinstance(fields, list) and not any(isinstance(f, dict) and str(f.get('path')).startswith('displays/tv/') for f in fields):
-        baseline = dict(baseline, fields=[f for f in baseline['fields'] if not f['path'].startswith('displays/tv/')])
-    if isinstance(fields, list) and any(isinstance(f, dict) and f.get('path') == 'tv.standard'
-                                        and 'choices' not in f for f in fields):
-        baseline = copy.deepcopy(baseline)
-        for field in baseline['fields']:
-            if field['path'] == 'tv.standard':
-                field.pop('choices', None)
-    document = _upgrade_historical_atom(document, baseline)
-    document = _upgrade_access_metadata(document, baseline)
-    document = _upgrade_radedit(document, baseline, data)
-    previous = copy.deepcopy(baseline)
-    previous['fields'] = [field for field in previous['fields']
-                          if not field['path'].startswith(('combios.', 'command_constants/'))]
-    previous.pop('decompiler', None)
-    document = _upgrade_early_parameters(document, previous)
-    named_parameters = copy.deepcopy(baseline)
-    named_parameters['fields'] = [field for field in named_parameters['fields']
-                                 if not field['path'].startswith('combios.operands.')]
-    for legacy in (named_parameters, previous):
-        incoming_fields = document.get('fields')
-        if not isinstance(incoming_fields, list) or len(incoming_fields) != len(legacy['fields']):
-            continue
-        comparison = copy.deepcopy(document)
-        values = {}
-        for candidate, expected in zip(comparison['fields'], legacy['fields']):
-            if not isinstance(candidate, dict) or 'value' not in candidate:
-                break
-            values[expected['path']] = candidate['value']
-            candidate['value'] = expected['value']
-        if comparison == legacy:
-            document = copy.deepcopy(baseline)
-            for field in document['fields']:
-                if field['path'] in values:
-                    field['value'] = values[field['path']]
-    proposed = copy.deepcopy(document)
-    incoming = proposed.get('fields')
-    if 'decompiler' in baseline:
-        older_document = 'decompiler' not in proposed
-        proposed.setdefault('decompiler', baseline['decompiler'])
-        if older_document and isinstance(incoming, list):
-            paths = {field.get('path') for field in incoming if isinstance(field, dict)}
-            incoming.extend(copy.deepcopy(field) for field in baseline['fields']
-                            if field['path'].startswith('command_constants/') and field['path'] not in paths)
-    return proposed, baseline
-
-
 def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
     if save_mode not in ('lossless', 'rabit') or timestamp is not None:
         raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
     data = source_bytes(document)
     if baseline is None:
         baseline = export_document(data)
-    full = baseline
-    current = _matches_export(document, baseline)
-    if not current:
-        document, baseline = _upgrade_document(document, baseline, data)
     incoming = document.get('fields')
     if not isinstance(incoming, list) or len(incoming) != len(baseline['fields']):
         raise BiosError('Edit values in a complete exported fields array')
@@ -609,7 +354,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
                 encoded, _ = encode_field(dict(field, **target), value // divisor if field['kind'] == 'int' else value,
                                           result[start:start + size])
                 result[start:start + size] = encoded
-    if not current and not _matches_export(document, baseline):
+    if not _matches_export(document, baseline):
         raise BiosError('BIOS source or field metadata changed; edit values only')
     if save_mode == 'lossless' and not changed_paths:
         return data
@@ -638,7 +383,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     from .rabit_integrity import normalize
     output = normalize(bytes(result), source=data)
     refreshed = export_document(output)
-    before = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in full['fields']]
+    before = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in baseline['fields']]
     after = [{k: v for k, v in field.items() if k not in ('value', 'description')} for field in refreshed['fields']]
     if before != after or baseline['bios'] != refreshed['bios']:
         raise BiosError('Edits change the discovered BIOS layout')

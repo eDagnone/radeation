@@ -503,7 +503,6 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
     if not isinstance(document, dict) or not isinstance(document.get('sections'), dict):
         raise BiosError('Malformed PowerPlay JSON document')
     proposed = copy.deepcopy(document)
-    proposed.setdefault('diagnostics', original['diagnostics'])
     output = bytearray.fromhex(original['table']['raw_hex'])
     if proposed.get('format') != SCHEMA:
         raise BiosError('PowerPlay writes require an atombios-powerplay-v2 document')
@@ -549,8 +548,6 @@ def write_table(data: bytes, document: dict, *, voltage_data: bytes | None = Non
                 validate_reference_edit(original, section_name, name, field['value'], value)
                 output[field['offset']:field['offset'] + bits // 8] = value.to_bytes(bits // 8, 'little', signed=signed)
                 entry['value'] = field['value']
-                if 'description' in field:
-                    entry.setdefault('description', field['description'])
                 for key in ('choices', 'allowed_values'):
                     if key in field:
                         entry[key] = field[key]

@@ -291,9 +291,8 @@ def decompile(data: bytes | bytearray) -> dict:
 
 
 def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
-               add: Callable[..., dict], *, device_class: int | None,
-               occupied_fields: Sequence[dict] = ()) -> None:
-    """Add script fields. Operands also avoid occupied_fields, which the caller does not export."""
+               add: Callable[..., dict], *, device_class: int | None) -> None:
+    """Add script fields."""
     # R300 register names also require the native-profile check.
     if device_class not in (5, 6):
         return
@@ -306,7 +305,7 @@ def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
         return
     if diagnostics:
         return
-    parameters, operands = _recover(data, scripts, profile, (*existing_fields, *occupied_fields))
+    parameters, operands = _recover(data, scripts, profile, existing_fields)
     occupied = _occupied_bits(existing_fields, scripts)
     for parameter in parameters:
         start = parameter['offset'] * 8 + parameter['low']

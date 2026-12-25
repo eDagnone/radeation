@@ -136,15 +136,14 @@ class RabitTests(unittest.TestCase):
                                   if (FIXTURES / name).exists())):
             self.assertEqual(rabit.inspect_layout(data), rabit.export_document(data)['bios'])
 
-    def test_reordered_metadata_imports_without_upgrades(self) -> None:
+    def test_reordered_metadata_still_imports(self) -> None:
         # The editor removes and restores constraints, which moves them to the end.
         document = rabit.export_document(combios())
         for item in document['fields']:
             item['name'] = item.pop('name')
         field(document, 'boot.sclk')['value'] = 40500
         before = copy.deepcopy(document)
-        with patch.object(rabit, '_upgrade_document', side_effect=AssertionError):
-            output = rabit.import_document(document)
+        output = rabit.import_document(document)
         self.assertEqual(document, before)
         self.assertEqual(field(rabit.export_document(output), 'boot.sclk')['value'], 40500)
 
