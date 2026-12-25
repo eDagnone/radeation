@@ -4,7 +4,7 @@ import unittest
 from radeation_cli.binary import Image
 from radeation_cli.gcn_fields import Fields
 from radeation_cli.modern import _instances
-from radeation_cli.modern_memory import decode
+from radeation_cli.modern_memory import decode, decode_dram_info
 from radeation_cli import engine
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -84,6 +84,38 @@ class ModernMemoryTests(unittest.TestCase):
         after=Fields(changed);decode(changed,Image(changed),0,after)
         self.assertFalse(any('/registers/5/gddr6/' in f['path'] for f in after.items))
         self.assertEqual(len([f for f in after.items if '/registers/5/value' in f['path']]),12)
+
+    def test_vram_info_3_records_and_ninth_timing_bits(self) -> None:
+        for name, first in (('RX7700XT.XFX.12288.230801', 0x42e80), ('RX9070XT.PowerColor.16384.250813', 0xa88cc)):
+            with self.subTest(name):
+                data=(ROOT/'bios'/f'{name}.rom').read_bytes()
+                document=engine.export_document(data)
+                for rom in document['roms']:
+                    records=rom['memory_timings'][0]['records']
+                    self.assertEqual([r['module_index'] for r in records],[0]*16+[1]*12)
+                    self.assertEqual([records[0]['clock_range_10khz'],records[15]['clock_range_10khz']],[25000,309000])
+                self.assertEqual(document['roms'][0]['memory_timings'][0]['records'][0]['offset'],first)
+                values={f['path']:f['value'] for f in document['fields']}
+                straps='roms/40000/memory_timings/straps'
+                for index in range(28):
+                    row={name:values[f'{straps}/{index}/{name}'] for name in ('tRAS','tRP','tRC','tRFC','tRFCpb')}
+                    self.assertLessEqual(abs(row['tRAS']+row['tRP']-row['tRC']),1)
+                    # An eight-bit tRFC would wrap below tRFCpb from 2060 MHz.
+                    self.assertAlmostEqual(row['tRFC'],2*row['tRFCpb'],delta=12)
+                self.assertEqual(values[f'{straps}/15/tRFC'],360)
+                self.assertEqual(engine.import_document(document),data)
+
+    def test_vram_info_3_rejects_unknown_record_framing(self) -> None:
+        data,base,image,_=self.sample('RX7700XT.XFX.12288.230801')
+        start=base+image.table('data',28)['offset']
+        size=image.table('data',28)['size']
+        info=start+int.from_bytes(data[start+68:start+70],'little')
+        for at,value in ((info+2,20),(info+4,0),(info+22,60),(info+24+64+1,0),(start+69,0xff)):
+            with self.subTest(at=at-start):
+                changed=bytearray(data);changed[at]=value
+                fields=Fields(changed)
+                self.assertEqual(decode_dram_info(changed,base,start,size,fields)['status'],'invalid')
+                self.assertEqual(fields.items,[])
 
     def test_unknown_revision_and_bad_count_add_no_partial_fields(self) -> None:
         data,base,image,fields=self.sample('RXVega64.AMD.8192.170320')

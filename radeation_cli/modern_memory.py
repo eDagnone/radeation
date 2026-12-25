@@ -3,6 +3,7 @@
 Structure offsets: Linux atomfirmware.h (MIT), v6.18. Vega HBM2 bit
 positions: Eliovp/amdmemorytweak linux/AmdMemTweak.cpp HBM2_TIMINGS (MIT).
 Register meanings are restricted to source-gated Vega 10 HBM2 and Navi 10 GDDR6.
+VRAM_Info 3.x stores the direct GDDR6 records of revision 2.5 for each module.
 """
 
 # AMD Memory Tweak by Elio VP <elio@eliovp.be>, A. Solodovnikov.
@@ -22,6 +23,7 @@ Register meanings are restricted to source-gated Vega 10 HBM2 and Navi 10 GDDR6.
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
+from collections.abc import Callable
 import json
 from pathlib import Path
 from typing import Any
@@ -62,6 +64,72 @@ _AC += [('tXSH',36,4)]
 _AC += [(name,40+i,1) for i,name in enumerate('tPD tXP tCPDED tACTPDE tPREPDE tREFPDE tMRSPDEN tRDSRE tWRSRE tPPD tCCDMW tWTRTR tLTLTR tREFTR VNDR'.split())]
 
 
+# VRAM_Info 3.x keeps bit 8 of these byte-wide timings later in the record.
+_AC_BIT8 = {'tRFC': 55, 'tXS': 56, 'tXSMRS': 57}
+
+
+def _add_ac_timings(add: Callable[..., dict], prefix: str, offset: int, record: bytes | None = None) -> None:
+    """Add one atom_gddr6_ac_timing_v2_5 record. A given 3.x record supplies the ninth bits."""
+    for name,pos,size in _AC:
+        label = {'RL': 'tRL', 'WL': 'tWL'}.get(name, timing_name(name))
+        source = f'{REFERENCE} atom_gddr6_ac_timing_v2_5.{name}'
+        description = (stored_timing_description(label, source) if name != 'VNDR'
+                       else f'Vendor-specific control; no time conversion established. Evidence: {source}.')
+        field = add(f'{prefix}/{name}',offset+pos,size,description)
+        field['name'] = label
+        if record and name in _AC_BIT8:
+            field['value'] += (record[_AC_BIT8[name]] & 1) << 8
+            field['description'] += f' Includes bit 8 from byte {_AC_BIT8[name]} of the record.'
+
+
+def decode_dram_info(data: bytes | bytearray, base: int, start: int, size: int, fields: Fields) -> dict:
+    """Decode VRAM_Info 3.0 or 3.3 at an absolute offset. base names the ROM in field paths."""
+    version = (data[start+2], data[start+3])
+    descriptor = dict(name='memory_timings', offset=start, revision='%d.%d'%version,
+                      source=REFERENCE, read_only=True, records=[])
+    # Linux declares atom_vram_module_v3_0; the 3.3 header was recovered from RX 9070 XT firmware.
+    count_offset, modules_offset = {(3,0): (20,64), (3,3): (4,44)}[version]
+
+    def u(offset: int, width: int) -> int:
+        if offset+width > size:
+            raise BiosError('DRAM timing range exceeds VRAM table')
+        return int.from_bytes(data[start+offset:start+offset+width],'little')
+
+    rows = []
+    try:
+        for module in range(u(count_offset,1)):
+            info = u(modules_offset+68*module+4,2)
+            header, count, stride = u(info+2,1), u(info+4,2), u(info+22,1)
+            if (header,stride) != (24,64) or not 0 < count <= 64:
+                raise BiosError('Unknown DRAM timing record framing')
+            offsets = [info+header+stride*i for i in range(count)]
+            clocks = [u(offset,4) for offset in offsets]
+            u(offsets[-1],stride)
+            if any(low >= high for low,high in zip(clocks,clocks[1:])) or clocks[-1] >= 1<<24:
+                raise BiosError('DRAM timing clocks are not ascending')
+            rows += [(module,offset,clock) for offset,clock in zip(offsets,clocks)]
+    except BiosError as error:
+        descriptor.update(status='invalid',limitation=str(error))
+        return descriptor
+
+    def add(path: str, offset: int, width: int, description: str, **kwargs: Any) -> dict:
+        return fields.add(f'roms/{base:x}/memory_timings/{path}', 'memory_timings',
+                          timing_name(path.rsplit('/',1)[-1]),start+offset,width,editable=False,
+                          reason=REASON,description=description,**kwargs)
+
+    for i,(module,offset,clock) in enumerate(rows):
+        record = bytes(data[start+offset:start+offset+64])
+        descriptor['records'].append(dict(index=i,offset=start+offset,size=64,raw_hex=record.hex(),
+                                          clock_range_10khz=clock,module_index=module))
+        add(f'straps/{i}/clock_range',offset,4,
+            f'Stored clock of a VRAM module {module} record; selection boundary semantics are firmware dependent.',
+            unit='10 kHz')
+        _add_ac_timings(add,f'straps/{i}',offset,record)
+    descriptor.update(status='decoded',encoding='atom_gddr6_ac_timing_v2_5',
+                      limitation='Stored straps, not live timings; active clock/module selection is not inferred.')
+    return descriptor
+
+
 def decode(data: bytes | bytearray, image: Image, base: int, fields: Fields) -> list[dict]:
     """Return descriptors; every exported offset addresses the full input dump."""
     tables = [t for t in image.tables if t['kind']=='data' and t['index']==28]
@@ -72,6 +140,8 @@ def decode(data: bytes | bytearray, image: Image, base: int, fields: Fields) -> 
     start,end = table['offset'],table['offset']+table['size']
     descriptor = dict(name='memory_timings', offset=base+start, revision='%d.%d'%version,
                       source=REFERENCE, read_only=True, records=[])
+    if version == (3,0):
+        return [decode_dram_info(data,base,base+start,table['size'],fields)]
     if version not in ((2,3),(2,4),(2,5)):
         descriptor.update(status='unsupported', limitation='Timing framing for this VRAM table revision is not decoded.')
         return [descriptor]
@@ -144,13 +214,7 @@ def decode(data: bytes | bytearray, image: Image, base: int, fields: Fields) -> 
         add(f'{prefix}/clock_range',offset,4,'Stored clock range in 10 kHz; selection boundary semantics are firmware dependent.',bits=24,unit='10 kHz')
         add(f'{prefix}/module_selector',offset,4,'UMC memory block ID; do not infer a module array index.',low=24,bits=8)
         if version==(2,5):
-            for name,pos,size in _AC:
-                label = {'RL': 'tRL', 'WL': 'tWL'}.get(name, timing_name(name))
-                source = f'{REFERENCE} atom_gddr6_ac_timing_v2_5.{name}'
-                description = (stored_timing_description(label, source) if name != 'VNDR'
-                               else f'Vendor-specific control; no time conversion established. Evidence: {source}.')
-                field = add(f'{prefix}/{name}',offset+pos,size,description)
-                field['name'] = label
+            _add_ac_timings(add,prefix,offset)
         else:
             for j,address in enumerate(addresses):
                 pos=offset+4+j*4

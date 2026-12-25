@@ -328,10 +328,14 @@ def export_document(data) -> dict:
     if not instances:
         raise BiosError('No supported modern ATOM firmware instance')
     fields, roms, policies = Fields(data), [], []
+    from . import modern_memory
+    from .powerplay import modern_policy, modern_psp
+    psp_memory = modern_psp.memory_tables(data)
     for base,image,images in instances:
         _decode(image,base,fields)
-        from . import modern_memory
         memory_timings = modern_memory.decode(data,image,base,fields)
+        if not memory_timings and base in psp_memory:
+            memory_timings = [modern_memory.decode_dram_info(data,base,*psp_memory[base],fields)]
         policies.extend(dict(offset=base+t['offset'], size=t['size'], provenance=dict(kind='ATOM master data table',rom_offset=base,table_index=15))
                         for t in image.tables if t['kind']=='data' and t['index']==15)
         tables=[]
@@ -342,7 +346,6 @@ def export_document(data) -> dict:
                          atom_header_offset=base+image.header,
                          pci_images=[dict(t,offset=base+t['offset'],pcir=base+t['pcir']) for t in images],
                          tables=tables,memory_timings=memory_timings,decompiler=_decompiler(image,base,fields)))
-    from .powerplay import modern_policy, modern_psp
     policies.extend(modern_psp.discover(data))
     powerplay = modern_policy.decode(data, policies, fields)
     document = dict(format=SCHEMA,backend='independent',read_only=True,read_only_reason=REASON,
