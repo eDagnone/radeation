@@ -77,11 +77,12 @@ def main(argv: Iterable[str] | None = None) -> int:
     try:
         if args.command == 'inspect':
             data = args.input.read_bytes()
-            from . import rabit
-            if rabit.supports(data):
-                print(json.dumps(dict(size=len(data), format=rabit.SCHEMA,
-                                      **rabit.inspect_layout(data)), indent=2))
-                return 0
+            from . import mach64, rabit
+            for backend in (mach64, rabit):
+                if backend.supports(data):
+                    print(json.dumps(dict(backend.inspect_layout(data), size=len(data),
+                                          format=backend.SCHEMA), indent=2))
+                    return 0
             image = Image(data, strict=False)
             print(json.dumps(dict(size=len(image.data), layout=image.layout(), tables=image.tables,
                                   invalid_tables=image.invalid_tables, diagnostics=image.diagnostics), indent=2))

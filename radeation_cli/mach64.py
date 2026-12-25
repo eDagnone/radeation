@@ -1,0 +1,306 @@
+"""Clocks and memory timings of 3D Rage II, IIC, Pro and LT Pro BIOSes."""
+import base64
+import hashlib
+import re
+
+from .binary import BiosError
+from .gcn import encode_field
+from .gcn_fields import Fields
+
+SCHEMA = 'atombios-mach64-v1'
+
+RAGE_II = {0x4754, 0x4755, 0x4756, 0x4757, 0x4759, 0x475a}
+RAGE_PRO = {0x4742, 0x4744, 0x4749, 0x4750, 0x4751, 0x4c42, 0x4c44, 0x4c49, 0x4c50, 0x4c51}
+
+# Register writes at power-on: MEM_CNTL (0xB0), EXT_MEM_CNTL (0xAC) and the start of 0xD0.
+# The LT Pro list has one byte for each register offset, the others have two.
+REGISTERS = re.compile(rb'\xb0(\0?)(?P<b0>..)\xb2\1(?P<b2>..)\xac\1(?P<ac>..)\xae\1(?P<ae>..)\xd0\1', re.DOTALL)
+
+# Power-on PLL setup: PLL_EXT_CNTL, the engine PLL if it is separate, and the memory PLL.
+CLOCKS = re.compile(rb'\xb8(?P<divider>.)\x2c\xe8..(?:\xb8.\x5c\xe8..(?:\x73\x02\xb0.\xe8..)?)?(?:\xbb(?P<sclk>..)\xe8(?P<engine>..))?'
+                    rb'\xb8\x54\x0c\xe8..\xbb(?P<mclk>..)\xb1(?P<post>[\x01\x02])\xe8(?P<memory>..)\xb8(?P<source>.)\x0c', re.DOTALL)
+# Start of the routines that set one PLL: limit BX to the PLL range, then call the feedback calculation.
+# Some halve BX first, always or if PLL_EXT_CNTL selects a feedback multiplier of 4. Some first reset the PLL.
+SET_PLL = re.compile(rb'(?:\xb0\x2c\xe8..\xa8\x08\x74\x02\xd1\xeb|(?P<half>\xd1\xeb))?'
+                     rb'\x81\xfb(?P<minimum>..)\x77\x03\xbb(?P=minimum)\x81\xfb(?P<limit>..)\x72\x03\xbb(?P=limit)'
+                     rb'(?:\xe8..\x81\xc2\xd1\0\xec\x24\xfc\x0c\x01\xee\x24\xfc\xee\x24\xfc\x0c\x02\xee)?'
+                     rb'\xe8(?P<feedback>..)', re.DOTALL)
+# Code before such a routine that reads the output divider from PLL_GEN_CNTL. Later clock changes start here.
+READ_DIVIDER = re.compile(rb'\xb0\x0c\xe8..\xc0\xe8\x04\x24\x07\x8a\xc8', re.DOTALL)
+# Display FIFO setup of VGA modes with a fixed memory clock. Other modes and BIOSes read the clock from the PLL.
+FIFO_CLOCK = re.compile(rb'\xf6\xe4\xba(?P<mclk>..)\xf7\xe2\x52\x50\x66\x58\xc3', re.DOTALL)
+
+FLAG = ('Off', 'On')
+REFRESH = ('10-43 MHz', '44-49 MHz', '50-54 MHz', '55-65 MHz', '66-74 MHz', '75-79 MHz', '80-100 MHz', '100 MHz and above')
+LATCH = ('CAS feedback', 'HCLK feedback', 'Rising edge of XCLK', 'Falling edge of XCLK')
+CYCLES = 'Register encoding. Memory clock cycles = value + 1.'
+# Path, name, register half, low bit, bits, choices, description.
+TIMINGS = (
+    ('tcl', 'tCL', 'b0', 4, 2, (), 'Register encoding. For SDRAM and SGRAM the value is the CAS latency.'),
+    ('trp', 'tRP', 'b0', 8, 2, (), CYCLES),
+    ('trcd', 'tRCD', 'b0', 10, 2, (), CYCLES),
+    ('twr', 'tWR', 'b0', 12, 1, (), CYCLES + ' ATI calls this field TCRD, the CAS to RAS delay of EDO memory.'),
+    ('tras', 'tRAS', 'b2', 0, 3, (), CYCLES),
+    ('trefi', 'tREFI', 'b2', 4, 3, REFRESH, 'Refresh rate, selected by the memory clock.'),
+    ('latch', 'Read data latch', 'b0', 6, 2, LATCH, None),
+)
+PRO_TIMINGS = (
+    ('tr2w', 'tR2W', 'b0', 13, 1, (), 'Register encoding. Idle cycles between a read and a write = value + 1.'),
+    ('drive_mda', 'Data drive boost, MD 0-31 and 49-55', 'ae', 0, 1, FLAG, None),
+    ('drive_mdb', 'Data drive boost, MD 32-48 and 56-63', 'ae', 1, 1, FLAG, None),
+    ('delay_mde', 'Data output delay, even MD', 'ae', 2, 1, FLAG, None),
+    ('delay_mdo', 'Data output delay, odd MD', 'ae', 3, 1, FLAG, None),
+    ('drive_ma', 'Address drive boost', 'ae', 4, 1, FLAG, None),
+    ('delay_ma', 'Address output delay', 'ae', 5, 1, FLAG, None),
+)
+
+
+def _u16(data, offset: int) -> int:
+    return int.from_bytes(data[offset:offset + 2], 'little')
+
+
+def _target(data, call: int) -> int:
+    """Return the target of a call or jump."""
+    if data[call] == 0xeb:
+        return call + 2 + (data[call + 1] ^ 0x80) - 0x80
+    return (call + 3 + _u16(data, call + 1)) & 0xffff
+
+
+def _device(data) -> int | None:
+    pcir = _u16(data, 0x18)
+    if (data[:2] == b'\x55\xaa' and data[0x30:0x3a] == b' 761295520'
+            and data[pcir:pcir + 6] == b'PCIR\x02\x10'):
+        return _u16(data, pcir + 6)
+    return None
+
+
+def supports(data) -> bool:
+    return _device(data) in RAGE_II | RAGE_PRO
+
+
+def _direct_feedback(reference: int, divider: int) -> bytes:
+    """Return code that calculates the memory PLL feedback for an output divider of 1.
+
+    The original code doubles the clock for its output divider of 2, so the 8-bit feedback overflows at 118 MHz.
+    This is the routine of the "118MHzFix" BIOS from https://www.vogons.org/download/file.php?id=251407.
+    """
+    return (b'\x8b\xc3\xba' + divider.to_bytes(2, 'little') + b'\xf7\xe2\x05' + reference.to_bytes(2, 'little')
+            + b'\x83\xd2\0\xbb' + (2 * reference).to_bytes(2, 'little') + b'\xf7\xf3\x8a\xd8\x8a\xf9\xc3')
+
+
+def _free_space(image, size: int) -> int | None:
+    """Find room for a routine in the padding before the checksum byte."""
+    end = len(image) - 1
+    start = (len(image[:end].rstrip(b'\xff')) + 15) & ~15
+    # Larger images clear their upper part after power-on.
+    return start if len(image) == 0x8000 and start + size <= end else None
+
+
+def _find_clocks(image, table: int) -> dict | None:
+    """Find every copy of the engine and memory clocks. Return None for unknown clock code."""
+    found = list(CLOCKS.finditer(image))
+    if len(found) != 1:
+        return None
+    match = found[0]
+    shared = match['sclk'] is None
+    # One PLL can also run the core at 1/4 and the memory at 1/3 of its output. BX is then the core clock.
+    split = shared and (match['post'], match['source'], match['divider']) == (b'\2', b'\x24', b'\x0c')
+    if not split and (match['post'] != b'\1' or match['source'] != (b'\x14' if shared else b'\x64')
+                      or match['divider'] not in (b'\0', b'\1')):
+        return None
+    reference, divider = _u16(image, table + 8), _u16(image, table + 10)
+
+    def routine(name: str) -> tuple[int, re.Match | None]:
+        start = _target(image, match.start(name) - 1)
+        body = start + 2 if image[start:start + 2] == b'\xb1' + match['post'] else start
+        return body, SET_PLL.match(image, body)
+
+    memory, code = routine('memory')
+    if code is None or bool(code['half']) != split or not shared and routine('engine')[1] is None:
+        return None
+    call = code.start('feedback') - 1
+    feedback = _target(image, call)
+    direct = _direct_feedback(reference, divider)
+    standard = feedback
+    if match['divider'] == b'\0':
+        if shared or image[feedback:feedback + len(direct)] != direct:
+            return None
+        standard = _target(image, routine('engine')[1].start('feedback') - 1)
+    multiply = (b'\xb8' + divider.to_bytes(2, 'little') + b'\xf7\xe3\xbb' + reference.to_bytes(2, 'little')
+                + b'\xf7\xf3\x3d\xff\x01')
+    if multiply not in image[standard:standard + 0xc0]:
+        return None
+
+    def copies(name: str, body: int, column: int) -> list[int]:
+        """List the constant at power-on, those passed to the same routine later, and the frequency table."""
+        entries = [body - 2, body]
+        if READ_DIVIDER.fullmatch(image, body - 12, body):
+            entries.append(body - 12)
+        later = [i - 2 for i in range(3, len(image) - 2) if image[i] in (0xe8, 0xe9, 0xeb) and image[i - 3] == 0xbb
+                 and _target(image, i) in entries]
+        return sorted({match.start(name), *later}) + [table + column]
+
+    sclk = [] if shared else copies('sclk', routine('engine')[0], 16)
+    mclk = copies('mclk', memory, 18) + ([table + 16] if shared else [])
+    core = []
+    if split:
+        core, mclk = [offset for offset in mclk if offset != table + 18], [table + 18]
+        # The original BIOS passes the memory clock to the later calls, which raises both clocks by a third.
+        # An edit replaces it with the core clock, so that the BIOS keeps the requested clocks.
+        value = _u16(image, table + 18)
+        if (any(_u16(image, offset) != value * 3 // 4 for offset in (match.start('mclk'), table + 16))
+                or any(_u16(image, offset) not in (value, value * 3 // 4) for offset in core)):
+            return None
+    if any(len({_u16(image, offset) for offset in offsets}) > 1 for offsets in (sclk, mclk)):
+        return None
+    mclk += [fifo.start('mclk') for fifo in FIFO_CLOCK.finditer(image)]
+    highest = (512 * reference - 1) // (2 * divider)
+    # At the limit itself, the feedback calculation switches to another output divider.
+    minimum = _u16(code['minimum'], 0) + 1
+    if split:
+        minimum, highest = (8 * minimum + 2) // 3, (highest * 4 + 3) // 3
+    # The feedback divider is 8 bits. Its input is rounded.
+    extended = min(_u16(code['limit'], 0), (511 * reference - 1) // divider)
+    return dict(sclk=sclk, mclk=mclk, core=core, divider=match.start('divider'), call=call, standard=standard,
+                direct=direct.hex(), minimum=minimum, sclk_maximum=highest,
+                mclk_maximum=extended if match['divider'] == b'\0' else highest,
+                extendable=not shared and (feedback != standard or _free_space(image, len(direct)) is not None))
+
+
+def _parse(data) -> tuple[dict, list[dict]]:
+    device = _device(data)
+    size = data[2] * 512
+    if not 0x8000 <= size <= len(data) or sum(data[:size]) % 256:
+        raise BiosError('The Rage BIOS is truncated or has an invalid checksum')
+    image = data[:size]
+    header = _u16(image, 0x48)
+    table = _u16(image, header + 16)
+    if not header or not table or table + 32 > size or not _u16(image, table + 8) or not _u16(image, table + 10):
+        raise BiosError('Missing Rage BIOS frequency table')
+    lists = list(REGISTERS.finditer(image))
+    if len(lists) != 1:
+        raise BiosError('Unsupported Rage BIOS: no known memory register list')
+    registers = lists[0]
+    pro = device in RAGE_PRO
+    fields = Fields(image)
+
+    def add(path, group, name, offsets, size=2, choices=(), **kwargs) -> dict:
+        item = fields.add(path, group, name, offsets[0], size, **kwargs)
+        if len(offsets) > 1:
+            item['aliases'] = [dict(offset=offset) for offset in offsets[1:]]
+        if choices:
+            item['choices'] = [dict(value=value, label=label) for value, label in enumerate(choices)]
+        return item
+
+    clocks = _find_clocks(image, table)
+    unknown = 'The code that sets this clock is not recognized'
+    for key, name, column in (('sclk', 'Core clock', 16), ('mclk', 'Memory clock', 18)):
+        offsets = clocks[key] if clocks else []
+        reason = (unknown if not clocks else 'The core runs at 3/4 of the memory clock' if clocks['core']
+                  else 'The core uses the memory clock')
+        item = add('boot.' + key, 'Boot clocks', name, offsets or [table + column], unit='10 kHz',
+                   editable=bool(offsets), **({} if offsets else dict(reason=reason)),
+                   description='Clock set at power-on. The PLL rounds it to steps of about 0.5 MHz.' if offsets else None)
+        if offsets:
+            item.update(minimum=clocks['minimum'], maximum=clocks[key + '_maximum'])
+    if clocks and clocks['extendable']:
+        item = add('boot.mclk_divider', 'Boot clocks', 'Memory clock range', [clocks['divider']], 1, bits=3,
+                   choices=('Extended, up to 235 MHz', 'Standard, up to 118 MHz'),
+                   description='The standard memory PLL divides its output by 2 and cannot exceed 118 MHz. '
+                               'Extended removes that divider and adds a small routine to the BIOS. '
+                               'Use it for memory clocks above 118 MHz: below that, the PLL runs under the '
+                               'frequency range that this BIOS uses for its pixel clocks.')
+        item['allowed_values'] = [0, 1]
+    for key, name, half, low, bits, choices, description in TIMINGS + (PRO_TIMINGS if pro else ()):
+        # Only the Pro guide documents where the memory's own CAS latency is stored.
+        blocked = key == 'tcl' and (not pro or _u16(registers['ac'], 0) >> 10 & 3 != _u16(registers['b0'], 0) >> 4 & 3)
+        item = add('memory.timings.' + key, 'Memory timings', name, [registers.start(half)], low=low, bits=bits,
+                   choices=choices, description=description, editable=not blocked,
+                   **(dict(reason='The matching memory mode register setting is unknown') if blocked else {}))
+        if key == 'tcl' and not blocked:
+            item['aliases'] = [dict(offset=registers.start('ac'), low=10)]
+    add('pci.device_id', 'PCI identity', 'Device ID', [_u16(image, 0x18) + 6], editable=False)
+    add('pll.reference', 'PLL', 'Reference frequency', [table + 8], unit='10 kHz', editable=False)
+    add('pll.reference_divider', 'PLL', 'Reference divider', [table + 10], editable=False)
+    layout = dict(kind='MACH64', size=size, header=header, frequency_table=table,
+                  memory_registers=registers.start(), clocks=clocks)
+    return layout, fields.items
+
+
+def inspect_layout(data) -> dict:
+    return _parse(data)[0]
+
+
+def export_document(data) -> dict:
+    layout, fields = _parse(data)
+    return dict(format=SCHEMA, backend='independent',
+                source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
+                            image_base64=base64.b64encode(data).decode()),
+                bios=layout, fields=fields)
+
+
+def source_bytes(document) -> bytes:
+    from .gcn import source_bytes as decode_source
+    if not isinstance(document, dict) or document.get('format') != SCHEMA:
+        raise BiosError(f'Expected an {SCHEMA} document')
+    return decode_source(dict(document, format='atombios-bios-v2'))
+
+
+def _set_range(result: bytearray, clocks: dict, extended: bool) -> None:
+    """Install or remove the feedback calculation for an output divider of 1."""
+    call, direct = clocks['call'], bytes.fromhex(clocks['direct'])
+    if extended:
+        target = _free_space(result, len(direct))
+        result[target:target + len(direct)] = direct
+    else:
+        target = _target(result, call)
+        result[target:target + len(direct)] = b'\xff' * len(direct)
+        target = clocks['standard']
+    result[call + 1:call + 3] = ((target - call - 3) & 0xffff).to_bytes(2, 'little')
+
+
+def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None) -> bytes:
+    from .rabit import _matches_export
+    if save_mode != 'lossless' or timestamp is not None:
+        raise BiosError('Rage BIOS imports support lossless saves without timestamps')
+    data = source_bytes(document)
+    if baseline is None:
+        baseline = export_document(data)
+    if not _matches_export(document, baseline):
+        raise BiosError('BIOS source or field metadata changed; edit values in a complete export only')
+    size = baseline['bios']['size']
+    result = bytearray(data[:size])
+    changed = set()
+    for field, candidate in zip(baseline['fields'], document['fields']):
+        value = candidate['value']
+        if value == field['value'] and type(value) is type(field['value']):
+            continue
+        if not field['editable']:
+            raise BiosError(f"{field['path']} is read-only")
+        if 'allowed_values' in field and value not in field['allowed_values']:
+            raise BiosError(f"{field['path']} requires one of {field['allowed_values']}")
+        changed.add(field['path'])
+        for target in (field, *(dict(field, **alias) for alias in field.get('aliases', []))):
+            start, end = target['offset'], target['offset'] + target['size']
+            result[start:end], _ = encode_field(target, value, result[start:end])
+    if not changed:
+        return data
+    clocks = baseline['bios']['clocks']
+    if 'boot.mclk' in changed:
+        for offset in clocks['core']:
+            result[offset:offset + 2] = (_u16(result, clocks['mclk'][0]) * 3 // 4).to_bytes(2, 'little')
+    if 'boot.mclk_divider' in changed:
+        _set_range(result, clocks, extended=not result[clocks['divider']])
+    result[-1] = (result[-1] - sum(result)) & 255
+    output = bytes(result) + data[size:]
+    refreshed = export_document(output)
+    for field in refreshed['fields']:
+        # The memory clock range decides the maximum clock, so check the clocks against the new BIOS.
+        if 'maximum' in field and not field['minimum'] <= field['value'] <= field['maximum']:
+            hint = ('. Higher clocks need the extended memory clock range (boot.mclk_divider = 0)'
+                    if field['path'] == 'boot.mclk' and field['maximum'] < field['value']
+                    and refreshed['bios']['clocks']['extendable'] else '')
+            raise BiosError(f"{field['path']} must be an integer in {field['minimum']}..{field['maximum']}{hint}")
+    if [field['path'] for field in refreshed['fields']] != [field['path'] for field in baseline['fields']]:
+        raise BiosError('Edits change the discovered BIOS layout')
+    return output

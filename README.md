@@ -1,6 +1,6 @@
 # Radeation - Splitting the ATOMBIOS!
 
-Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
+Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). It also edits clocks and memory timings of [Rage II, IIC, Pro and LT Pro cards](docs/rage.md). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
 
 This is effectively a collection of the functionality of the following tools:
 
@@ -75,4 +75,4 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md) and [memory timing conversions](docs/memory-timing-conversions.md).
+See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md) and [memory timing conversions](docs/memory-timing-conversions.md).
