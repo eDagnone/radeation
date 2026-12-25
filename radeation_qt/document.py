@@ -186,9 +186,9 @@ class EditorDocument:
         else:
             # The backend reconstructs authoritative permissions from the embedded ROM.
             rom = engine.import_document(document)
-            from radeation_cli import gcn, modern, rabit
+            from radeation_cli import gcn, mach64, modern, rabit
             decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
-                       rabit.SCHEMA: rabit.source_bytes,
+                       rabit.SCHEMA: rabit.source_bytes, mach64.SCHEMA: mach64.source_bytes,
                        'atombios-json': engine.source_bytes}.get(document['format'])
             self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
             unchanged = rom == self.original_rom
@@ -668,7 +668,7 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
 def curves(document: EditorDocument) -> list[RecordTable]:
     if document.data.get('bios', {}).get('display_only'):
         return []
-    if document.data.get('format') == 'atombios-rabit-v1':
+    if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1'):
         lookup = document.by_key
         records = []
         index = 0
