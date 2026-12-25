@@ -21,8 +21,10 @@ SCHEMAS = Path(__file__).with_name('legacy_layouts')
 def _refresh_schema(data: bytes, image: Image, schema: dict) -> dict:
     from .powerplay.early_fan import refresh_fields as refresh_fan
     from .legacy import refresh_firmware_fields
+    from .legacy_memory import refresh_fields as refresh_memory
     refresh_fan(image, schema['fields'], schema['tables'])
     refresh_firmware_fields(image, schema['fields'])
+    schema['fields'] = refresh_memory(image, schema['fields'])
     obj=next((t for t in image.tables if (t['kind'],t['index'])==('data',22)),None)
     if obj:
         payload=image.span(obj['offset'],obj['size'])
@@ -108,6 +110,7 @@ def _schema_for(data: bytes, files: tuple[tuple, ...]) -> dict:
         from .legacy import firmware_sample, firmware_schema
         from .powerplay.early_fan import refresh_fields as refresh_fan
         from .legacy import refresh_firmware_fields
+        from .legacy_memory import refresh_fields as refresh_memory
         sample = firmware_sample(image)
         source = next((entry['source'] for entry in index if entry['sample']==sample), None)
         if source is None:
@@ -115,6 +118,7 @@ def _schema_for(data: bytes, files: tuple[tuple, ...]) -> dict:
         schema = firmware_schema(image, _read_schema(*source))
         refresh_fan(image, schema['fields'], schema['tables'])
         refresh_firmware_fields(image, schema['fields'])
+        schema['fields'] = refresh_memory(image, schema['fields'])
         if image.invalid_tables:
             for field in schema['fields']:
                 if field.get('anchor', [''])[0] == 'command':
