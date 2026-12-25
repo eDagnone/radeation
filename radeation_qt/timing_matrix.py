@@ -15,12 +15,24 @@ from .widgets import DISPLAY_ROLE, EDIT_ROLE, HORIZONTAL, ITEM_IS_EDITABLE, TOOL
 # A memory clock field, a packed table clock, or an (order, label) row without a stored clock.
 Row = FieldBinding | int | tuple[int, str]
 
-# DynamicMemorySettings selects an X1800 profile by memory PLL feedback, not by a stored clock.
-PROFILE_RANGES = ('≤ 110', '111–137', '138–157', '≥ 158')
+
+def _set_order(prefix: str) -> tuple[int, ...]:
+    """Sort RaBiT's X1800 profiles first, then command-table sets by table and offset."""
+    kind, number = prefix.split('.')[1:3]
+    return (kind == 'sets', *map(int, number.split('_')))
+
+
+def _timing_sets(document: EditorDocument) -> dict[str, tuple[int, str]]:
+    """Map each command-table timing set to its row."""
+    labels = {}
+    for key in document.timing_paths:
+        labels.update(document.by_key[key].entry.get('timing_sets', {}))
+    return {prefix: (index, labels[prefix]) for index, prefix in enumerate(sorted(labels, key=_set_order))}
 
 
 def timing_records(document: EditorDocument) -> list[tuple[str, Row, FieldBinding]]:
     clocks = {}
+    sets = _timing_sets(document)
     decoded: list[tuple[str, Row, FieldBinding]] = []
     packed: list[tuple[str, Row, FieldBinding]] = []
     mode_registers: list[tuple[str, Row, FieldBinding]] = []
@@ -47,10 +59,10 @@ def timing_records(document: EditorDocument) -> list[tuple[str, Row, FieldBindin
                 row = f'{head}/straps/{tail.split("/")[0]}'
                 mode = field.entry.get('definition', {}).get('register_address', 0) >= 0x14c00
                 (mode_registers if mode else decoded).append((name, document.by_key[row + '/clock_range'], field))
-        elif key.startswith('memory.profiles.'):  # X1800
-            profile = int(key.split('.')[2])
-            decoded.append((name, (profile, PROFILE_RANGES[profile]), field))
-        elif key.startswith('memory.timings.'):  # R300-class COMBIOS
+        elif key.startswith(('memory.profiles.', 'memory.sets.')):  # X700 to X1950
+            for prefix in field.entry.get('timing_sets', (key.rsplit('.timings.')[0],)):
+                decoded.append((name, sets[prefix], field))
+        elif key.startswith('memory.timings.'):  # COMBIOS and the X1800 refresh rate
             if re.match(r't[A-Z0-9]', name):
                 decoded.append((name, (0, 'Boot'), field))
         elif key.startswith('memory/clock_timings/'):
@@ -176,7 +188,8 @@ def timing_page(document: EditorDocument) -> QWidget | None:
     elif row[1] == 'Boot':
         title, rows = 'Setting', 'This BIOS stores one set of timings, applied at initialization. '
     else:
-        title, rows = 'PLL feedback', 'Rows show the memory PLL feedback range that selects each timing profile. '
+        title, rows = 'Selected by', ('Rows show the memory type, vendor, strap and clock range that select each timing set. '
+                                      'A card uses only the rows for its own memory. ')
     note = QLabel('Only packed timing registers are available. This view is read-only.' if model.packed else
                   rows + 'Differing values appear in alphabetical register path order, separated by /. Hover for details. A dash means no matching field.')
     note.setWordWrap(True)

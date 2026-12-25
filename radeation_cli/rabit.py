@@ -127,10 +127,16 @@ def _parse(data) -> tuple:
             from .rabit_features import add_combios_tv
             tv = table('TV_Info', u16(header + 0x32), 12)
             add_combios_tv(data, tv, add)
+            from .rabit_memory import parse_timings
+            parse_timings(data, header=header, device_class=_device_class(u16(pcir + 6)),
+                          device_id=u16(pcir + 6), add=add, table=table)
         for i, (offset, width) in enumerate(protected):
             if any(max(offset, other) < min(offset + width, other + length)
                    for other, length in protected[:i]):
                 raise BiosError('Early BIOS headers or decoded tables overlap')
+        if atom:
+            from .atom_timings import add_fields as add_timings
+            add_timings(data, image, _device_class(u16(pcir + 6)), fields.items, add)
         layout = dict(kind='ATOM' if atom else 'COMBIOS', header=header, header_size=header_size,
                       integrity=integrity, pci_images=images, tables=tables, display_only=True,
                       features={}, clock_control=None, radedit=None)
@@ -248,6 +254,9 @@ def _parse(data) -> tuple:
     from .rabit_memory import parse_memory
     parse_memory(data, atom=atom, header=header, device_class=device_class,
                  device_id=u16(pcir + 6), add=add, table=table)
+    if atom:
+        from .atom_timings import add_fields as add_timings
+        add_timings(data, image, device_class, fields.items, add)
     from .rabit_features import parse_features
     features = parse_features(data, atom=atom, header=header, device_class=device_class,
                               add=add, table=table)

@@ -6,6 +6,8 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 | --- | --- | --- |
 | X1800 XT | FirmwareInfo 1.3, PowerPlay 2.1 | Boot clocks, PowerPlay clocks, supported voltage indices, device identities, memory timings and size, output switches, fan curve |
 | X550 and Radeon 9700 | RV370 and R300 COMBIOS | Boot clocks, TV standard, device identities, memory timings and size, output switches |
+| Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
+| X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings; other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
 
@@ -56,7 +58,9 @@ The optional comparisons require `clang++`, RadEdit source at `tools/external/ra
 
 In **Registers**, look under **Memory timings** for memory controls and **Other fields** for Features. Enter integer register encodings. COMBIOS write latency accepts `0..15`. Memory type and bus width remain read-only.
 
-The X1800 BIOS command program selects a memory-timing profile by frequency. Each profile has its own field keys. The memory-refresh control remains read-only because changing RaBiT's slider does not persist a ROM edit.
+X700 to X1950 BIOSes have no memory timing table. Their command programs select a set of register constants by memory type, vendor, board strap or memory clock. Radeation follows every path through those programs and lists each set as `memory.sets.<command>_<offset>`. The four X1800 XT Samsung sets keep their RaBiT profile keys, `memory.profiles.0` to `memory.profiles.3`. A card uses only the sets for its own memory. Editing tCL does not change the CAS latency in the memory mode register, which these programs store separately.
+
+The X1800 memory-refresh control remains read-only because changing RaBiT's slider does not persist a ROM edit.
 
 The COMBIOS field `memory.timings.trr` is labelled **Refresh interval (tREFI)**. It stores bits 7:0 of `MEM_REFRESH_CNTL` at register `0x178`. Its unit remains **register encoding**. The field controls the interval between refresh commands. `tREFW` describes the full refresh window, and `tRFC` describes the time required for a refresh operation.
 
@@ -114,7 +118,11 @@ The [Linux v6.12 Radeon driver, `r100_bandwidth_update`](https://github.com/torv
 
 ATI's [Radeon 9800 databook, tables 8-11 and 8-12](https://device.report/m/d5777445fd154299ffbe56fa0403d36aa680e95669bda14d2f1de0ae1057cdba) corroborates several cycle offsets but disagrees with RaBiT on write recovery. It describes R350, not R300 or RV370, and some listed bit ranges differ from the decoder. It therefore cannot settle those controllers' tWR bias. RAM datasheet timing minima and literal BIOS writes cannot independently establish a controller's encoding offsets; an unknown board's RAM model or timing margin prevents fitting these values to a unique physical delay.
 
-For the validated X1800 ATOM profiles, the existing RaBiT mappings give `E + 2` for tCL, `E + 1` for tRCDRD/tRCDWR/tRP/tRRD/tR2W, and `E` for tRFC. The descriptions mark these conversions as unverified. Only the active frequency-selected profile applies. Decompiling a literal register write establishes storage, not timer semantics.
+Radeon 8500 and 9000 use the driver's R200 formulas: `E` for tCL, `E + 1` for tRCD and tRP, and `E + 4` for tRAS. Radeon 7200 uses the driver's RV100 bit positions and `E + 1`. The driver does not name R100 for that layout. It is inferred from two Radeon 7200 ROMs, whose values are plausible in the RV100 layout and impossible in the R200 layout.
+
+X700, X800 and X1300 share one register layout. RaBiT's X1300 labels and the driver's R4xx formulas agree on `E + 3` for tRCDRD and tRP and `E + 6` for tRAS. For tCL, `E + 3` matches the CAS latency in the memory mode register that the same X700 and X800 programs write. RaBiT applies its X550 layout to X700 and X800 cards. That contradicts the driver and puts tRAS across two fields, so Radeation does not follow it.
+
+For the X1600, X1800 and X1950 ATOM sets, the existing RaBiT mappings give `E + 2` for tCL, `E + 1` for tRCDRD/tRCDWR/tRP/tRRD/tR2W, and `E` for tRFC. The descriptions mark these conversions as unverified. Only the active frequency-selected profile applies. Decompiling a literal register write establishes storage, not timer semantics.
 
 ### Existing save verification
 

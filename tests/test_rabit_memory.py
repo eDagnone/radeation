@@ -67,7 +67,7 @@ class RabitMemoryTests(unittest.TestCase):
     def test_atom_profiles_and_native_timing_edits(self) -> None:
         source = (ROOT / 'bios/X1800XT.PowerColor.256.051123.rom').read_bytes()
         original = rabit.export_document(source)
-        self.assertEqual(sum(f['path'].startswith('memory.profiles.') for f in original['fields']), 28)
+        self.assertEqual(sum(f['path'].startswith('memory.profiles.') for f in original['fields']), 40)
         self.assertEqual(field(original, 'memory.size_mb')['value'], 256)
         self.assertEqual(field(original, 'memory.bus_width')['value'], 256)
         refresh = field(original, 'memory.timings.trr')

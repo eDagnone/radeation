@@ -2,7 +2,7 @@
 from .binary import BiosError, Image
 from .memory_timing_names import timing_name
 
-# 0x408250/0x408580, selected by ASIC classes 5 and 6. Labels are the
+# 0x408250/0x408580, selected by ASIC classes 5 to 7. Labels are the
 # native slider labels, retained as evidence, not authoritative hardware units.
 COMBIOS_TIMINGS = (
     ('twl', 'Write latency', 0x158, 16, 4, ('0', '0.5', '1.0', '1.5', '2.0', '2.5', '3.0', '3.5', '4.0', '4.5', '5.0', '5.5', '6.0', '6.5', '7.0', '7.5')),
@@ -18,6 +18,21 @@ COMBIOS_TIMINGS = (
     ('trfc', 'Refresh row cycle time', 0x178, 12, 4, ('13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28')),
     ('trbs', 'Shift of RBS signal for read data', 0x17c, 0, 3, ('CL + 1', 'CL + 1.5', 'CL + 2', 'CL + 2.5', 'CL + 3', 'CL + 3.5', 'CL + 4', 'CL + 4.5')),
 )
+
+# Linux r100.c reads these fields to estimate memory latency.
+R200_TIMINGS = (
+    ('tcl', 0x158, 20, 3, 'value'), ('trcd', 0x144, 0, 3, '(value + 1)'),
+    ('trp', 0x144, 8, 3, '(value + 1)'), ('tras', 0x144, 12, 4, '(value + 4)'),
+)
+# r100.c names this layout for RV100 only. Both Radeon 7200 (R100) ROMs hold plausible SDRAM timings
+# in it, and impossible ones in the R200 layout.
+R100_TIMINGS = (
+    ('tcl', 0x158, 20, 3, 'value'), ('trp', 0x144, 0, 2, '(value + 1)'),
+    ('trcd', 0x144, 2, 2, '(value + 1)'), ('tras', 0x144, 4, 3, '(value + 1)'),
+)
+R100_DEVICES = {0x5144, 0x5145, 0x5146, 0x5147, 0x5159, 0x515a}  # R100 and RV100
+R200_DEVICES = {0x4242, 0x5148, 0x514c, 0x514d, 0x5157, 0x5158, 0x4966, 0x4967,  # R200, RV200 and RV250
+                0x5960, 0x5961, 0x5962, 0x5964, 0x5965}  # RV280
 
 ATOM_TIMINGS = (
     ('tcl', 'CAS latency', 0x62, 24, 5, 2),
@@ -170,7 +185,7 @@ def _combios_registers(data, header, table):
 
 def _timings(data, registers, definitions, add, device_id) -> None:
     # Native class 5 also includes RV350 Mobility (0x4e50), so use PCI identity.
-    r300 = device_id & 0xfff8 in (0x4140, 0x4e40)
+    r300 = device_id & 0xfff8 in (0x4140, 0x4148, 0x4e40, 0x4e48)
     cycles = {
         'twl': '(value / 2)', 'tcl': 'value',
         'trcdr': '(value + 1)' if r300 else '(value + 3)',
@@ -214,12 +229,34 @@ def _timings(data, registers, definitions, add, device_id) -> None:
             field['aliases'] = [dict(offset=offset, size=width, low=4, bits=3)]
 
 
+def _early_timings(data, registers, add, device_id) -> None:
+    definitions = (R100_TIMINGS if device_id in R100_DEVICES else
+                   R200_TIMINGS if device_id in R200_DEVICES else ())
+    for key, register, low, bits, cycles in definitions:
+        if register in registers:
+            offset, width = registers[register]
+            field = add('memory.timings.' + key, 'Memory timings', timing_name(key), offset, width,
+                        low=low, bits=bits, unit='register encoding',
+                        description=f'time_seconds = {cycles} / MCLK_Hz. Conversion unverified.')
+            if key == 'tcl':
+                field['aliases'] = [dict(offset=offset, size=width, low=4, bits=3)]
+
+
+def parse_timings(data, *, header, device_class, device_id, add, table):
+    """Add the timings of a COMBIOS initialization script and return its register operands."""
+    registers = _combios_registers(data, header, table)
+    if device_class in (5, 6, 7):
+        _timings(data, registers, COMBIOS_TIMINGS, add, device_id)
+    else:
+        _early_timings(data, registers, add, device_id)
+    return registers
+
+
 def parse_memory(data, *, atom, header, device_class, device_id, add, table):
     if atom:
         return _atom_memory(data, add, table) if device_class == 10 else {}
-    registers = _combios_registers(data, header, table)
-    if device_class in (5, 6):
-        _timings(data, registers, COMBIOS_TIMINGS, add, device_id)
+    registers = parse_timings(data, header=header, device_class=device_class,
+                              device_id=device_id, add=add, table=table)
     dram_info = int.from_bytes(data[header + 0x14:header + 0x16], 'little')
     if dram_info:
         table('Memory_Info', dram_info, 12)

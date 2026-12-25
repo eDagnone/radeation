@@ -1,6 +1,6 @@
 _NAMES = {name.casefold(): name for name in (
     'tRL tWL tCL tCWL tRAS tRC tRP tRRD tRFC tWR tRTP tFAW t32AW '
-    'tRCDRD tRCDWR tRRDS tRRDL tWTRS tWTRL tCCDS tCCDL '
+    'tRCD tRCDRD tRCDWR tRRDS tRRDL tWTRS tWTRL tCCDS tCCDL '
     'tCKSRE tCKSRX tCKE tREFI tRFCpb tRREFD tMRD tMOD tXS '
     'tXSMRS tXP tPD tCPDED tR2W tR2R tW2R tRBS tCRCWL tCRCRL '
     'tNOPW tNOPR tRP_WRA tRP_RDA tRCDWA tRCDRA '
