@@ -12,11 +12,18 @@ from radeation_cli.binary import BiosError
 from .document import EditorDocument, FieldBinding
 from .widgets import DISPLAY_ROLE, EDIT_ROLE, HORIZONTAL, ITEM_IS_EDITABLE, TOOLTIP_ROLE
 
+# A memory clock field, a packed table clock, or an (order, label) row without a stored clock.
+Row = FieldBinding | int | tuple[int, str]
 
-def timing_records(document: EditorDocument) -> list[tuple[str, FieldBinding | int, FieldBinding]]:
+# DynamicMemorySettings selects an X1800 profile by memory PLL feedback, not by a stored clock.
+PROFILE_RANGES = ('≤ 110', '111–137', '138–157', '≥ 158')
+
+
+def timing_records(document: EditorDocument) -> list[tuple[str, Row, FieldBinding]]:
     clocks = {}
-    decoded: list[tuple[str, FieldBinding | int, FieldBinding]] = []
-    packed: list[tuple[str, FieldBinding | int, FieldBinding]] = []
+    decoded: list[tuple[str, Row, FieldBinding]] = []
+    packed: list[tuple[str, Row, FieldBinding]] = []
+    mode_registers: list[tuple[str, Row, FieldBinding]] = []
     for key in document.timing_paths:
         field = document.by_key[key]
         name = field.name.strip()
@@ -34,16 +41,31 @@ def timing_records(document: EditorDocument) -> list[tuple[str, FieldBinding | i
             if re.match(r't[A-Z0-9]', name):
                 row = key.split('/registers/')[0]
                 decoded.append((name, document.by_key[row + '/clock_range'], field))
+        elif '/memory_timings/straps/' in key:  # Vega and Navi
+            if re.match(r't[A-Z0-9]', name):
+                head, tail = key.split('/straps/')
+                row = f'{head}/straps/{tail.split("/")[0]}'
+                mode = field.entry.get('definition', {}).get('register_address', 0) >= 0x14c00
+                (mode_registers if mode else decoded).append((name, document.by_key[row + '/clock_range'], field))
+        elif key.startswith('memory.profiles.'):  # X1800
+            profile = int(key.split('.')[2])
+            decoded.append((name, (profile, PROFILE_RANGES[profile]), field))
+        elif key.startswith('memory.timings.'):  # R300-class COMBIOS
+            if re.match(r't[A-Z0-9]', name):
+                decoded.append((name, (0, 'Boot'), field))
         elif key.startswith('memory/clock_timings/'):
             match = re.fullmatch(r'mm(MC_SEQ_\w*TIMING\w*)\[.*\] at (\d+) Mhz', name)
             if match:
                 packed.append((match[1], int(match[2]) * 100, field))
+    # Mode registers repeat some timings in another encoding.
+    names = {name for name, _, _ in decoded}
+    decoded += [record for record in mode_registers if record[0] not in names]
     return decoded or packed
 
 
 class TimingModel(QAbstractTableModel):
     def __init__(self, document: EditorDocument,
-                 records: Sequence[tuple[str, FieldBinding | int, FieldBinding]],
+                 records: Sequence[tuple[str, Row, FieldBinding]],
                  parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.document = document
@@ -58,7 +80,7 @@ class TimingModel(QAbstractTableModel):
     def refresh(self) -> None:
         cells = defaultdict(list)
         for name, clock, field in self.records:
-            cells[name, clock if self.packed else clock.value].append(field)
+            cells[name, clock.value if isinstance(clock, FieldBinding) else clock].append(field)
         for fields in cells.values():
             fields.sort(key=lambda field: field.key.casefold())
         frequencies = sorted({clock for _, clock in cells})
@@ -83,6 +105,8 @@ class TimingModel(QAbstractTableModel):
             if orientation == HORIZONTAL:
                 return self.names[section]
             clock = self.frequencies[section]
+            if isinstance(clock, tuple):
+                return clock[1]
             return 'Max' if clock == 0xffffff else f'{clock / 100:.2f}'.rstrip('0').rstrip('.') + ' MHz'
 
     def targets(self, index: QModelIndex) -> Sequence[FieldBinding]:
@@ -145,9 +169,16 @@ def timing_page(document: EditorDocument) -> QWidget | None:
     layout = QVBoxLayout(page)
     view = TimingView()
     model = TimingModel(document, records, view)
+    row = model.frequencies[0]
+    if not isinstance(row, tuple):
+        title, rows = 'Memory clock (MHz)', ('Rows show BIOS memory clock thresholds. '
+                                             'Editing a stored value updates all matching memory modules at that threshold. ')
+    elif row[1] == 'Boot':
+        title, rows = 'Setting', 'This BIOS stores one set of timings, applied at initialization. '
+    else:
+        title, rows = 'PLL feedback', 'Rows show the memory PLL feedback range that selects each timing profile. '
     note = QLabel('Only packed timing registers are available. This view is read-only.' if model.packed else
-                  'Rows show BIOS memory clock thresholds. Editing a stored value updates all matching memory modules at that threshold. '
-                  'Differing values appear in alphabetical register path order, separated by /. Hover for details. A dash means no matching field.')
+                  rows + 'Differing values appear in alphabetical register path order, separated by /. Hover for details. A dash means no matching field.')
     note.setWordWrap(True)
     layout.addWidget(note)
     view.setModel(model)
@@ -159,7 +190,7 @@ def timing_page(document: EditorDocument) -> QWidget | None:
 
     # Keep the clock label fixed with the row headers when scrolling sideways.
     corner = view.findChild(QAbstractButton, options=Qt.FindDirectChildrenOnly)
-    label = QLabel('Memory clock (MHz)')
+    label = QLabel(title)
     label.setFont(font)
     label.setAlignment(Qt.AlignCenter)
     label.setAttribute(Qt.WA_TransparentForMouseEvents)

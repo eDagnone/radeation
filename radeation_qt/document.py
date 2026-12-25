@@ -212,7 +212,8 @@ class EditorDocument:
                 self.data['fields'].append(fields[path])
         # Preserve firmware record order even when an imported JSON field list is reordered.
         self.timing_paths = [key for key in authoritative if key.startswith((
-            "memory/modules/module_", "memory/clock_timings/", "vram/mem_clk_patch/rows/"))]
+            "memory/modules/module_", "memory/clock_timings/", "vram/mem_clk_patch/rows/",
+            "memory.profiles.", "memory.timings.")) or "/memory_timings/straps/" in key]
         pp = self.data.get('powerplay')
         policy_bindings = {}
         if isinstance(pp, list):

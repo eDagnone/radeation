@@ -86,7 +86,7 @@ On supported HD2400 and HD2600 images, SpeedFanControl 1.2 exposes eight tempera
 
 ### Overclocking → Memory timings
 
-Each row shows a BIOS memory clock threshold in MHz. The upper bound `0xffffff` appears as **Max**. Columns show the timings decoded for that ROM, including tCL (CAS latency) and tRAS when available. Values use firmware encodings. Split mode-register fields remain separate.
+Each row shows a BIOS memory clock threshold in MHz. The upper bound `0xffffff` appears as **Max**. X1800 rows show the memory PLL feedback range of each profile instead. R300-class COMBIOS ROMs store one set of timings, shown as a single **Boot** row. On Navi 10, mode-register copies of a timing are left out of the matrix. Columns show the timings decoded for that ROM, including tCL (CAS latency) and tRAS when available. Values use firmware encodings. Split mode-register fields remain separate.
 
 An edit applies to every module with that timing at exactly that threshold. It creates no records and leaves other thresholds alone. Hover over a cell to inspect individual records. Differing values appear in alphabetical register path order, separated by slashes (for example, `5/6/7`). Identical values appear once. A dash indicates a missing timing. Undo restores the individual values in one step. Use **Registers → Memory timings** for individual edits.
 
