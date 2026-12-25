@@ -9,6 +9,7 @@ try:
 except ModuleNotFoundError:
     raise unittest.SkipTest('Qt required')
 
+from radeation_qt.app import MainWindow
 from radeation_qt.document import EditorDocument
 from radeation_qt.timing_matrix import timing_page
 
@@ -53,6 +54,25 @@ class TimingMatrixTests(unittest.TestCase):
                 self.assertIn('tRP' if prefix != 'RXVega64' and prefix != 'RX5700XT' else 'tRCDRD', model.names)
                 if rows:
                     self.assertEqual(model.rowCount(), rows)
+
+    def test_window_opens_and_edits_timings_without_other_overclocking_data(self) -> None:
+        for prefix in ('6288', 'ATI Radeon X550__ATI', 'ATI Radeon X700', 'ATI Radeon X800 GTO',
+                       'ATI Radeon X1300 LE', 'ATI Radeon X1800 GTO', 'ATI Radeon X1950 XT'):
+            with self.subTest(prefix):
+                window = MainWindow()
+                self.addCleanup(window.close)
+                path = next((Path(__file__).resolve().parents[1] / 'bios').glob(prefix + '*'))
+                self.assertTrue(window.open_path(path))
+                self.assertTrue(window.tabs.isTabEnabled(0))
+                self.assertEqual(window.tabs.currentIndex(), 0)
+                self.assertEqual(window.curve_tabs.tabText(0), 'Memory timings')
+                model = window.curve_tabs.widget(0).findChild(QTableView).model()
+                index = model.index(0, model.names.index('tRP'))
+                before = window.document.values()
+                keys = {field.key for field in model.targets(index)}
+                self.assertTrue(model.setData(index, str(model.targets(index)[0].value ^ 1)))
+                self.assertEqual({k for k, v in window.document.values().items() if v != before[k]}, keys)
+                window.document.undo()  # Closing an edited document asks to save it.
 
     def test_shared_immediate_fills_every_row_that_uses_it(self) -> None:
         model = self.load_matrix('ATI Radeon X700__x700')

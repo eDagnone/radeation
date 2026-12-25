@@ -84,9 +84,10 @@ class MainWindow(QMainWindow):
             self.register_tabs.addTab(LazyPage(document, partial(self.table_page, bindings, category)), category)
         self.tabs.addTab(self.register_tabs, 'Registers')
         self.tabs.addTab(LazyPage(document, partial(DisplayPage, document)), 'Display Timings')
-        display_only = document.data.get('bios', {}).get('display_only', False)
-        self.tabs.setTabEnabled(0, not display_only)
-        self.tabs.setCurrentIndex(2 if display_only else 0)
+        # These images have no decoded PowerPlay or fan data, but most have memory timings.
+        empty = document.data.get('bios', {}).get('display_only', False) and not timing_records(document)
+        self.tabs.setTabEnabled(0, not empty)
+        self.tabs.setCurrentIndex(2 if empty else 0)
         info = QTextEdit()
         info.setReadOnly(True)
         info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock and fan limits on Navi 10 (RX 5700 series). Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display-only edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
