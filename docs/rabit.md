@@ -38,6 +38,7 @@ The following fields appear when their bounded native signatures or script recor
 | --- | --- |
 | `display.font.8x8`, `display.font.8x16` | Hexadecimal byte strings containing 256 glyphs, respectively 2048 and 4096 bytes. Replacing the 8x16 font also copies each listed alternate 9x16 glyph. |
 | `display.refresh.640x480`, `.800x600`, `.1024x768`, `.1280x1024` | Native display-refresh encodings. The Qt tooltip lists the codes and refresh rates. Writes replace the whole byte, including bit 7. These fields do not control DRAM refresh. |
+| `display.modes.<number>.<name>` | Total, sync start, sync width, sync polarity and pixel clock of each CRT mode. See [CRT modes](#crt-modes). |
 | `features.crt_enabled` | CRT output bit, independent of `features.tv_enabled`. |
 | `radedit.cas` | RadEdit CAS selections 1, 2, or 3. |
 | `radedit.ddr_div` | RadEdit DDR selection 1 or SDR selection 2. |
@@ -45,6 +46,15 @@ The following fields appear when their bounded native signatures or script recor
 The RadEdit timing selections are available only for the validated Radeon 7200, 8500, 8500LE, and 9000 device IDs. They rewrite active bytes of PLL-register `0x12` writes. They are separate from `memory.timings.tcl`, which edits memory-controller timings. An edit synchronizes both timing nibbles across active records. Zero bytes remain inactive. The labels describe RadEdit's controls; their hardware effect is unverified. RadEdit itself warns that these settings can have no effect on Radeon 8500. R3xx and RV370 images do not expose these selections because the same bits have clock-source semantics.
 
 Clock and RadEdit timing edits must use separate imports. Export the resulting ROM as a new project before the second edit. Timing edits recompute both PLL feedback bytes using the new divider and existing clocks rounded up to integer MHz. Fonts, tables, scripts and derived glyph writes must not overlap unrelated data. Ambiguous signatures and truncated ranges are rejected.
+
+### CRT modes
+
+Every Radeon COMBIOS image in the test set has the same mode table as the Rage 128. The BIOS uses these modes until an operating system driver takes over. Units and field names are the same as for [Rage cards](rage.md#display-timings).
+
+- The upper pixel clock limit is the one in the BIOS, 350 or 400 MHz. The lowest pixel clock is 10 MHz on Radeon 7200 and 12.5 MHz on later cards. The BIOS raises anything lower to that limit.
+- The 400x600 mode `0xE5` is read-only because the BIOS uses half the width of the selected 800x600 mode instead. Keep the horizontal sync start of the 800x600 modes at 816 or above, or `0xE5` can get a wrong sync position.
+
+Every other record was edited in 20 of the 21 images, and the emulated BIOS set the CRT controller and pixel clock PLL to the new values. The last image, `ATI Radeon X550__ATI Radeon X550.rom`, has no decoded refresh defaults, so only its default refresh rates were checked. Edits have not been checked on real cards.
 
 Run the synthetic tests and optional corpus comparisons from the repository root.
 

@@ -20,7 +20,7 @@ def legacy_hardware(data: bytes, layout: dict) -> dict[str, str]:
     def record(offset: int, width: int) -> bytes:
         return data[offset:offset + width] if 0 < offset <= size - width else b''
 
-    if layout['kind'] == 'COMBIOS':
+    if layout['kind'] in ('COMBIOS', 'RAGE128'):
         tv = record(word(header + 0x32), 12)
         if tv[:3] != b'$TV' or tv[3:6] not in (b'\x01\x0c\0', b'\x03\x11\0'):
             return details

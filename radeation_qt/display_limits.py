@@ -1,7 +1,7 @@
 """Clock and monitor limits for the CRT page."""
 from dataclasses import dataclass
 
-from radeation_cli import rabit
+from radeation_cli import rabit, rage128
 
 from .document import EditorDocument
 
@@ -21,6 +21,8 @@ DMT = {
 
 def legacy_limit(document: EditorDocument) -> float | None:
     bios = document.data.get('bios', {})
+    if bios.get('kind') == 'RAGE128':
+        return rage128.RAMDAC_LIMIT / 100
     if bios.get('kind') == 'COMBIOS':
         for table in bios['tables']:
             if table['name'] == 'PLL_Info' and table['size'] >= 26:

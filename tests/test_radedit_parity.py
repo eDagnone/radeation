@@ -208,7 +208,9 @@ class RadEditOracleTests(unittest.TestCase):
         for path, doc, _ in self.samples:
             if not doc['bios'].get('radedit'):
                 continue
-            result = combios_decompile.decompile(path.read_bytes())
+            # The decompiler does not support Rage 128 headers.
+            result = (combios_decompile.decompile(path.read_bytes()) if doc['bios']['kind'] == 'COMBIOS'
+                      else dict(controls=[], parameters=[], operands=[]))
             for name, fields in (('editor', doc['fields']),
                                  ('decompile', result['controls'] + result['parameters'] + result['operands'])):
                 occupied = {}

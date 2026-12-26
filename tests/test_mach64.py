@@ -1,4 +1,4 @@
-"""Rage Pro family clocks and memory timings."""
+"""Clocks, memory timings and display settings of mach64 BIOSes."""
 import copy
 import unittest
 from pathlib import Path
@@ -9,6 +9,9 @@ from radeation_cli.binary import BiosError
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 RAGE_PRO = 'video__mach64__ragepro_agp_113-49801-101_1998.bin'
 CLOCKS = {  # Core and memory clocks, and whether each can be edited.
+    'ATI Mach64 (PCI) (113-32103-102) (1995-08-03) (MX27C512).bin': (5650, 5650, False, False),
+    'video__mach64__3d_rage.bin': (5800, 5800, False, True),
+    'video__mach64__atimach64vt2pci.bin': (6300, 6300, False, True),
     'ATI 3D Rage II (PCI) (109-37900-00) (1996-11-06) (ST M27C512).BIN': (6700, 6700, False, True),
     'ATI 3D Rage II+DVD (PCI) (113-40109-100) (1997-10-03) (MX27C512).bin': (6700, 6700, False, True),
     'video__mach64__3d_rage_ii.bin': (6700, 6700, False, True),
@@ -29,9 +32,17 @@ def fields(data: bytes) -> dict[str, dict]:
 
 def edit(data: bytes, **values: int) -> bytes:
     document = engine.export_document(data)
-    by_name = {field['path'].rsplit('.', 1)[1]: field for field in document['fields']}
+    by_name = {field['path'].rsplit('.', 1)[1]: field for field in document['fields']
+               if not field['path'].startswith('display.modes.')}
     for name, value in values.items():
         by_name[name]['value'] = value
+    return engine.import_document(document)
+
+
+def edit_paths(data: bytes, values: dict[str, object]) -> bytes:
+    document = engine.export_document(data)
+    for field in document['fields']:
+        field['value'] = values.get(field['path'], field['value'])
     return engine.import_document(document)
 
 
@@ -122,9 +133,103 @@ class Mach64Tests(unittest.TestCase):
         self.assertFalse(fields((BIOS / 'video__mach64__rage2c_agp_113-48301-100.bin').read_bytes())
                          ['memory.timings.tcl']['editable'])
 
+    def test_rage_xl_runs_the_core_at_four_thirds_of_the_memory_clock(self) -> None:
+        data = (BIOS / 'video__mach64__ragexl_pci_113-72301-101.bin').read_bytes()
+        found = fields(data)
+        self.assertEqual((found['boot.sclk']['value'], found['boot.mclk']['value']), (8000, 6300))
+        self.assertFalse(found['boot.sclk']['editable'])
+        output = edit(data, mclk=7200)
+        self.assertEqual(fields(output)['boot.sclk']['value'], 9600)
+        self.assertEqual([int.from_bytes(output[i:i + 2], 'little') for i in (0x504, 0x62d, 0x85e, 0x5b99)], [7200] * 4)
+        # Both memory sizes have their own copy of the timings.
+        self.assertEqual(differences(data, edit(data, trp=1)), {0x875: 0x59, 0x883: 0x59})
+        self.assertFalse(found['memory.timings.tcl']['editable'])
+
+    def test_first_generation_timings(self) -> None:
+        data = (BIOS / 'video__mach64__3d_rage.bin').read_bytes()
+        self.assertEqual({name: fields(data)['memory.timings.' + name]['value']
+                          for name in ('trefi', 'trfc', 'trp', 'trcd', 'tras')},
+                         dict(trefi=0, trfc=4, trp=3, trcd=0, tras=0))
+        self.assertEqual(differences(data, edit(data, trefi=1, trp=2)), {0x7ad9: 0x0c})
+
+    def test_refresh_defaults(self) -> None:
+        found = fields(self.data)
+        labels = {key.rsplit('.', 1)[1]: next(c['label'] for c in field['choices'] if c['value'] == field['value'])
+                  for key, field in found.items() if key.startswith('display.refresh.')}
+        self.assertEqual(labels, {'640x480': '60 Hz', '800x600': '60 Hz', '1024x768': '60 Hz', '1280x1024': '43 Hz'})
+        output = edit_paths(self.data, {'display.refresh.640x480': 0x20, 'display.refresh.1024x768': 1})
+        self.assertEqual(differences(self.data, output), {0x5ef5: 0x20, 0x5efd: 1})
+        # The 3D Rage has no 85 Hz modes.
+        older = fields((BIOS / 'video__mach64__3d_rage.bin').read_bytes())['display.refresh.1024x768']
+        self.assertEqual([choice['label'] for choice in older['choices']], ['87 Hz interlaced', '60 Hz', '70 Hz', '75 Hz'])
+
+    def test_crt_modes_match_vesa_dmt(self) -> None:
+        found = fields(self.data)
+        modes = {}
+        for path, field in found.items():
+            if path.startswith('display.modes.'):
+                index, key = path.split('.')[2:]
+                modes.setdefault(index, {})[key] = field['value']
+        self.assertEqual(len(modes), 25)
+        mode = next(m for m in modes.values() if (m['h_active'], m.get('refresh_rate')) == (1024, 75))
+        self.assertEqual(mode, dict(mode_num=0x55, refresh_rate=75, h_total=1312, h_active=1024, h_sync_start=1040,
+                                    h_sync_width=96, v_total=800, v_active=768, v_sync_start=769, v_syncwidth=3,
+                                    pixclk=7875, hsync_polarity=0, vsync_polarity=0, interlace=0, double_scan=0))
+
+    def test_crt_mode_edits(self) -> None:
+        prefix = next(path.rpartition('.')[0] for path, field in fields(self.data).items()
+                      if path.endswith('.pixclk') and field['value'] == 7875)
+        start = fields(self.data)[prefix + '.mode_num']['offset'] - 3
+        values = {prefix + '.h_total': 1328, prefix + '.v_total': 806, prefix + '.pixclk': 8030,
+                  prefix + '.hsync_polarity': 1}
+        output = edit_paths(self.data, values)
+        self.assertEqual({offset - start: value for offset, value in differences(self.data, output).items()},
+                         {6: 165, 9: 0x2c, 10: 0x25, 18: 0x5e, 19: 0x1f})
+        self.assertEqual({path: fields(output)[path]['value'] for path in values}, values)
+        # The BIOS sets bit 8 of the total if the low byte does not exceed the active width.
+        wide = edit_paths(self.data, {prefix + '.h_total': 2056})
+        self.assertEqual(wide[start + 6], 0)
+        self.assertEqual(fields(wide)[prefix + '.h_total']['value'], 2056)
+        for key, value in (('h_total', 1329), ('h_total', 1128), ('h_total', 3080), ('h_sync_start', 1024), ('h_sync_width', 0),
+                           ('v_total', 771), ('v_sync_start', 767), ('pixclk', 23501), ('pixclk', True), ('h_active', 1032)):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(BiosError, prefix):
+                edit_paths(self.data, {f'{prefix}.{key}': value})
+
+    def test_wide_modes_of_the_rage_xl(self) -> None:
+        found = fields((BIOS / 'video__mach64__ragexl_pci_113-72301-101.bin').read_bytes())
+        totals = [found[path.replace('h_active', 'h_total')]['value'] for path, field in found.items()
+                  if path.endswith('.h_active') and field['value'] == 1600]
+        self.assertEqual(totals, [2160, 2048])
+
+    def test_every_pci_mach64_bios_has_display_settings(self) -> None:
+        count = 0
+        for path in sorted(BIOS.glob('video__mach64__*')):
+            data = path.read_bytes()
+            if mach64.supports(data):
+                with self.subTest(path.name):
+                    count += 1
+                    found = fields(data)
+                    self.assertLessEqual({'display.font.8x8', 'display.font.8x16', 'display.refresh.1024x768',
+                                          'display.modes.19.pixclk', 'pci.vendor_id'}, found.keys())
+        self.assertGreater(count, 20)
+
+    def test_font_edits_update_the_alternate_glyphs(self) -> None:
+        field = fields(self.data)['display.font.8x16']
+        alternate = field['glyph_aliases'][0]
+        font = bytearray.fromhex(field['value'])
+        font[alternate['glyph'] * 16:alternate['glyph'] * 16 + 16] = bytes(range(16))
+        output = edit_paths(self.data, {'display.font.8x16': font.hex()})
+        self.assertEqual(output[alternate['offset']:alternate['offset'] + 16], bytes(range(16)))
+
+    def test_subsystem_id(self) -> None:
+        output = edit_paths(self.data, {'pci.subsystem_id': 0x84})
+        self.assertEqual(differences(self.data, output), {0x13c: 0x84, 0x13d: 0})
+        # The Rage XL has a second copy. The Rage II header is too short for the ID.
+        xl = (BIOS / 'video__mach64__ragexl_pci_113-72301-101.bin').read_bytes()
+        self.assertEqual(edit_paths(xl, {'pci.subsystem_id': 0x1234})[0x4c:0x4e], b'\x34\x12')
+        self.assertNotIn('pci.subsystem_id', fields((BIOS / 'video__mach64__3d_rage_ii.bin').read_bytes()))
+
     def test_unknown_layouts_are_rejected(self) -> None:
-        with self.assertRaisesRegex(BiosError, 'memory register list'):
-            engine.export_document((BIOS / 'video__mach64__3d_rage.bin').read_bytes())
         with self.assertRaisesRegex(BiosError, 'checksum'):
             engine.export_document(self.data[:-1] + b'\0')
         self.assertFalse(mach64.supports((BIOS / 'ati-radeon-7200-32mb-sdr.BIN').read_bytes()))

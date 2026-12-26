@@ -13,8 +13,14 @@ def totals(v: Mapping[str, int]) -> tuple[int, int]:
     return v['h_active'] + v['h_blanking_time'], v['v_active'] + v['v_blanking_time']
 
 
+def refresh_rate(values: Mapping[str, int]) -> float:
+    """Calculate the vertical frequency. Interlaced modes give the field rate."""
+    h, lines = totals(values)
+    return values['pixclk'] * 10000 / h / lines * (2 if values['miscinfo/INTERLACE'] else 1)
+
+
 def regular_totals(values: Mapping[str, int]) -> int | None:
-    if any(values['miscinfo/' + flag] for flag in
+    if any(values.get('miscinfo/' + flag) for flag in
            ('INTERLACE', 'H_REPLICATIONBY2', 'V_REPLICATIONBY2', 'DOUBLECLOCK')):
         return None
     h, lines = totals(values)
@@ -39,10 +45,10 @@ class ModeEditor(QDialog):
             ('Total', 'h_total', 'v_total') if absolute else ('Blanking', 'h_blanking_time', 'v_blanking_time'),
             ('Sync start', 'h_sync_start', 'v_sync_start') if absolute else ('Sync offset', 'h_sync_offset', 'v_sync_offset'),
             ('Sync width', 'h_sync_width', 'v_syncwidth')]
-        if absolute:
+        if 'overscan_left' in record:
             rows.extend([('Overscan left / top', 'overscan_left', 'overscan_top'),
                          ('Overscan right / bottom', 'overscan_right', 'overscan_bottom')])
-        else:
+        elif not absolute:
             rows.append(('Border', 'h_border', 'v_border'))
         for row, (label, h, v) in enumerate(rows, 1):
             grid.addWidget(QLabel(label), row, 0)
@@ -50,14 +56,16 @@ class ModeEditor(QDialog):
             grid.addWidget(self.number(v), row, 2)
         grid.addWidget(QLabel('Pixel clock'), 7, 0)
         grid.addWidget(self.number('pixclk', ' MHz'), 7, 1)
-        grid.addWidget(QLabel('Stored refresh'), 8, 0)
-        grid.addWidget(self.number('refresh_rate', ' Hz'), 8, 1)
         self.calculate = QPushButton('Calculate clock')
         self.calculate.clicked.connect(self.calculate_clock)
-        grid.addWidget(self.calculate, 8, 2)
-        for i, name in enumerate(('INTERLACE', 'HSYNC_POLARITY', 'VSYNC_POLARITY',
-                                  'COMPOSITESYNC', 'H_REPLICATIONBY2', 'V_REPLICATIONBY2',
-                                  'DOUBLECLOCK', 'HORIZONTAL_CUTOFF', 'VERTICAL_CUTOFF')):
+        if 'refresh_rate' in record:
+            grid.addWidget(QLabel('Stored refresh'), 8, 0)
+            grid.addWidget(self.number('refresh_rate', ' Hz'), 8, 1)
+            grid.addWidget(self.calculate, 8, 2)
+        flags = [name for name in ('INTERLACE', 'HSYNC_POLARITY', 'VSYNC_POLARITY', 'DOUBLE_SCAN',
+                                   'COMPOSITESYNC', 'H_REPLICATIONBY2', 'V_REPLICATIONBY2',
+                                   'DOUBLECLOCK', 'HORIZONTAL_CUTOFF', 'VERTICAL_CUTOFF') if 'miscinfo/' + name in record]
+        for i, name in enumerate(flags):
             key = 'miscinfo/' + name
             box = QCheckBox(name.replace('_', ' ').replace('BY2', ' ×2').title())
             box.setChecked(bool(record[key].value))
@@ -85,13 +93,14 @@ class ModeEditor(QDialog):
         field = self.record[key]
         scale = 100 if key == 'pixclk' else 1
         box = QDoubleSpinBox() if scale == 100 else QSpinBox()
-        maximum = (1 << field.entry['bits']) - 1
+        maximum = field.entry.get('maximum', (1 << field.entry['bits']) - 1)
         if scale == 100:
             box.setSingleStep(0.01)
             box.setMaximum(maximum / scale)
             box.setValue(field.value / scale)
         else:
-            box.setMaximum(maximum)
+            box.setRange(field.entry.get('minimum', 0), maximum)
+            box.setSingleStep(field.entry.get('divisor', 1))
             box.setValue(field.value)
         box.setSuffix(suffix)
         box.setEnabled(field.editable)
@@ -107,13 +116,14 @@ class ModeEditor(QDialog):
         v = self.values()
         h, lines = totals(v)
         self.pixels = regular_totals(v)
-        self.calculate.setEnabled(bool(self.pixels and v['refresh_rate']
+        stored = v.get('refresh_rate')
+        self.calculate.setEnabled(bool(self.pixels and stored
                                        and self.record['pixclk'].editable))
         text = f'Totals   {h} × {lines}'
         if self.pixels:
             hz = v['pixclk'] * 10000 / self.pixels
             text += f'     Calculated refresh   {hz:.2f} Hz'
-            if abs(hz - v['refresh_rate']) > 1:
+            if stored and abs(hz - stored) > 1:
                 text += '  (differs from stored Hz)'
         else:
             text += '     Automatic clock calculation unavailable'

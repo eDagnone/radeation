@@ -77,4 +77,4 @@ Decompilation JSON includes `controls`, with the same bounded offsets and values
 
 The decoder also discovers PLL streams referenced by the bounded native interpreter/call signatures used by RadEdit. Early header revisions retain opaque native effects instead of inheriting R300 register semantics. Recovered editor writes do not establish hardware behavior.
 
-Native interpreter fingerprints use fixed, profile-owned exclusions for verified font payloads, alternate glyph pixels, and display-refresh immediate bytes. Editing those controls preserves the profile. Changes to nearby opcodes, helper code, or pointer bytes invalidate it. Discovered pointers cannot expand these exclusions.
+Native interpreter fingerprints use fixed, profile-owned exclusions for verified font payloads, alternate glyph pixels, display-refresh immediate bytes and the CRT mode table. Editing those controls preserves the profile. Changes to nearby opcodes, helper code, or pointer bytes invalidate it. Discovered pointers cannot expand these exclusions.

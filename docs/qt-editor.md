@@ -16,7 +16,7 @@ See [setup](../README.md#run). Run the launcher in a desktop terminal to see sta
 
 ## Edit
 
-**Overclocking** opens first unless only display settings are available. **Display Timings** shows supported refresh defaults, VESA timings and TV controls.
+**Overclocking** opens first unless only display settings are available. **Display Timings** shows supported refresh defaults, VESA timings, CRT modes of Rage and early Radeon cards and TV controls.
 
 On supported ATOM images, **Registers → Other fields** includes **Decompiled** groups. Delay literals in fully decoded routines are editable. Constants with unknown effects stay read-only.
 

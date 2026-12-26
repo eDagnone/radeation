@@ -6,7 +6,7 @@
         "name": "interpreter_and_helpers_envelope",
         "offset": 4096,
         "size": 45056,
-        "sha256": "1ba22f4e95e20aa5d345f5083cbf6cdf05b55cd434aee067769fdce38e0fa8f4"
+        "sha256": "02ef399871e7086dc9e37b03603b3b49237477cb230aaa684f2394df3500b066"
       }
     ],
     "mutable_controls": [
@@ -85,6 +85,10 @@
       {
         "offset": 4386,
         "size": 1
+      },
+      {
+        "offset": 3335,
+        "size": 900
       }
     ]
   },
@@ -95,7 +99,7 @@
         "name": "interpreter_and_helpers_envelope",
         "offset": 4096,
         "size": 45056,
-        "sha256": "da9efe27dcef1319094107a45f90db28820aa4c176a23818abcac386c37de8df"
+        "sha256": "fa3f1560e214063cd3a5d712175ec2f13c704aeb485dbff2d7bdd629ae6cf96f"
       }
     ],
     "mutable_controls": [
@@ -174,6 +178,10 @@
       {
         "offset": 4810,
         "size": 1
+      },
+      {
+        "offset": 3759,
+        "size": 900
       }
     ]
   }
