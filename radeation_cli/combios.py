@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 
 from .binary import BiosError
@@ -26,6 +27,9 @@ DIRECTORY = {
     'power_connector': 0x6e, 'i2c': 0x70,
 }
 MMIO_INTERPRETER = bytes.fromhex('6633c02e8b070bc07503e9')
+# The start of the MMIO interpreter, and its delay command up to the size it adds to the script pointer.
+MMIO_LOOP = bytes.fromhex('6633c02e8b070bc0')
+MMIO_DELAY = re.compile(rb'\x53\x2e\x8b\x5f\x02\xe8..\x5b\x83\xc3([\x04\x06])', re.DOTALL)
 # Scripts hold data, so operands inside the area of the native code are not editable.
 NATIVE_CODE = dict(offset=0x1000, size=0xb000)
 SCRIPT_KINDS = {
@@ -100,6 +104,16 @@ def native_profile(data: bytes | bytearray) -> str | None:
     return interpreters[0] if interpreters else None
 
 
+def mmio_delay_size(data: bytes | bytearray) -> int | None:
+    """Return the size of a delay command, read from the MMIO interpreter's code.
+
+    Interpreters with six-byte delays have no other command for the upper half of the opcodes.
+    """
+    start = data.find(MMIO_LOOP, 0, 0x10000)
+    match = MMIO_DELAY.search(data, start, start + 0xa0) if start >= 0 else None
+    return match[1][0] if match else None
+
+
 @dataclass(frozen=True)
 class Instruction:
     offset: int
@@ -127,7 +141,7 @@ class Script:
 
 
 def decode_script(data: bytes | bytearray, offset: int, kind: str, *,
-                  end: int | None = None, name: str = 'script') -> Script:
+                  end: int | None = None, name: str = 'script', delay_size: int = 4) -> Script:
     """Decode one bounded stream. A truncated instruction is never returned."""
     if kind not in ('mmio', 'pll', 'ram'):
         raise ValueError(f'Unknown COMBIOS stream kind {kind}')
@@ -163,8 +177,8 @@ def decode_script(data: bytes | bytearray, offset: int, kind: str, *,
                     if command & 2:
                         args['and_mask'] = read(start + 2, 4)
                 else:
-                    width = 4
-                    args = dict(operation='delay_ticks' if command in (4, 6) else 'special_mmio',
+                    width = delay_size
+                    args = dict(operation='delay_ticks' if delay_size == 6 or command in (4, 6) else 'special_mmio',
                                 address=address, value=read(start + 2, 2),
                                 operand_offset=start + 2, operand_size=2)
             elif kind == 'pll':
@@ -230,10 +244,11 @@ def discover(data: bytes) -> tuple[list[Script], list[str]]:
         try:
             misc_end = min(bound for bound in bounds if bound > misc)
             revision = read(misc, 1)
+            used = misc + 2 + read(misc + 2, 1)
             related = {}
             for name, relative in (('asic_init_3', 3), ('asic_init_4', 5),
                                    ('detected_mem', 7), ('asic_init_5', 9)):
-                if revision > 0 and (name != 'asic_init_5' or revision == 2):
+                if revision > 0 and misc + relative < used and (name != 'asic_init_5' or revision == 2):
                     if misc + relative + 2 > misc_end:
                         raise BiosError('misc: relative pointer exceeds containing table bound')
                     pointer = read(misc + relative, 2)
@@ -255,16 +270,16 @@ def discover(data: bytes) -> tuple[list[Script], list[str]]:
         else:
             diagnostics.append('mem_config: missing bounded RAM reset stream')
     scripts = []
+    delay_size = mmio_delay_size(data)
     for name, kind in SCRIPT_KINDS.items():
         start = directory.get(name, 0)
         if not start:
             continue
         limit = min(bound for bound in bounds if bound > start)
-        if data[header] < 8 and kind != 'pll':
-            scripts.append(Script(name, kind, start, start, (), False,
-                                  'Early MMIO/RAM interpreter semantics are unverified'))
+        if delay_size is None and kind == 'mmio':
+            scripts.append(Script(name, kind, start, start, (), False, 'Unrecognized MMIO interpreter'))
         else:
-            scripts.append(decode_script(data, start, kind, end=limit, name=name))
+            scripts.append(decode_script(data, start, kind, end=limit, name=name, delay_size=delay_size or 4))
     from .combios_controls import discover as discover_controls
     controls = discover_controls(data, header, size)
     known = {script.offset for script in scripts}
@@ -272,6 +287,11 @@ def discover(data: bytes) -> tuple[list[Script], list[str]]:
         if region['offset'] not in known:
             scripts.append(decode_script(data, region['offset'], 'pll',
                 end=region['offset'] + region['size'], name=f'pll_native_{index}'))
+    from .combios_power import clock_ranges
+    try:
+        scripts.extend(script for script in clock_ranges(data)[1] if script.offset not in known)
+    except BiosError as error:
+        diagnostics.append(str(error))
     return scripts, diagnostics
 
 

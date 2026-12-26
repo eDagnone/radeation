@@ -7,6 +7,8 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 | X1800 XT | FirmwareInfo 1.3, PowerPlay 2.1 | Boot clocks, PowerPlay clocks, supported voltage indices, device identities, memory timings and size, output switches, fan curve |
 | X550 and Radeon 9700 | RV370 and R300 COMBIOS | Boot clocks, TV standard, device identities, memory timings and size, output switches |
 | Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
+| Radeon 9600 XT, 9800 XT and X600 | R300 and RV370 COMBIOS | [Overdrive states](combios.md#voltage-and-power-tables), plus the fan curve on the 9800 XT |
+| Mobility Radeon | COMBIOS | [PowerPlay states](combios.md#voltage-and-power-tables), including the voltage switch |
 | X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings; other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
@@ -30,7 +32,7 @@ The default `lossless` mode preserves an unchanged image exactly. Changed fields
 
 ## RadEdit controls and older Radeon images
 
-COMBIOS header revisions `04 A0`, `07 A0`, and `08 A0` are supported. Supported Radeon 7200, 8500, 8500LE, 9000 Pro, 9600 Pro and 9800 Pro boot clocks use RadEdit's reference-divider and feedback calculation. Requested clock metadata remains in 10 kHz units; the stored PLL byte truncates to a representable value. Out-of-range feedback is rejected.
+COMBIOS header revisions `04 A0`, `05 A0`, `07 A0`, and `08 A0` are supported. Supported Radeon 7200, 8500, 8500LE, 9000 Pro, 9600 Pro and 9800 Pro boot clocks use RadEdit's reference-divider and feedback calculation. Requested clock metadata remains in 10 kHz units; the stored PLL byte truncates to a representable value. Out-of-range feedback is rejected.
 
 The following fields appear when their bounded native signatures or script records are present. Legacy timing selections also require a supported device ID and a working RadEdit clock backend.
 

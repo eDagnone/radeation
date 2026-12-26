@@ -118,7 +118,7 @@ def _parse(data) -> tuple:
         raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
     image = Image(data, strict=False) if atom else None
     limited = (_early_tv_image(image) if atom else
-               rage or (padded and span(header, 2) == b'\x08\xa0'))
+               rage or (padded and span(header, 2) in (b'\x05\xa0', b'\x08\xa0')))
     if declared != size and not limited:
         raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
     if limited:
@@ -220,7 +220,7 @@ def _parse(data) -> tuple:
         span(header, header_size)
         protected.append((header, header_size))
         clock = table('PLL_Info', u16(header + 0x30), 0x20)
-        if span(clock, 1) != b'\x0a' and not (data[header] == 4 and data[clock] == 8):
+        if data[clock] != 10 and (data[header], data[clock]) not in ((4, 8), (5, 9)):
             raise BiosError('Unsupported COMBIOS PLL metadata')
         if u16(pcir + 6) & 0xfff8 in (0x4e40, 0x4e50, 0x5b60):
             if header_size < 0x48:
@@ -331,9 +331,11 @@ def export_document(data) -> dict:
     if layout['kind'] == 'COMBIOS':
         from .combios_decompile import add_fields
         recovered = Fields(data)
+        from .combios_power import add_fields as add_power_fields
+        add_power_fields(data, recovered.add, layout['tables'])
         pcir = layout['pci_images'][0]['pcir']
         device_class = _device_class(int.from_bytes(data[pcir + 6:pcir + 8], 'little'))
-        add_fields(data, fields, recovered.add, device_class=device_class,
+        add_fields(data, [*fields, *recovered.items], recovered.add, device_class=device_class,
                    controls=layout['radedit'])
         fields.extend(recovered.items)
     return dict(format=SCHEMA, backend='independent',
