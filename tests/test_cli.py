@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import copy
 import datetime as dt
 import json
@@ -30,7 +31,7 @@ class BiosCliTests(unittest.TestCase):
                 data = path.read_bytes()
                 self.assertEqual(import_document(export_document(data)), data)
 
-    def test_numeric_edit_changes_only_its_storage(self) -> None:
+    def test_numeric_edit_changes_only_its_storage_and_the_checksum(self) -> None:
         schema = schema_for(self.data)
         f = next(f for f in schema['fields'] if f['supported'] and not f['read_only']
                  and f['kind'] == 'u16' and not f['ext_flags'] and not f['choices'])
@@ -40,8 +41,35 @@ class BiosCliTests(unittest.TestCase):
         output = import_document(doc)
         self.assertNotEqual(output, self.data)
         self.assertEqual(codec.read(output, f), entry['value'])
-        self.assertEqual(output[:f['offset']], self.data[:f['offset']])
-        self.assertEqual(output[f['offset']+2:], self.data[f['offset']+2:])
+        changed = {i for i, (old, new) in enumerate(zip(self.data, output)) if old != new}
+        self.assertLessEqual(changed, {0x21, f['offset'], f['offset'] + 1})
+        self.assertEqual(len(output), len(self.data))
+
+    def test_every_kind_of_edit_leaves_a_valid_checksum(self) -> None:
+        def clock(doc: dict) -> None:
+            doc['powerplay']['sections']['clocks']['records'][0]['fields']['EngineClock']['value'] += 100
+
+        def field(name: str, change: Callable) -> Callable:
+            def apply(doc: dict) -> None:
+                entry = next(f for f in doc['fields'] if f['name'] == name and f['editable'])
+                entry['value'] = change(entry['value'])
+            return apply
+
+        edits = (clock, field('Subsystem vendor ID', lambda value: value ^ 1),
+                 field('GetDisplaySurfaceSize', lambda value: 'Disabled'))
+        # The HD 2400 XT dump has a wrong checksum, which only an edit may repair. It has no table to disable.
+        for name in ('HD6970.ATI.2048.101124.rom', 'HD5870.Asus.1024.090914.rom',
+                     'HD3450.Asus.512.080905.rom', 'ATI Radeon HD 2400 XT__RV610_asus.rom'):
+            data = (ROOT / 'bios' / name).read_bytes()
+            original = export_document(data)
+            self.assertEqual(import_document(original), data)
+            for index, edit in enumerate(edits[:1] if 'HD 2400 XT' in name else edits):
+                with self.subTest(rom=name, edit=index):
+                    doc = copy.deepcopy(original)
+                    edit(doc)
+                    output = import_document(doc)
+                    self.assertNotEqual(output, data)
+                    self.assertFalse([d for d in Image(output, strict=False).diagnostics if 'checksum' in d])
 
     def test_adjacent_bitfields_can_be_edited_together(self) -> None:
         doc = copy.deepcopy(self.document)

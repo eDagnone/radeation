@@ -57,7 +57,7 @@ Edit only `diffs`. Use `export --fields` to list editable keys and values for re
 ./radeation-cli inspect edited.rom
 ```
 
-The default `lossless` mode preserves bytes outside edited fields and required related changes. CLI output must differ from input. Replacing an existing output requires `--force`.
+The default `lossless` mode preserves bytes outside edited fields and required related changes, such as the checksum. CLI output must differ from input. Replacing an existing output requires `--force`.
 
 ## Tests
 

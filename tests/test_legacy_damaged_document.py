@@ -3,13 +3,14 @@ import unittest
 import datetime as dt
 from radeation_cli import engine, codec
 from radeation_cli.binary import BiosError
+from tests.legacy_checksum import with_checksum
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DamagedLegacyDocumentTests(unittest.TestCase):
 
-    def test_damaged_rom_scalar_edit_preserves_every_other_byte(self) -> None:
+    def test_damaged_rom_scalar_edit_changes_only_its_field_and_the_checksum(self) -> None:
         data = (ROOT / 'bios/HD6770.172721.rom').read_bytes()
         document = engine.export_document(data)
         self.assertEqual(engine.import_document(document), data)
@@ -22,7 +23,7 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
         item['value'] = 1126
         expected = bytearray(data)
         codec.write(expected, field, 1126)
-        self.assertEqual(engine.import_document(document), bytes(expected))
+        self.assertEqual(engine.import_document(document), with_checksum(expected))
 
     def test_unknown_layout_uses_revision_based_firmware_fields(self) -> None:
         for sample in ('HD3450.Asus.512.080905.rom', 'HD5870.Asus.1024.090914.rom',
@@ -53,7 +54,7 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
                 exported['value'] += 100
                 expected = bytearray(data)
                 codec.write(expected, field, exported['value'])
-                self.assertEqual(engine.import_document(document), bytes(expected))
+                self.assertEqual(engine.import_document(document), with_checksum(expected))
                 with self.assertRaisesRegex(BiosError, 'normalization metadata'):
                     engine.import_document(document, save_mode='atombios')
         from radeation_cli.tables import replace
