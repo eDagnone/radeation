@@ -5,6 +5,7 @@ import unittest
 
 from radeation_cli import engine
 from radeation_cli.binary import BiosError, Image
+from tests.legacy_checksum import with_checksum
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ('HD2400.268120.rom', 'HD2600XT.RV630_sapphire_agp.rom')
@@ -40,7 +41,7 @@ class EarlyFanParametersTests(unittest.TestCase):
                     mask = ((1 << bits) - 1) << low
                     expected[offset:offset + width] = ((old & ~mask) | (value << low)).to_bytes(width, 'little')
                 output = engine.import_document(document)
-                self.assertEqual(output, bytes(expected))
+                self.assertEqual(output, with_checksum(expected))
                 reopened = engine.export_document(output)
                 actual = {field['path']: field['value'] for field in reopened['fields']}
                 for field in fields:

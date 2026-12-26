@@ -7,6 +7,7 @@ from unittest.mock import patch
 from radeation_cli import engine, powerplay
 from radeation_cli.binary import BiosError
 from radeation_qt.document import EditorDocument
+from tests.legacy_checksum import with_checksum
 
 ROOT = Path(__file__).resolve().parents[1]
 ROMS = sorted(path for path in (ROOT / 'bios').glob('*.rom')
@@ -43,7 +44,7 @@ class LegacyPowerPlayDocumentTests(unittest.TestCase):
                 expected = bytearray(data)
                 start = pp['source']['table_offset'] + field['offset']
                 expected[start:start + 3] = field['value'].to_bytes(3, 'little')
-                self.assertEqual(output, bytes(expected))
+                self.assertEqual(output, with_checksum(expected))
                 refreshed = engine.export_document(output)
                 self.assertEqual(refreshed['powerplay']['sections']['clocks']['records'][0]
                                  ['fields']['EngineClock']['value'], field['value'])

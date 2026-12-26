@@ -6,6 +6,7 @@ import unittest
 from radeation_cli import engine
 from radeation_cli.binary import BiosError, Image
 from radeation_cli.identification import refresh_fields
+from tests.legacy_checksum import with_checksum
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ('ATI Radeon HD 4870__RV770_sapphire.rom', 'HD5870.Asus.1024.090914.rom',
@@ -38,7 +39,7 @@ class RbeFieldParityTests(unittest.TestCase):
                         named(document, field['name'])['value'] = value
                         expected[field['offset']:field['offset'] + field['length']] = value.encode().ljust(field['length'], b' ')
                 output = engine.import_document(document)
-                self.assertEqual(output, bytes(expected))
+                self.assertEqual(output, with_checksum(expected))
                 self.assertEqual(output[0x5e:0x70], data[0x5e:0x70])
                 reopened = engine.export_document(output)
                 for key, value in edits.items():
@@ -113,7 +114,7 @@ class RbeFieldParityTests(unittest.TestCase):
                 expected = bytearray(data)
                 for field in aliases:
                     expected[field['offset']:field['offset'] + 2] = b'\x34\x12'
-                self.assertEqual(engine.import_document(document), bytes(expected))
+                self.assertEqual(engine.import_document(document), with_checksum(expected))
             document = engine.export_document(data)
             for key in ('PCI Device ID', 'PCI Device ID (ROM strap)'):
                 named(document, key)['value'] = 0x1234
@@ -156,7 +157,7 @@ class RbeFieldParityTests(unittest.TestCase):
             if 'duty' in field['name'].lower() or field['name'].endswith('PWM'):
                 self.assertEqual(field['unit'], 'PWM counts')
         output = engine.import_document(document)
-        self.assertEqual(output, bytes(expected))
+        self.assertEqual(output, with_checksum(expected))
         reopened = engine.export_document(output)
         actual = {tuple(f['path']): f for f in reopened['fields']}
         for field in fields:
@@ -187,7 +188,7 @@ class RbeFieldParityTests(unittest.TestCase):
         at = target + 0x1d
         packed = int.from_bytes(expected[at:at + 4], 'little')
         expected[at:at + 4] = ((packed & ~(255 << 17)) | (102 << 17)).to_bytes(4, 'little')
-        self.assertEqual(output, bytes(expected))
+        self.assertEqual(output, with_checksum(expected))
 
 
 if __name__ == '__main__':

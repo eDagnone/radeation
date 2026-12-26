@@ -38,7 +38,7 @@ class ReadonlyFieldAuditTests(unittest.TestCase):
             document = engine.export_document(data)
             schema = engine.schema_for(data)
             by_path = {str(raw['path']): f for raw, f in zip(schema['fields'], document['fields'])}
-            allowed = set()
+            allowed = {0x21}  # The checksum
             values = {}
             for field in schema['fields']:
                 text = field.get('identification') in (2, 3, 9, 10, 12)
