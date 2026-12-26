@@ -20,11 +20,21 @@ The original 3D Rage, Rage XL, 264VT and older mach64 cards are not supported. T
 
 The BIOS sets the clocks at power-on and again after some power and mode changes. It also keeps copies in its frequency table and in the display FIFO setup of VGA modes. An edit updates every copy. The PLL then rounds the clock to steps of about 0.5 MHz.
 
-The standard memory PLL setup divides its output by 2, and its 8-bit feedback divider overflows just above 118 MHz. For higher memory clocks, set **Memory clock range** to **Extended** before raising the memory clock. In JSON, set `boot.mclk_divider` to `0` in the same `diffs` object as `boot.mclk`. This removes the divider and adds a 23-byte routine in the padding at the end of the ROM. It needs separate core and memory clocks and a 32 KB BIOS.
+The standard memory PLL setup divides its output by 2, and its 8-bit feedback divider overflows just above 118 MHz. For higher memory clocks, use the [Memory PLL page](#memory-pll-page). In JSON, set `boot.mclk_divider` to `0` in the same `diffs` object as `boot.mclk`. This removes the divider and adds a 23-byte routine in the padding at the end of the ROM. It needs separate core and memory clocks and a 32 KB BIOS.
 
 The extended range reproduces the "118MHzFix" BIOS in the [Rage Pro overclocking archive on Vogons](https://www.vogons.org/download/file.php?id=251407). Applying the same edits to the other BIOS in that archive gives an identical file.
 
 The ARS2D BIOS runs the core at 1/4 and the memory at 1/3 of one PLL output. At power-on it sets 62 and 83 MHz. After a power-state change it passes the memory clock to a routine that expects the core clock, which raises them to 83 and 110 MHz. Editing the memory clock also corrects this, so the BIOS keeps the requested clocks.
+
+### Memory PLL page
+
+**Overclocking → Memory PLL** appears if the output divider limits the memory clock and Radeation can change it. This covers the supported Rage Pro BIOSes and the Rage IIC BIOSes with separate core and memory clocks. LT Pro and single-clock BIOSes keep their limit of about 118 MHz. Entering a higher memory clock in **Overclocking → Values** opens the page with that clock filled in.
+
+Set the memory clock in MHz, as a change from the source BIOS in percent, or through the feedback divider. The other inputs follow. **Automatic** uses an output divider of 2 up to its limit and 1 above it. The table compares the current settings with the new ones, including the clock after rounding. **Apply** changes the clock and the divider in one undo step.
+
+`Memory clock = 2 × reference clock × feedback divider ÷ reference divider ÷ output divider`
+
+The page warns below a feedback divider of 128, the lowest value that ATI's *RAGE PRO and Derivatives Programmer's Guide* suggests. The reference divider is read-only. The pixel clocks share it, and changing it would not raise the limit because the BIOS also caps the PLL at 235 MHz.
 
 ## Memory timings
 

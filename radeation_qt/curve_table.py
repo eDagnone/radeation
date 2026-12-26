@@ -1,13 +1,15 @@
 from decimal import Decimal
 
-from PySide6.QtCore import Qt, QSignalBlocker
+from PySide6.QtCore import Qt, QSignalBlocker, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView
 
 from .clock_context import clock_record_labels
+from .memory_pll import needs_pll_change
 
 
 class CurveTable(QTableWidget):
+    pll_change_needed = Signal(int)  # Requested memory clock in units of 10 kHz
 
     def __init__(self, document, series):
         super().__init__()
@@ -124,7 +126,10 @@ class CurveTable(QTableWidget):
             raw = Decimal(item.text().strip()) * scale if item.text().strip() else binding.original
             if raw != int(raw):
                 raise ValueError('Too many decimal places for this BIOS field.')
-            self.document.set_values({binding.key: int(raw)})
+            if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):
+                self.pll_change_needed.emit(int(raw))
+            else:
+                self.document.set_values({binding.key: int(raw)})
         except Exception as error:
             QMessageBox.warning(self, 'Value rejected', str(error))
         self.refresh()

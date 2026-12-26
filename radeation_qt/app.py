@@ -9,10 +9,13 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
     QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QScrollArea, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
+from radeation_cli.mach64 import memory_pll
+
 from .document import EditorDocument, FieldBinding, curves
 from .display import DisplayPage
 from .timing_matrix import timing_page, timing_records
 from .curve_table import CurveTable
+from .memory_pll import MemoryPllPage
 from .widgets import FieldModel, LazyPage, LazyTabs, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
 
 
@@ -106,6 +109,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         self.curve_tabs = LazyTabs()
         layout.addWidget(self.curve_tabs)
+        pll_page = MemoryPllPage(document) if memory_pll(document.data) else None
         series_list = curves(document)
         if series_list:
             scroll = QScrollArea()
@@ -122,16 +126,23 @@ class MainWindow(QMainWindow):
                     title.setToolTip(series.note)
                 stack.addWidget(title)
                 table = CurveTable(document, series)
+                table.pll_change_needed.connect(partial(self.show_pll_page, pll_page))
                 stack.addWidget(table)
             stack.addStretch()
             scroll.setWidget(content)
             self.curve_tabs.addTab(scroll, 'Values' if any(b.editable for b in document.bindings) else 'Values (read-only)')
         if timing_records(document):
             self.curve_tabs.addTab(LazyPage(document, partial(timing_page, document)), "Memory timings")
+        if pll_page:
+            self.curve_tabs.addTab(pll_page, 'Memory PLL')
         if not self.curve_tabs.count():
             self.curve_tabs.addTab(QLabel('No supported PowerPlay dependency or fan curve layout is decoded for this BIOS.\nAvailable named clocks and fan fields remain in the tables.'), 'Unavailable')
         self.curve_callbacks = [callback for callback in document.listeners if callback not in before]
         return page
+
+    def show_pll_page(self, page: MemoryPllPage, clock: int) -> None:
+        page.propose(clock)
+        self.curve_tabs.setCurrentWidget(page)
 
     def table_page(self, bindings: list[FieldBinding], category: str) -> QWidget:
         page = QWidget()

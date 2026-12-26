@@ -2,14 +2,16 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
-    from PySide6.QtWidgets import QApplication, QTableView
+    from PySide6.QtWidgets import QApplication, QMessageBox, QTableView
 except ModuleNotFoundError:
     raise unittest.SkipTest('Qt required')
 
 from radeation_qt.app import MainWindow
+from radeation_qt.curve_table import CurveTable
 from radeation_qt.document import EditorDocument
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
@@ -22,7 +24,7 @@ class Mach64WindowTests(unittest.TestCase):
         self.addCleanup(window.close)
         self.assertTrue(window.open_path(BIOS / 'video__mach64__ragepro_agp_113-49801-101_1998.bin'))
         self.assertEqual([window.curve_tabs.tabText(i) for i in range(window.curve_tabs.count())],
-                         ['Values', 'Memory timings'])
+                         ['Values', 'Memory timings', 'Memory PLL'])
         window.curve_tabs.setCurrentIndex(1)
         for index in range(window.tabs.count()):
             window.tabs.setCurrentIndex(index)
@@ -44,6 +46,82 @@ class Mach64WindowTests(unittest.TestCase):
                 self.assertEqual({key: loaded.by_key[key].value for key in
                                   ('boot.mclk', 'boot.mclk_divider', 'memory.timings.tcl')},
                                  {'boot.mclk': 12500, 'boot.mclk_divider': 0, 'memory.timings.tcl': 2})
+
+
+class MemoryPllPageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        QApplication.instance() or QApplication([])
+        self.window = MainWindow()
+        self.addCleanup(self.window.close)
+        self.open('video__mach64__ragepro_agp_113-49801-101_1998.bin')
+        self.page = self.window.curve_tabs.widget(2)
+
+    def open(self, name: str) -> None:
+        self.assertTrue(self.window.open_path(BIOS / name))
+        self.document = self.window.document
+        self.addCleanup(lambda document=self.document: setattr(document, 'saved_values', document.values()))
+
+    def stored(self) -> tuple[int, int]:
+        return tuple(self.document.by_key[key].value for key in ('boot.mclk', 'boot.mclk_divider'))
+
+    def inputs(self) -> tuple[float, float, int, int]:
+        page = self.page
+        return (page.clock_input.value(), page.percent_input.value(), page.divider, page.feedback_input.value())
+
+    def test_page_is_hidden_without_a_supported_pll_change(self) -> None:
+        for name in ('video__mach64__ragelt_agp_113-55702-100.bin', 'video__mach64__rage2c_agp_113-48301-100.bin',
+                     'ATI.8500.64.Hynix_011114.rom'):
+            with self.subTest(name):
+                self.open(name)
+                tabs = self.window.curve_tabs
+                self.assertNotIn('Memory PLL', [tabs.tabText(i) for i in range(tabs.count())])
+
+    def test_inputs_follow_each_other(self) -> None:
+        page = self.page
+        self.assertEqual(self.inputs(), (100, 0, 2, 216))
+        self.assertFalse(page.apply_button.isEnabled())
+        page.clock_input.setValue(125)
+        self.assertEqual(self.inputs(), (125, 25, 1, 135))
+        page.percent_input.setValue(10)
+        self.assertEqual(self.inputs(), (110, 10, 2, 238))
+        page.percent_input.setValue(33)
+        page.feedback_input.setValue(128)
+        self.assertEqual(self.inputs(), (118.26, 18.3, 1, 128))
+        page.divider_input.setCurrentIndex(page.divider_input.findData(2))
+        page.divider_input.activated.emit(page.divider_input.currentIndex())
+        page.clock_input.setValue(150)
+        self.assertEqual(self.inputs(), (118.25, 18.3, 2, 255))
+        self.assertEqual(self.stored(), (10000, 1))
+
+    def test_apply_is_one_undo_step(self) -> None:
+        self.page.clock_input.setValue(133)
+        self.page.apply_button.click()
+        self.assertEqual(self.stored(), (13300, 0))
+        self.document.undo()
+        self.assertEqual(self.stored(), (10000, 1))
+        self.assertEqual(self.inputs(), (100, 0, 2, 216))
+        self.document.redo()
+        self.assertEqual(self.inputs(), (133, 33, 1, 144))
+        self.page.source_button.click()
+        self.page.apply_button.click()
+        self.assertEqual(self.stored(), (10000, 1))
+
+    def test_clock_above_the_limit_opens_the_page(self) -> None:
+        table = self.window.curve_tabs.widget(0).findChild(CurveTable)
+        with mock.patch.object(QMessageBox, 'warning') as warning:
+            table.item(2, 1).setText('110')
+            self.assertEqual((self.stored(), self.window.curve_tabs.currentIndex()), ((11000, 1), 0))
+            table.item(2, 1).setText('300')
+            self.assertEqual(warning.call_count, 1)
+            table.item(2, 1).setText('125')
+            self.assertEqual(warning.call_count, 1)
+        self.assertIs(self.window.curve_tabs.currentWidget(), self.page)
+        self.assertEqual(self.inputs(), (125, 25, 1, 135))
+        self.assertEqual((self.stored(), table.item(2, 1).text()), ((11000, 1), '110'))
+        self.page.apply_button.click()
+        self.window.curve_tabs.setCurrentIndex(0)
+        table.item(2, 1).setText('140')
+        self.assertEqual((self.stored(), self.window.curve_tabs.currentIndex()), ((14000, 0), 0))
 
 
 if __name__ == '__main__':
