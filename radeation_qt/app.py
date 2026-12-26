@@ -89,8 +89,9 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.register_tabs, 'Registers')
         self.tabs.addTab(LazyPage(document, partial(DisplayPage, document)), 'Display Timings')
         self.tabs.addTab(LazyPage(document, partial(TweaksPage, document)), 'Tweaks')
-        # These images have no decoded PowerPlay or fan data, but most have memory timings.
-        empty = document.data.get('bios', {}).get('display_only', False) and not timing_records(document)
+        # Few of these images have decoded PowerPlay data, but most have memory timings.
+        empty = (document.data.get('bios', {}).get('display_only', False)
+                 and not curves(document) and not timing_records(document))
         self.tabs.setTabEnabled(0, not empty)
         self.tabs.setCurrentIndex(2 if empty else 0)
         info = QTextEdit()

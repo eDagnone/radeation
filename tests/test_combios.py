@@ -2,12 +2,14 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import tempfile
 import unittest
 
-from radeation_cli import combios, combios_decompile, engine
+from radeation_cli import combios, combios_decompile, combios_power, engine
 from radeation_cli.binary import BiosError
+from radeation_cli.gcn_fields import Fields
 from radeation_cli.rabit_integrity import normalize
 from radeation_qt.document import EditorDocument
 
@@ -16,6 +18,7 @@ FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
 PROFILE_FILE = ROOT / 'radeation_cli/combios_profiles.json'
 SAMPLES = ('R9700.R300.021024.rom', 'X550.RV370.256.050809.rom')
 RADEDIT_CLOCKS = ('ATI Radeon 9600 Pro__9600PRO_Sapphire_392-446mhz.VBI', 'ATI Radeon 9800 Pro__RAD9800.VBI')
+R300_CARD = re.compile(r'ATI (?:FireGL [XZ]1|Radeon 9[5-8]00)')
 # Script interpreter and number of named parameters.
 PROFILES = {
     SAMPLES[0]: ('R300', 31), SAMPLES[1]: ('RV370', 31),
@@ -104,6 +107,31 @@ class DecoderTests(unittest.TestCase):
         self.assertEqual([r['space'] for r in combios_decompile.lift_script(script)['registers']], ['io'])
         self.assertEqual(combios_decompile.recover_parameters([script]), [])
 
+    def test_six_byte_delays(self) -> None:
+        raw = (struct.pack('<HHH', 0x8003, 0x96, 0) + struct.pack('<HHH', 0xa001, 0x96, 0)
+               + struct.pack('<HI', 0x0180, 1) + bytes(2))
+        script = combios.decode_script(raw, 0, 'mmio', delay_size=6)
+        self.assertTrue(script.terminated)
+        self.assertEqual([(i.size, i.operation) for i in script.instructions],
+                         [(6, 'delay_ticks'), (6, 'delay_ticks'), (6, 'write'), (2, 'end')])
+
+    def test_writes_through_index_registers_name_the_selected_register(self) -> None:
+        def text(*writes: bytes) -> str:
+            script = combios.decode_script(b''.join(writes) + bytes(2), 0, 'mmio')
+            return combios_decompile.lift_script(script)['statements'][len(writes) - 1]['text']
+
+        memory, clock = struct.pack('<HI', 0x01fc, 5), struct.pack('<HI', 0x000c, 5)
+        self.assertEqual(text(struct.pack('<HI', 0x01f8, 0x119), memory), 'mc[0x0019] = 0x00000005;')
+        self.assertEqual(text(struct.pack('<HII', 0x4008, 0xffffff00, 0x92), clock), 'pll[MCLK_CNTL] = 0x00000005;')
+        self.assertEqual(text(struct.pack('<HI', 0x2008, 0x92), struct.pack('<HI', 0x200c, 5)),
+                         'pll[MCLK_CNTL] = 0x00000005;')
+        self.assertEqual(text(struct.pack('<HII', 0x6008, 0xffffff00, 0x12), struct.pack('<HII', 0x6008, 0xffffffff, 0x80),
+                              struct.pack('<HI', 0x200c, 5)), 'pll[MCLK_CNTL] = 0x00000005;')
+        # The write enable bit is clear, or an unknown part of the index remains.
+        self.assertEqual(text(struct.pack('<HI', 0x01f8, 0x19), memory), 'mmio[MC_IND_DATA] = 0x00000005;')
+        self.assertEqual(text(struct.pack('<HII', 0x4008, 0xffffffff, 0x92), clock),
+                         'mmio[CLOCK_CNTL_DATA] = 0x00000005;')
+
     def test_parameter_recovery_requires_complete_direct_literal(self) -> None:
         direct = pll('0d 00000100 00')
         self.assertTrue(combios_decompile.recover_parameters([direct]))
@@ -124,6 +152,102 @@ class DecoderTests(unittest.TestCase):
         opaque_pll = combios.decode_script(bytes.fromhex('0d 00000100 ff 00'), 0,
                                           'pll', name='pll_init')
         self.assertEqual(combios_decompile.recover_operands([opaque_pll]), [])
+
+
+def power_image(**tables: bytes) -> bytearray:
+    """Return an image that has a header and the given tables, each at its own page."""
+    data = bytearray(0x4000)
+    data[:3] = b'\x55\xaa\x20'
+    data[0x18:0x1a] = struct.pack('<H', 0x60)
+    data[0x60:0x78] = struct.pack('<4sHHHHB3sHHBBH', b'PCIR', 0x1002, 0x4e54, 0, 24, 0, bytes(3), 0x20, 0, 0, 0x80, 0)
+    data[0x48:0x4a] = struct.pack('<H', 0x100)
+    data[0x100:0x107] = b'\x08\xa0\0\0\0\0\x72'
+    for page, (name, table) in enumerate(tables.items()):
+        offset = 0x200 + page * 0x100
+        data[offset:offset + len(table)] = table
+        if name in combios.DIRECTORY:
+            at = 0x100 + combios.DIRECTORY[name]
+            data[at:at + 2] = struct.pack('<H', offset)
+    return data
+
+
+class PowerTests(unittest.TestCase):
+    # A mobile table at 0x200 leads to the PowerPlay table at 0x300. A voltage table is at 0x400.
+    MOBILE = bytes((6, 0x1c)) + bytes(15) + struct.pack('<HHHH', 0x300, 0, 0, 0) + bytes(3)
+
+    def states(self, revision: int, *states: bytes) -> bytes:
+        return bytes((revision, 5 + sum(map(len, states)), len(states))) + bytes(2) + b''.join(states)
+
+    def fields(self, data: bytearray) -> dict:
+        fields = Fields(data)
+        combios_power.add_fields(data, fields.add, [])
+        return {field['path']: field for field in fields.items}
+
+    def test_early_states_store_the_voltage_pin(self) -> None:
+        low = struct.pack('<HIIBHBH', 0x6c, 10500, 12000, 0, 0x67, 15, 0x200)
+        full = struct.pack('<HIIBHBH', 0x8020, 20250, 27000, 0, 0x67, 15, 0)
+        data = power_image(mobile=self.MOBILE, powerplay=self.states(5, low, full))
+        power = combios_power.discover(data)
+        self.assertEqual(power['diagnostics'], [])
+        self.assertEqual([(s['mclk'], s['sclk'], s['low_voltage'], s['voltage_delay_us']) for s in power['states']],
+                         [(10500, 12000, True, 66), (20250, 27000, False, 0)])
+        self.assertEqual(power['states'][0]['voltage_pins'], [dict(register=0x19c, bit=15)])
+        fields = self.fields(data)
+        self.assertEqual((fields['powerplay.0.low_voltage']['value'], fields['powerplay.1.low_voltage']['value']), (1, 0))
+        self.assertTrue(fields['powerplay.0.low_voltage']['editable'])
+        power['gpio_outputs'] = [dict(script='asic_init_1', port='GPIOPAD', register=0x19c, bit=15, level=0, driven=False)]
+        text = '\n'.join(combios_power.format_power(power))
+        self.assertIn('GPIOPAD bit 15 selects it, and 1 is the lower level', text)
+        self.assertIn('asic_init_1 selects the higher level and then releases the pin', text)
+
+    def test_later_states_refer_to_a_voltage_table(self) -> None:
+        state = struct.pack('<HIIBBHHB', 0x64, 12000, 10500, 0, 2, 0x400, 0, 16)
+        data = power_image(mobile=self.MOBILE, powerplay=self.states(7, state), voltage=bytes.fromhex('67000f 6b0002'))
+        (found,) = combios_power.discover(data)['states']
+        self.assertEqual(found['voltage_pins'], [dict(register=0x19c, bit=15), dict(register=0x1ac, bit=2)])
+        self.assertEqual((found['low_voltage_level'], found['pcie_lanes']), (0, 16))
+
+    def test_states_without_a_pin_have_no_voltage_control(self) -> None:
+        data = power_image(mobile=self.MOBILE, powerplay=self.states(2, struct.pack('<HII6x', 2, 6600, 6600)))
+        power = dict(combios_power.discover(data), gpio_outputs=[])
+        self.assertIn('does not describe a switchable regulator', '\n'.join(combios_power.format_power(power)))
+        self.assertFalse(self.fields(data)['powerplay.0.low_voltage']['editable'])
+
+    def test_bad_tables_give_a_diagnostic_and_no_fields(self) -> None:
+        state = struct.pack('<HIIBHBH', 0x6c, 10500, 12000, 0, 0x67, 15, 0)
+        for table in (self.states(9, state), self.states(5, state)[:1] + b'\x40' + self.states(5, state)[2:]):
+            data = power_image(mobile=self.MOBILE, powerplay=table)
+            self.assertEqual(len(combios_power.discover(data)['diagnostics']), 1)
+            self.assertEqual(self.fields(data), {})
+        # A mobile table that ends before the pointer has no states.
+        short = power_image(mobile=b'\x02\x11' + self.MOBILE[2:], powerplay=self.states(5, state))
+        self.assertEqual(combios_power.discover(short)['states'], [])
+
+    def test_memory_clock_ranges_and_their_scripts(self) -> None:
+        table = bytes.fromhex('01 1027 204e 03 0003 04 0004 06 0005 05 0006 01 204e 3075 03 0003 05 0000 ff')
+        clock = bytes.fromhex('0d fffdffff 00000200 10 00000000 fe000000 ff')
+        timing = bytes.fromhex('5100 00000000 1111251a ffff')
+        data = power_image(mem_clk=table, pll=clock, mmio=timing, mc=bytes.fromhex('19 00000000 55599999 ff'),
+                           ram=bytes.fromhex('01 3412 0f ff'))
+        ranges, scripts = combios_power.clock_ranges(data)
+        self.assertEqual([(item['minimum'], item['maximum'], len(item['scripts'])) for item in ranges],
+                         [(10000, 20000, 4), (20000, 30000, 1)])
+        self.assertEqual([combios_decompile.lift_script(script)['statements'][0]['text'] for script in scripts[:3]],
+                         ['pll[SCLK_CNTL] = (pll[SCLK_CNTL] & 0xfffffdff) | 0x00020000;',
+                          'mmio[MEM_TIMING_CNTL] = 0x1a251111;', 'mc[0x0019] = 0x99995955;'])
+        self.assertTrue(all(script.terminated for script in scripts))
+        data[0x200] = 2
+        with self.assertRaises(BiosError):
+            combios_power.clock_ranges(data)
+
+    def test_fan_table_is_a_list_of_lm63_registers(self) -> None:
+        values = {0x4a: 0x38, 0x4d: 23, **{0x50 + i: i + 20 for i in range(16)}}
+        body = b''.join(bytes((register, 0xc0, value)) for register, value in values.items()) + b'\x4a\xc0\x18'
+        table = bytes((0, len(body) + 6, 0x98, 5)) + body + b'\xff\xff'
+        offset, size, registers = combios_power.fan_registers(power_image(fan=table))
+        self.assertEqual((offset, size), (0x200, len(table)))
+        self.assertEqual(registers[0x4a], (0x200 + len(table) - 3, 0x18, False))
+        self.assertIsNone(combios_power.fan_registers(power_image(fan=table[:5] + b'\xc1' + table[6:])))
 
 
 class RealRomTests(unittest.TestCase):
@@ -148,6 +272,58 @@ class RealRomTests(unittest.TestCase):
         data[header + 0xc:header + 0xe] = b'\x01\x00'
         self.assertTrue(combios.discover(data)[1])
         self.assertEqual(combios_decompile.decompile(data)['parameters'], [])
+
+    def test_every_radeon_image_decodes_completely(self) -> None:
+        sizes = {}
+        for path in sorted(filter(Path.is_file, FIXTURES.iterdir())):
+            data = path.read_bytes()
+            try:
+                scripts, diagnostics = combios.discover(data)
+            except BiosError:
+                continue
+            with self.subTest(name=path.name):
+                self.assertEqual(diagnostics, [])
+                self.assertEqual([script.diagnostic for script in scripts if not script.terminated], [])
+                sizes[path.name] = combios.mmio_delay_size(data)
+                at = data.find(combios.MMIO_LOOP)
+                damaged = data[:at] + bytes(8) + data[at + 8:]
+                self.assertFalse(any(s.terminated for s in combios.discover(damaged)[0]
+                                     if s.kind == 'mmio' and not s.name.startswith('mem_clk')))
+        self.assertLessEqual(set(sizes.values()), {4, 6})
+        self.assertEqual(sizes[SAMPLES[0]], 4)
+        self.assertEqual(sizes.get('ati-radeon-7200-32mb-sdr.BIN', 6), 6)
+
+    def test_laptop_power_states_and_voltage_switch(self) -> None:
+        path = FIXTURES / 'ATI Mobility Radeon X600__ThinkPad_T43-R52.bin'
+        if not path.exists():
+            self.skipTest('Laptop fixture unavailable')
+        source = path.read_bytes()
+        document = engine.export_document(source)
+        fields = {field['path']: field for field in document['fields']}
+        self.assertEqual([[fields[f'powerplay.{i}.{name}']['value'] for name in
+                           ('sclk', 'mclk', 'low_voltage', 'pcie_lanes')] for i in range(3)],
+                         [[10500, 12000, 1, 1], [25000, 22950, 0, 16], [21000, 18300, 1, 16]])
+        fields['powerplay.2.low_voltage']['value'] = 0
+        text = combios_decompile.format_decompilation(combios_decompile.decompile(engine.import_document(document)))
+        self.assertIn('Voltage: GPIOPAD bit 15 selects it, and 1 is the lower level.', text)
+        self.assertIn('PowerPlay state 2: core 210 MHz, memory 183 MHz, full voltage, 16 PCIe lanes', text)
+
+    def test_overdrive_clocks_and_temperatures_are_editable(self) -> None:
+        path = FIXTURES / '13832.rom'
+        if not path.exists():
+            self.skipTest('Overdrive fixture unavailable')
+        source = path.read_bytes()
+        document = engine.export_document(source)
+        fields = {field['path']: field for field in document['fields']}
+        self.assertEqual([[fields[f'overdrive.{i}.{name}']['value'] for name in
+                           ('minimum_temperature', 'maximum_temperature', 'sclk', 'mclk')] for i in range(3)],
+                         [[64, 127, 35000, 25000], [44, 67, 36300, 25000], [0, 47, 37700, 25000]])
+        fields['overdrive.2.sclk']['value'] = 40000
+        output = engine.import_document(document)
+        power = combios_decompile.decompile(output)['power']
+        self.assertEqual([state['sclk'] for state in power['overdrive']], [35000, 36300, 40000])
+        self.assertEqual(power['thermal']['controller'], 'LM63')
+        self.assertEqual(normalize(output, source=output), output)
 
     def test_unverified_native_interpreter_withholds_editable_fields(self) -> None:
         # Entry points independently recorded in native-evidence/*.asm.
@@ -198,7 +374,8 @@ class RealRomTests(unittest.TestCase):
                     fields = engine.export_document(path.read_bytes())['fields']
                     self.assertEqual(sum(field['path'].startswith('combios.') and '.operands.' not in field['path']
                                          for field in fields), parameters)
-        self.assertEqual(found, {})
+        others = [path.name for path in FIXTURES.iterdir() if R300_CARD.match(path.name) and path.name not in PROFILES]
+        self.assertEqual(found, dict.fromkeys(others, 'R300'))
 
     def test_script_bytes_of_the_radedit_clock_calculation_are_read_only(self) -> None:
         for name in RADEDIT_CLOCKS:

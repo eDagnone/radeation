@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 import hashlib
 
+from . import combios_power
 from .binary import BiosError
 from .combios import NATIVE_CODE, Instruction, Script, discover, native_interpreters
 from .combios_controls import clock_bytes
@@ -11,16 +12,35 @@ from .combios_controls import clock_bytes
 PLL_NAMES = {
     0x01: 'CLK_PIN_CNTL', 0x02: 'PPLL_CNTL', 0x03: 'PPLL_REF_DIV',
     0x04: 'PPLL_DIV_0', 0x05: 'PPLL_DIV_1', 0x06: 'PPLL_DIV_2', 0x07: 'PPLL_DIV_3',
-    0x08: 'VCLK_ECP_CNTL', 0x0a: 'M_SPLL_REF_FB_DIV', 0x0c: 'SPLL_CNTL',
+    0x08: 'VCLK_ECP_CNTL', 0x0a: 'M_SPLL_REF_FB_DIV', 0x0b: 'AGP_PLL_CNTL', 0x0c: 'SPLL_CNTL',
     0x0d: 'SCLK_CNTL', 0x0e: 'MPLL_CNTL', 0x10: 'MCLK_DYN_CNTL',
     0x12: 'MCLK_CNTL', 0x14: 'CLK_PWRMGT_CNTL', 0x15: 'PLL_PWRMGT_CNTL',
-    0x1e: 'SCLK_CNTL2', 0x1f: 'MCLK_MISC', 0x2d: 'PIXCLKS_CNTL', 0x35: 'SCLK_MORE_CNTL',
+    0x1e: 'SCLK_CNTL2', 0x1f: 'MCLK_MISC', 0x21: 'TV_PLL_CNTL',
+    0x2a: 'P2PLL_CNTL', 0x2b: 'P2PLL_REF_DIV', 0x2d: 'PIXCLKS_CNTL', 0x35: 'SCLK_MORE_CNTL',
 }
 MMIO_NAMES = {
+    0x08: 'CLOCK_CNTL_INDEX', 0x0c: 'CLOCK_CNTL_DATA',
+    0x50: 'CRTC_GEN_CNTL', 0x54: 'CRTC_EXT_CNTL', 0x58: 'DAC_CNTL', 0x7c: 'DAC_CNTL2',
+    0x60: 'GPIO_VGA_DDC', 0x64: 'GPIO_DVI_DDC', 0x68: 'GPIO_MONID', 0x6c: 'GPIO_CRT2_DDC',
+    0xf0: 'RBBM_SOFT_RESET', 0xf8: 'CONFIG_MEMSIZE', 0x120: 'TEST_DEBUG_CNTL', 0x130: 'HOST_PATH_CNTL',
     0x140: 'MEM_CNTL', 0x144: 'MEM_TIMING_CNTL', 0x148: 'MEM_ADDR_CONFIG',
-    0x14c: 'MEM_INTF_CNTL', 0x150: 'MEM_STR_CNTL', 0x158: 'MEM_SDRAM_MODE_REG',
-    0x178: 'MEM_REFRESH_CNTL', 0x180: 'MC_INIT_MISC_LAT_TIMER',
-    0x1f8: 'MC_IND_INDEX', 0x1fc: 'MC_IND_DATA',
+    0x14c: 'MEM_INTF_CNTL', 0x150: 'MEM_STR_CNTL', 0x154: 'MEM_INIT_LAT_TIMER',
+    0x158: 'MEM_SDRAM_MODE_REG', 0x170: 'AGP_BASE', 0x174: 'AGP_CNTL',
+    0x178: 'MEM_REFRESH_CNTL', 0x17c: 'MC_READ_CNTL_AB', 0x180: 'MC_INIT_MISC_LAT_TIMER',
+    0x198: 'GPIOPAD_MASK', 0x19c: 'GPIOPAD_A', 0x1a0: 'GPIOPAD_EN', 0x1a4: 'GPIOPAD_Y',
+    0x1a8: 'MDGPIO_MASK', 0x1ac: 'MDGPIO_A', 0x1b0: 'MDGPIO_EN', 0x1c0: 'SEPROM_CNTL1', 0x1d0: 'AIC_CNTL',
+    0x1f8: 'MC_IND_INDEX', 0x1fc: 'MC_IND_DATA', 0x23c: 'DISPLAY_BASE_ADDR', 0x27c: 'CRTC_MORE_CNTL',
+    0x280: 'DAC_EXT_CNTL', 0x284: 'FP_GEN_CNTL', 0x288: 'FP2_GEN_CNTL',
+    0x28c: 'FP_HORZ_STRETCH', 0x290: 'FP_VERT_STRETCH', 0x2a4: 'TMDS_TRANSMITTER_CNTL', 0x2a8: 'TMDS_PLL_CNTL',
+    0x2d0: 'LVDS_GEN_CNTL', 0x2d4: 'LVDS_PLL_CNTL', 0x2f0: 'GRPH_BUFFER_CNTL', 0x3f0: 'GRPH2_BUFFER_CNTL',
+    0x420: 'OV0_SCALE_CNTL', 0x4dc: 'OV0_FLAG_CNTL', 0x800: 'TV_MASTER_CNTL', 0x888: 'TV_PRE_DAC_MUX_CNTL',
+    0x88c: 'TV_DAC_CNTL', 0x910: 'FCP_CNTL', 0xd00: 'DISP_MISC_CNTL', 0xd04: 'DAC_MACRO_CNTL',
+    0xd14: 'DISP_HW_DEBUG', 0xd64: 'DISP_OUTPUT_CNTL',
+}
+# Data registers of the indirect banks: bank, index register, index mask and write enable bit.
+BANKS = {
+    0x0c: ('pll', 0x08, 0x3f, 1 << 7),
+    0x1fc: ('mc', 0x1f8, 0x3f, 1 << 8),
 }
 # Linux v6.12 radeon_reg.h, with R300 names where older Radeon names alias.
 PARAMETERS = (
@@ -47,33 +67,37 @@ PARAMETERS = (
 
 
 def register_name(space: str, address: int) -> str:
-    names = PLL_NAMES if space == 'pll' else MMIO_NAMES if space == 'mmio' else {}
+    names = PLL_NAMES if space == 'pll' else MMIO_NAMES if space in ('mmio', 'io') else {}
     return f'{space}[{names.get(address, f"0x{address:04x}")}]'
 
 
-def _statement(instruction: Instruction) -> str:
+def _statement(instruction: Instruction, target: str, profile: str | None) -> str:
     i = instruction
-    target = register_name(i.space, i.address) if i.space else ''
     if i.operation == 'write':
         return f'{target} = 0x{i.value:08x};'
     if i.operation == 'mask':
         return f'{target} = ({target} & 0x{i.and_mask:08x}) | 0x{i.value:08x};'
     if i.operation == 'delay_ticks':
-        return f'pit_delay(0x{i.value:04x});'
+        return f'{"pit_delay" if profile else "delay"}(0x{i.value:04x});'
     if i.operation == 'special_mmio':
         return f'opaque_mmio_special(0x{i.opcode:04x}, 0x{i.value:04x});'
     if i.operation == 'special_pll':
-        return {
-            1: 'pit_delay(0x0168);',
-            2: 'repeat(5) { pit_delay(0x0952); }',
+        statements = {
+            1: 'short_delay();', 2: 'long_delay();',
             3: 'while (pll[CLK_PWRMGT_CNTL] & 0x00010000) {}',
             4: 'while (!(pll[CLK_PWRMGT_CNTL] & 0x00080000)) {}',
-            5: ('if (pll[CLK_PWRMGT_CNTL] & 0x01000000) { '
-                'pll[MCLK_CNTL] = (pll[MCLK_CNTL] & 0xffff0000) | 0x1111; '
-                'repeat(10) { pit_delay(0x0952); } '
-                'pll[CLK_PWRMGT_CNTL] &= 0xfeffffff; '
-                'repeat(10) { pit_delay(0x0952); } }'),
-        }.get(i.address, f'opaque_pll_special(0x{i.opcode:02x});')
+        }
+        if profile:
+            statements.update({
+                1: 'pit_delay(0x0168);',
+                2: 'repeat(5) { pit_delay(0x0952); }',
+                5: ('if (pll[CLK_PWRMGT_CNTL] & 0x01000000) { '
+                    'pll[MCLK_CNTL] = (pll[MCLK_CNTL] & 0xffff0000) | 0x1111; '
+                    'repeat(10) { pit_delay(0x0952); } '
+                    'pll[CLK_PWRMGT_CNTL] &= 0xfeffffff; '
+                    'repeat(10) { pit_delay(0x0952); } }'),
+            })
+        return statements.get(i.address, f'opaque_pll_special(0x{i.opcode:02x});')
     if i.operation == 'ram_reset':
         return (f'{target} = ({target} & 0xffff0000) | 0x{i.value:04x}; '
                 f'{target} = ({target} & 0x6fffffff) | 0x{i.opcode << 24:08x};')
@@ -82,28 +106,41 @@ def _statement(instruction: Instruction) -> str:
     return 'return;'
 
 
-def lift_script(script: Script) -> dict:
+def lift_script(script: Script, profile: str | None = 'R300') -> dict:
     """Propagate known bits within one stream; never assume inter-table order."""
     states = {}
+    selected = {}
     statements = []
     unknowns = []
     for i in script.instructions:
-        statements.append(dict(offset=i.offset, text=_statement(i)))
+        space, address = i.space, i.address
+        if i.operation in ('write', 'mask') and space in ('mmio', 'io') and address in BANKS and address in selected:
+            space, address = BANKS[address][0], selected[address]
+        target = register_name(space, address) if space else ''
+        statements.append(dict(offset=i.offset, text=_statement(i, target, profile)))
         if i.operation in ('write', 'mask'):
             if i.space in ('mmio', 'io'):
                 other = 'io' if i.space == 'mmio' else 'mmio'
                 states = {key: value for key, value in states.items() if key[0] != other}
-                if i.space == 'mmio' and i.address == 0x1f8:
-                    states.pop(('mmio', 0x1fc), None)
-                if i.address in (0x08, 0x0c):
-                    states = {key: value for key, value in states.items() if key[0] != 'pll'}
-            key = (i.space, i.address)
+                for data, (bank, index, _, _) in BANKS.items():
+                    if i.address == index:
+                        selected.pop(data, None)
+                        states.pop((i.space, data), None)
+                    elif i.address == data and space == i.space:  # The selected register is unknown.
+                        states = {key: value for key, value in states.items() if key[0] != bank}
+                if i.space == 'io' and i.address < 8:  # MM_INDEX and MM_DATA can write any register.
+                    selected.clear()
+                    states = {key: value for key, value in states.items() if key[0] == 'io'}
+            key = (space, address)
             previous = states.get(key, dict(known_mask=0, value=0, source_offsets=[]))
             mask = 0 if i.operation == 'write' else i.and_mask
             known = ((previous['known_mask'] & mask) | (~mask & 0xffffffff) | i.value)
             value = ((previous['value'] & mask) | i.value) & known
             states[key] = dict(known_mask=known, value=value,
                                source_offsets=previous['source_offsets'] + [i.offset])
+            for data, (_, index, mask, enable) in BANKS.items():
+                if i.space in ('mmio', 'io') and i.address == index and known & mask == mask and value & enable:
+                    selected[data] = value & mask
         elif i.operation == 'ram_reset':
             states.pop(('mmio', 0x158), None)
         elif i.operation == 'special_pll' and i.address == 5:
@@ -111,6 +148,7 @@ def lift_script(script: Script) -> dict:
             states.pop(('pll', 0x14), None)
         elif i.operation == 'special_mmio' or (i.operation == 'special_pll' and i.address not in (1, 2, 3, 4)):
             states.clear()
+            selected.clear()
             unknowns.append(f'Opaque side effects at {i.offset:#x}; prior register state discarded')
     return dict(name=script.name, kind=script.kind, offset=script.offset,
                 end=script.end, terminated=script.terminated, diagnostic=script.diagnostic,
@@ -265,29 +303,26 @@ def decompile(data: bytes | bytearray) -> dict:
     except BiosError as error:
         layout, fields = {}, []
         diagnostics.append(str(error))
-    controls = [field for field in fields if field['path'].startswith(('display.', 'radedit.'))
+    controls = [field for field in fields if field['path'].startswith(('display.', 'radedit.', 'features.fan.'))
                 or field['path'] in ('features.crt_enabled', 'boot.sclk', 'boot.mclk')]
     profile, routines = native_interpreters(data) or (None, [])
     if profile is None:
-        diagnostics.append('Unverified native interpreter; only bounded editor controls are editable, and native register effects are not established')
+        diagnostics.append('Unrecognized native interpreter; its delays and special operations are not established, and only bounded editor controls are editable')
     parameters, operands = ([], []) if diagnostics else _recover(
         data, scripts, routines, fields, clock_bytes(layout.get('radedit')))
     for row in operands:
         raw = int.from_bytes(data[row['offset']:row['offset'] + row['size']], 'little')
         row['value'] = (raw >> row['low']) & ((1 << row['bits']) - 1)
-    lifted = [lift_script(script) for script in scripts]
-    if data[int.from_bytes(data[0x48:0x4a], 'little')] < 8:
-        for script in lifted:
-            script['statements'] = [dict(offset=script['offset'], text='opaque_native_stream();')]
-            script['registers'] = []
-            script['unknowns'].append('Early native interpreter effects are unverified; only recovered editor controls are exposed.')
+    lifted = [lift_script(script, profile) for script in scripts]
+    power = combios_power.discover(data)
+    power['gpio_outputs'] = combios_power.gpio_outputs(scripts, power['states'])
     return dict(format='atombios-combios-decompilation-v1',
                 source_sha256=hashlib.sha256(data).hexdigest(),
                 native_profile=profile,
-                scope='Per-stream register effects. Table execution order, x86 callers, indirect register banks and hardware outcomes are not inferred.',
+                scope='Per-stream register effects. Table execution order, x86 callers and hardware outcomes are not inferred.',
                 semantics=('Native R300/RV370 interpreter profile; delay operands are PIT counts, not microseconds.'
                            if profile else 'Native interpreter semantics are unverified.'),
-                scripts=lifted,
+                scripts=lifted, power=power,
                 parameters=parameters, operands=operands, controls=controls, diagnostics=diagnostics)
 
 
@@ -353,6 +388,7 @@ def format_decompilation(result: dict) -> str:
         if script['diagnostic']:
             lines.append('INCOMPLETE: ' + script['diagnostic'])
         lines.extend(script['unknowns'])
+    lines.extend(combios_power.format_power(result['power']))
     lines.append('\nRecovered editor controls (hardware effects unverified):')
     for field in result.get('controls', []):
         value = field['value'] if field['kind'] != 'bytes' else f"{field['size']} bytes"

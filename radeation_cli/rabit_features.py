@@ -119,10 +119,9 @@ def parse_features(data, *, atom, header, device_class, add, table):
              value=bool(pointer) and available, editable=editable,
              reason=None if editable else 'No reversible VIVO configuration is present')
         metadata['vivo'] = dict(location=vivo_location, registry=registry)
-    if atom:
-        fan = _parse_fan(data, header, add, table)
-        if fan:
-            metadata['fan'] = fan
+    fan = _parse_fan(data, header, add, table) if atom else _parse_combios_fan(data, add, table)
+    if fan:
+        metadata['fan'] = fan
     return metadata
 
 
@@ -173,6 +172,20 @@ def _parse_fan(data, header, add, table) -> dict | None:
             registers[number] = (base + operand['encoded_offset'], operand['value'], False)
         elif value['raw'] == '552001':
             registers[number] = (base + value['offset'], 0, True)
+    return _add_fan_fields(registers, add, lambda: table('SpeedFanControl', base, width))
+
+
+def _parse_combios_fan(data, add, table) -> dict | None:
+    from .combios_power import fan_registers
+    fan = fan_registers(data)
+    if fan is None:
+        return None
+    offset, width, registers = fan
+    return _add_fan_fields(registers, add, lambda: table('Fan_Info', offset, width))
+
+
+def _add_fan_fields(registers, add, add_table) -> dict | None:
+    """Add the LM63 settings. Each register has a ROM offset, a value and whether the value is fixed."""
     required = set(range(0x50, 0x60)) | {0x4a, 0x4d}
     if not required <= registers.keys():
         return None
@@ -180,7 +193,7 @@ def _parse_fan(data, header, add, table) -> dict | None:
     polarity = bool(registers[0x4a][1] & 16)
     if not scale or sum(registers[number][1] == 0 for number in range(0x50, 0x60, 2)) >= 3:
         return None
-    table('SpeedFanControl', base, width)
+    add_table()
     for number, low, bits, suffix, name, unit, description in (
         (0x4f, 0, 5, 'hysteresis', 'Fan lookup hysteresis', '°C',
          'LM63 lookup-table hysteresis. 1 degree Celsius per storage unit.'),

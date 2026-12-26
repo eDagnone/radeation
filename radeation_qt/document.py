@@ -699,7 +699,7 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
 
 
 def curves(document: EditorDocument) -> list[RecordTable]:
-    if document.data.get('bios', {}).get('display_only'):
+    if document.data.get('bios', {}).get('display_only') and 'powerplay.0.sclk' not in document.by_key:
         return []
     if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1'):
         lookup = document.by_key
@@ -707,14 +707,14 @@ def curves(document: EditorDocument) -> list[RecordTable]:
         index = 0
         while f'powerplay.{index}.sclk' in lookup:
             prefix = f'powerplay.{index}.'
-            if not lookup[prefix + 'maximum_temperature'].value:
+            if prefix + 'maximum_temperature' in lookup and not lookup[prefix + 'maximum_temperature'].value:
                 break
             records.append((lookup[prefix + 'sclk'], lookup[prefix + 'mclk']))
             index += 1
         if records:
             title, label = 'PowerPlay clock states', 'PowerPlay state index'
             note = ('Each point is a stored PowerPlay state. Drag a clock point to edit that state. '
-                    'Voltage indices and derived voltages are available in the field tables.')
+                    'Voltage settings are available in the field tables.')
             sources = [binding for binding in document.bindings if binding.key.startswith('powerplay.')]
         else:
             records = [(lookup['boot.sclk'], lookup['boot.mclk'])]
@@ -733,7 +733,8 @@ def curves(document: EditorDocument) -> list[RecordTable]:
             result.append(RecordTable(
                 'Fan temperature / PWM', fan_points, 'Temperature (°C)',
                 fan=True, sources=[b for b in document.bindings if b.key.startswith('features.fan.')],
-                note='Stored LM63 lookup points in degrees Celsius and percent. Duty edits round to the controller step. The first temperature is fixed by firmware.'))
+                note='Stored LM63 lookup points in degrees Celsius and percent. Duty edits round to the controller step.'
+                     + ('' if fan_points[0][0].editable else ' The first temperature is fixed by firmware.')))
         return result
     if isinstance(document.data.get('powerplay'), list):
         return _modern_curves(document)
