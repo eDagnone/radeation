@@ -30,8 +30,8 @@ class TweaksPage(QWidget):
         self.mac = document.by_key[mac.KEY]
         self.in_source = self.mac.editable and bool(mac.drivers(document.original_rom))
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel('Your first edit also turns these on, unless it is a display or Mac setting. '
-                                'Clear a box to restore the source values and keep them.'))
+        layout.addWidget(QLabel('Your first edit also turns these on, unless it is a display, memory channel or Mac '
+                                'setting. Clear a box to restore the source values and keep them.'))
         self.boxes = {}
         for tweak, title in TWEAKS.items():
             box = self.boxes[tweak] = QCheckBox(title)

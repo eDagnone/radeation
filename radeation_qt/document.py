@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from radeation_cli import engine, mac, project as projects
+from radeation_cli.memory_channels import is_channel_field
 
 
 @dataclass
@@ -120,6 +121,10 @@ CLOCK_PAIRS = {
 PLAIN = (mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.', 'display.modes.', 'tv.',
          'displays/tv/', 'other/tv_standard/', 'displays/support/tv', 'other/multimedia_config_info_table/',
          'features.tv_enabled', 'features.vivo_enabled')
+
+
+def _plain(keys: Iterable[str]) -> bool:
+    return all(key.startswith(PLAIN) or is_channel_field(key) for key in keys)
 
 
 def storage_maximum(entry: dict) -> int:
@@ -322,7 +327,7 @@ class EditorDocument:
         if states:
             doc._apply_values(states)
             doc.saved_values = doc.values()
-        if not all(key.startswith(PLAIN) for key in diffs):
+        if not _plain(diffs):
             # Other edits bring the adjustments, so a missing one was switched off.
             doc.tweaks_off = {rule for rule, _, _ in doc._automatic_rules} - {
                 rule for rule, binding, _ in doc._automatic_rules if binding.value != binding.original}
@@ -421,7 +426,7 @@ class EditorDocument:
         value_changed = any(value != self.by_key[key].value
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
-        adjust = adjust and value_changed and not all(key.startswith(PLAIN) for key in direct)
+        adjust = adjust and value_changed and not _plain(direct)
         automatic = self._automatic_values(direct) if adjust else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
                   for key, value in automatic.items() if key not in direct}

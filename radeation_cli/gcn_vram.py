@@ -154,7 +154,7 @@ class _Parser:
                        ('SEQSettingOffset', 21, 2), ('Reserved', 23, 1)]
             if self.gmc in ('7_0', '7_1'):
                 self.add(path + '/MemorySizeHigh', group, 'MemorySizeHigh', offset + 15, 1,
-                         low=0, bits=4, unit='high bits of memory size in 16 MiB units')
+                         low=0, bits=4, unit='high bits of memory size in 64 MiB units')
             self.union(path + '/NPL_RT', group, 'NPL_RT', offset + 18, 'npl_rtdelay')
             self.union(path + '/Preamble', group, 'Preamble', offset + 19, 'mem_preamble')
         else:
@@ -168,7 +168,7 @@ class _Parser:
             structural = name in ('MemoryType', 'SEQSettingOffset', 'McTunningSetId')
             self.add(path + '/' + name, group, name, offset + relative, width,
                      editable=not structural and not _reserved(name),
-                     unit=('16 MiB' if version == 7 else 'MiB') if name == 'MemorySize' else None)
+                     unit=('64 MiB' if version == 7 else 'MiB') if name == 'MemorySize' else None)
         self.union(path + '/Misc', group, 'Misc', offset + 16, 'vrammodule_misc')
         self.union(path + '/MemoryVendorID', group, 'memory_vendor_id', offset + 28,
                    'memory_vendor_id')
@@ -355,7 +355,7 @@ def parse(image: Image, fields: Fields) -> None:
             pointers.append((i, base + value))
     for name, relative in [('NumOfVRAMModule', 16), ('MemoryClkPatchTblVer', 17),
                            ('VramModuleVer', 18), ('Reserved2' if revision == 1 else 'McPhyTileNum', 19)]:
-        parser.add('vram/header/' + name, 'VRAM info', name, base + relative, 1, editable=False)
+        parser.add('vram/header/' + name, 'VRAM info', name, base + relative, 1, editable=name == 'McPhyTileNum')
     count = parser.uint(base + 16, 1)
     module_bound = min([pointer for _, pointer in pointers] + [end])
     position = base + 20
@@ -370,6 +370,8 @@ def parse(image: Image, fields: Fields) -> None:
         'mem_adjust_table', 'mem_clk_patch', 'mc_tile_adjust', 'mc_phy_init', 'dram_data_remap')
     for index, pointer in pointers:
         if revision == 2 and index == 4:
-            parser.remap(pointer, parser.uint(base + 19, 1), bounds[pointer])
+            # Turning off memory channels lowers McPhyTileNum and leaves the records, so count these by their space.
+            tiles, rest = divmod(bounds[pointer] - pointer, 34)
+            parser.remap(pointer, max(parser.uint(base + 19, 1), 0 if rest else tiles), bounds[pointer])
         else:
             parser.block(block_names[index], pointer, bounds[pointer])
