@@ -10,7 +10,8 @@ from .memory_timing_names import timing_name
 
 HEADER = b'\x02\xa0'
 # Power-on: set the memory PLL, the engine PLL and four pixel clocks.
-CLOCKS = re.compile(rb'\xbb(?P<mclk>..)\xe8..\xbb(?P<sclk>..)\xe8..\xbb..\xb9\x04\0\x53\x51\x2e\x8b\x1f', re.DOTALL)
+CLOCKS = re.compile(rb'\xbb(?P<mclk>..)\xe8(?P<set_mclk>..)\xbb(?P<sclk>..)\xe8(?P<set_sclk>..)\xbb..\xb9\x04\0\x53\x51\x2e\x8b\x1f', re.DOTALL)
+SET_PLL = bytes.fromhex('5351d1ebfec1')  # Near the start of both routines that set a PLL.
 RAMDAC_LIMIT = 25000  # 10 kHz. Linux aty128fb uses the same limit.
 
 CYCLES = 'Register encoding. Memory clock cycles = value + 1.'
@@ -71,7 +72,11 @@ def add_fields(data, header: int, pcir: int, add, table) -> dict:
 
     pll = table('PLL_Info', u16(header + 0x30), 0x32)
     found = list(CLOCKS.finditer(image))
-    known = len(found) == 1 and all(u16(found[0].start(key)) == u16(pll + offset) for key, offset in (('mclk', 8), ('sclk', 10)))
+    known = len(found) == 1
+    for key, offset in (('mclk', 8), ('sclk', 10)) if known else ():
+        call = found[0].end('set_' + key)
+        routine = (call + u16(call - 2)) & 0xffff
+        known &= u16(found[0].start(key)) == u16(pll + offset) and SET_PLL in image[routine:routine + 24]
     for key, name, column, limits in (('sclk', 'Core clock', 10, 0x1a), ('mclk', 'Memory clock', 8, 0x26)):
         field = add('boot.' + key, 'Boot clocks', name, found[0].start(key) if known else pll + column, 2, unit='10 kHz',
                     editable=known, **({} if known else dict(reason='The code that sets this clock is not recognized')),

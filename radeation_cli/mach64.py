@@ -239,7 +239,7 @@ def _find_timings(image, device: int) -> dict | None:
         start, size = lists[0].end(), lists[0]['size'][0]
         entries = range(start, start + size, 14)
         # The entries differ in the memory size. Edit their timings together.
-        if len({(image[at + 4] & 0xf0, *image[at + 5:at + 12]) for at in entries}) == 1:
+        if start + size <= len(image) and len({(image[at + 4] & 0xf0, *image[at + 5:at + 12]) for at in entries}) == 1:
             return dict(offset=start - 6, size=size + 6, kind='xl', b0=[at + 4 for at in entries],
                         b2=[at + 6 for at in entries])
     return None

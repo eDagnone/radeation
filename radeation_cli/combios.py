@@ -41,15 +41,15 @@ def _locate(data: bytes | bytearray, profile: dict, entries: dict[str, int]) -> 
         return int.from_bytes(data[at:at + 2], 'little')
 
     routines = profile['routines']
-    starts, variables, followed = {}, set(), set()
+    starts, variables = {}, set()
     todo = [(entry['routine'], entries[name] - entry['offset']) for name, entry in profile['entries'].items()]
     while todo:
         index, start = todo.pop()
-        if starts.setdefault(index, start) != start:
-            return None
-        if index in followed:
+        if index in starts:
+            if starts[index] != start:
+                return None
             continue
-        followed.add(index)
+        starts[index] = start
         routine = routines[index]
         if not 0x50 <= start <= len(data) - routine['size']:
             return None
@@ -61,9 +61,9 @@ def _locate(data: bytes | bytearray, profile: dict, entries: dict[str, int]) -> 
     if len(starts) != len(routines):
         return None
     found = dict(variables)
-    # The code compares PCI IDs with the PCI data structure and keeps the card's location and I/O base.
+    # The code compares PCI IDs with the PCI data structure and keeps the card's location and I/O base before it.
     if (len(found) != len(variables) or found['device'] != word(0x18) + 4
-            or found['io_base'] != found['location'] + 4):
+            or found['io_base'] != found['location'] + 4 or not 0x50 <= found['location'] <= word(0x18) - 6):
         return None
     code = bytearray()
     for index, routine in enumerate(routines):
@@ -82,6 +82,7 @@ def native_interpreters(data: bytes | bytearray) -> tuple[str, list[dict]] | Non
     A profile hashes the routines without their call distances and variable addresses. Those are checked separately.
     """
     from .combios_controls import PLL_INTERPRETER
+    data = data[:data[2] * 512]  # Other PCI images can follow.
     entries = {}
     for name, signature, offset in (('mmio', MMIO_INTERPRETER, 4), ('pll', PLL_INTERPRETER, 6)):
         if data.count(signature) != 1:

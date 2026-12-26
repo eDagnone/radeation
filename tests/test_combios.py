@@ -1,4 +1,5 @@
 import copy
+import json
 import os
 from pathlib import Path
 import struct
@@ -12,6 +13,7 @@ from radeation_qt.document import EditorDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
+PROFILE_FILE = ROOT / 'radeation_cli/combios_profiles.json'
 SAMPLES = ('R9700.R300.021024.rom', 'X550.RV370.256.050809.rom')
 RADEDIT_CLOCKS = ('ATI Radeon 9600 Pro__9600PRO_Sapphire_392-446mhz.VBI', 'ATI Radeon 9800 Pro__RAD9800.VBI')
 # Script interpreter and number of named parameters.
@@ -168,6 +170,20 @@ class RealRomTests(unittest.TestCase):
             self.assertEqual(result['parameters'], [])
             self.assertFalse(any(f['path'].startswith('combios.')
                                  for f in engine.export_document(bytes(data))['fields']))
+
+    def test_only_the_first_image_and_real_variables_identify_an_interpreter(self) -> None:
+        data = (FIXTURES / SAMPLES[1]).read_bytes()
+        profile, routines = combios.native_interpreters(data)
+        self.assertEqual(combios.native_profile(data + combios.MMIO_INTERPRETER), profile)
+        # Move the location and I/O base variables to the start of the ROM.
+        moved = bytearray(data)
+        layout = next(item for item in json.loads(PROFILE_FILE.read_text()) if item['name'] == profile)
+        for found, routine in zip(routines, layout['routines']):
+            for variable in routine['variables']:
+                if variable['name'] != 'device':
+                    at = found['offset'] + variable['at']
+                    moved[at:at + 2] = bytes((4 if variable['name'] == 'io_base' else 0, 0))
+        self.assertIsNone(combios.native_profile(moved))
 
     def test_interpreters_are_found_at_any_address(self) -> None:
         found = {}

@@ -62,7 +62,7 @@ def _check(image, table: dict) -> dict | None:
     start, stride = table['offset'], table['stride']
     if not table['count'] or start < 0x50 or start + table['count'] * stride > len(image):
         return None
-    if any(not image[at + 2] & 0x80 or not _u16(image, at + 18)
+    if any(not image[at + 2] & 0x80 or _u16(image, at + 18) in (0, 0xffff)
            for at in range(start, start + table['count'] * stride, stride)):
         return None
     return table

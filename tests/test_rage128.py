@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-from radeation_cli import engine
+from radeation_cli import crt_modes, engine, rage128
 from radeation_cli.binary import BiosError
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
@@ -56,6 +56,17 @@ class Rage128Tests(unittest.TestCase):
         for value in (1562, 25601):
             with self.subTest(value), self.assertRaisesRegex(BiosError, 'boot.mclk must be'):
                 edit(self.data, {'boot.mclk': value})
+
+    def test_clocks_need_the_code_that_sets_them(self) -> None:
+        data = bytearray((BIOS / 'video__ati_rage128__Rage128progl_zerostate.VBI').read_bytes())
+        found = rage128.CLOCKS.search(data)
+        data[0xbf00:0xbf00 + len(found[0])] = found[0]  # A copy in the padding, whose calls lead nowhere.
+        data[found.end() - 1] ^= 1
+        data[-1] = (data[-1] - sum(data)) & 255
+        self.assertFalse(fields(bytes(data))['boot.mclk']['editable'])
+
+    def test_erased_mode_table_is_rejected(self) -> None:
+        self.assertIsNone(crt_modes._check(b'\xff' * 0x100, dict(offset=0x80, count=1, stride=30)))
 
     def test_crt_modes(self) -> None:
         found = fields(self.data)

@@ -234,6 +234,13 @@ class Mach64Tests(unittest.TestCase):
             engine.export_document(self.data[:-1] + b'\0')
         self.assertFalse(mach64.supports((BIOS / 'ati-radeon-7200-32mb-sdr.BIN').read_bytes()))
 
+    def test_truncated_memory_list_is_ignored(self) -> None:
+        data = bytearray((BIOS / 'video__mach64__ragexl_pci_113-72301-101.bin').read_bytes())
+        data[data.find(b'$MEM')] = 0
+        data[-6:] = b'$MEM\x0e\0'
+        data[0x4000] = (data[0x4000] - sum(data)) & 255
+        self.assertFalse(any(path.startswith('memory.timings.') for path in fields(bytes(data))))
+
     def test_metadata_is_checked(self) -> None:
         document = copy.deepcopy(engine.export_document(self.data))
         document['fields'][0]['offset'] += 1

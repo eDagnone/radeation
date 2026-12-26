@@ -401,9 +401,6 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     if save_mode == 'lossless' and not changed_paths:
         return data
     layout, _, records = _parse(data)
-    if layout['kind'] == 'RAGE128':
-        if save_mode != 'lossless':
-            raise BiosError('Rage 128 BIOSes require lossless saves')
     if layout['modes']:
         from .crt_modes import import_fields
         import_fields(result, layout['modes'], baseline['fields'], [field['value'] for field in incoming])
@@ -414,10 +411,10 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
             raise BiosError('Edit RadEdit timing selections and clocks in separate imports')
         from .combios_controls import normalize as normalize_radedit
         normalize_radedit(result, data, layout['radedit'], changed_paths)
-    if layout.get('display_only'):
+    if layout.get('display_only') or layout['kind'] == 'RAGE128':
         if save_mode != 'lossless':
-            raise BiosError('Display-only layouts require lossless saves')
-    elif layout['kind'] != 'RAGE128':
+            raise BiosError('This BIOS requires lossless saves')
+    else:
         _normalize_identity(result, data, layout)
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':
         from .combios_controls import normalize_clocks
