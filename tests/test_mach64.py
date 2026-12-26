@@ -118,6 +118,21 @@ class Mach64Tests(unittest.TestCase):
             with self.subTest(values), self.assertRaises(BiosError):
                 edit(self.data, **values)
 
+    def test_memory_pll_only_where_the_divider_can_change(self) -> None:
+        found = {name for name in CLOCKS if mach64.memory_pll(engine.export_document((BIOS / name).read_bytes()))}
+        self.assertEqual(found, {name for name in CLOCKS if 'ragepro' in name or '61801' in name})
+        self.assertIsNone(mach64.memory_pll(engine.export_document((BIOS / 'ati-radeon-7200-32mb-sdr.BIN').read_bytes())))
+
+    def test_memory_pll_settings(self) -> None:
+        for data in (self.data, edit(self.data, mclk_divider=0, mclk=13300)):
+            pll = mach64.memory_pll(engine.export_document(data))
+            self.assertEqual((pll.reference, pll.reference_divider, pll.maximums), (1432, 31, {2: 11825, 1: 23500}))
+        self.assertEqual([pll.output_divider(clock) for clock in (10000, 11825, 11826, 23500)], [2, 2, 1, 1])
+        self.assertEqual((pll.feedback(10000, 2), pll.feedback(10000, 1), pll.feedback(12500, 1)), (0xd8, 0x6c, 0x87))
+        for divider, maximum in pll.maximums.items():
+            for feedback in range(0x80, pll.feedback(maximum, divider) + 1):
+                self.assertEqual(pll.feedback(round(pll.clock(feedback, divider)), divider), feedback)
+
     def test_cas_latency_needs_the_mode_register(self) -> None:
         self.assertFalse(fields((BIOS / 'video__mach64__rage2c_agp_113-48301-100.bin').read_bytes())
                          ['memory.timings.tcl']['editable'])

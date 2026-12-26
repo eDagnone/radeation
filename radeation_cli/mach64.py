@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import re
+from dataclasses import dataclass
 
 from .binary import BiosError
 from .gcn import encode_field
@@ -53,6 +54,43 @@ PRO_TIMINGS = (
     ('drive_ma', 'Address drive boost', 'ae', 4, 1, FLAG, None),
     ('delay_ma', 'Address output delay', 'ae', 5, 1, FLAG, None),
 )
+
+
+@dataclass(frozen=True)
+class MemoryPll:
+    """Memory PLL of a BIOS that can change its output divider. Clocks use units of 10 kHz.
+
+    Memory clock = 2 * reference * feedback / (reference divider * output divider)
+    """
+    reference: int
+    reference_divider: int
+    minimum: int
+    maximums: dict[int, int]  # Highest memory clock of each output divider
+
+    def output_divider(self, clock: int) -> int:
+        """Return the output divider that keeps the PLL in its normal frequency range."""
+        return 2 if clock <= self.maximums[2] else 1
+
+    def feedback(self, clock: int, output_divider: int) -> int:
+        """Return the feedback divider that the BIOS calculates, with the rounding of its code."""
+        if output_divider == 1:
+            return (self.reference_divider * clock + self.reference) // (2 * self.reference)
+        doubled, remainder = divmod(2 * self.reference_divider * clock, self.reference)
+        return (doubled + (doubled < 511 and remainder >= self.reference // 4)) // 2
+
+    def clock(self, feedback: int, output_divider: int) -> float:
+        return 2 * self.reference * feedback / (self.reference_divider * output_divider)
+
+
+def memory_pll(document) -> MemoryPll | None:
+    """Return the memory PLL if the BIOS limits the memory clock and an edit can remove that limit."""
+    if document.get('format') != SCHEMA or not (clocks := document['bios']['clocks']) or not clocks['extendable']:
+        return None
+    values = {field['path']: field['value'] for field in document['fields']}
+    reference, divider = values['pll.reference'], values['pll.reference_divider']
+    # The BIOS caps the PLL at 235 MHz. An import checks the clock against the cap in the code.
+    return MemoryPll(reference, divider, clocks['minimum'],
+                     {2: clocks['sclk_maximum'], 1: min(23500, (511 * reference - 1) // divider)})
 
 
 def _u16(data, offset: int) -> int:
