@@ -55,11 +55,11 @@ def supports(data):
 
 
 def _parse(data) -> tuple:
-    if len(data) > 65536:
-        raise BiosError('RaBiT support is limited to early ROM images up to 64 KiB')
+    if len(data) > 0x20000:
+        raise BiosError('RaBiT support is limited to early ROM files up to 128 KiB')
     images = pci_images(data)
-    if len(images) != 1 or images[0]['code_type'] != 0:
-        raise BiosError('RaBiT support requires a single legacy PCI image')
+    if images[0]['code_type'] != 0 or images[0]['size'] > 65536:
+        raise BiosError('RaBiT support requires a legacy PCI image up to 64 KiB')
     size, pcir = images[0]['size'], images[0]['pcir']
 
     def span(offset, width):
@@ -94,7 +94,7 @@ def _parse(data) -> tuple:
     # Some padded dumps include the padding in the legacy checksum but not PCIR.
     # Keep all decoded pointers inside the smaller PCI image.
     declared = data[2] * 512
-    padded = size < declared == len(data) and not sum(data) % 256
+    padded = size < declared <= len(data) and not sum(data[:declared]) % 256
     if declared != size and not padded:
         raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
     image = Image(data, strict=False) if atom else None
