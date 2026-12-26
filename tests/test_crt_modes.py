@@ -53,10 +53,10 @@ class RadeonModeTests(unittest.TestCase):
                         edit(data, {MODE + 'pixclk': value})
 
     def test_edit_keeps_the_native_code_profile(self) -> None:
-        for name in ('R9700.R300.021024.rom', 'X550.RV370.256.050809.rom'):
+        for name, profile in (('R9700.R300.021024.rom', 'R300'), ('X550.RV370.256.050809.rom', 'RV370')):
             with self.subTest(name):
                 output = edit((BIOS / name).read_bytes(), {MODE + 'v_total': 806})
-                self.assertEqual(combios.native_profile(output), name)
+                self.assertEqual(combios.native_profile(output), profile)
 
     def test_400x600_record_is_unused(self) -> None:
         data = (BIOS / 'R9700.R300.021024.rom').read_bytes()

@@ -1,42 +1,247 @@
 [
   {
-    "name": "R9700.R300.021024.rom",
-    "sha256": "81f6fd22850559200a2fcfb8f317d4dcc161f51a5578eb2fab02247ddf5a4a37",
+    "name": "R300",
+    "sha256": "a0e502e0ce1924d3c5b2e8825348c4dd6a93aa2a6389eda73d9829ab94ab6315",
+    "entries": {
+      "mmio": {"routine": 4, "offset": 0},
+      "pll": {"routine": 7, "offset": 23}
+    },
     "routines": [
-      {"offset": 23197, "size": 64},
-      {"offset": 23325, "size": 26},
-      {"offset": 23519, "size": 5},
-      {"offset": 23537, "size": 47},
-      {"offset": 27862, "size": 165},
-      {"offset": 28577, "size": 22},
-      {"offset": 28669, "size": 70},
-      {"offset": 29157, "size": 206},
-      {"offset": 31054, "size": 30},
-      {"offset": 31106, "size": 11},
-      {"offset": 31129, "size": 12},
-      {"offset": 31145, "size": 7},
-      {"offset": 31167, "size": 22}
-    ],
-    "native_code": {"offset": 4096, "size": 45056}
+      {
+        "size": 64,
+        "calls": [
+          {"at": 26, "size": 2, "routine": 1, "offset": 0},
+          {"at": 39, "size": 2, "routine": 1, "offset": 0}
+        ],
+        "variables": [
+          {"at": 4, "name": "io_base"},
+          {"at": 21, "name": "location"},
+          {"at": 32, "name": "device"},
+          {"at": 56, "name": "io_base"}
+        ]
+      },
+      {
+        "size": 26,
+        "calls": [],
+        "variables": []
+      },
+      {
+        "size": 5,
+        "calls": [
+          {"at": 4, "size": 1, "routine": 3, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 47,
+        "calls": [
+          {"at": 6, "size": 2, "routine": 0, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 165,
+        "calls": [
+          {"at": 2, "size": 2, "routine": 0, "offset": 0},
+          {"at": 99, "size": 2, "routine": 8, "offset": 0},
+          {"at": 133, "size": 2, "routine": 6, "offset": 0},
+          {"at": 148, "size": 2, "routine": 2, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 22,
+        "calls": [],
+        "variables": []
+      },
+      {
+        "size": 70,
+        "calls": [
+          {"at": 2, "size": 2, "routine": 0, "offset": 0},
+          {"at": 18, "size": 2, "routine": 5, "offset": 0},
+          {"at": 33, "size": 2, "routine": 0, "offset": 0},
+          {"at": 55, "size": 2, "routine": 5, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 206,
+        "calls": [
+          {"at": 27, "size": 2, "routine": 0, "offset": 0},
+          {"at": 85, "size": 2, "routine": 9, "offset": 5},
+          {"at": 90, "size": 2, "routine": 10, "offset": 6},
+          {"at": 97, "size": 2, "routine": 6, "offset": 0},
+          {"at": 108, "size": 2, "routine": 6, "offset": 0},
+          {"at": 119, "size": 2, "routine": 6, "offset": 0},
+          {"at": 130, "size": 2, "routine": 6, "offset": 23},
+          {"at": 137, "size": 2, "routine": 6, "offset": 23},
+          {"at": 140, "size": 2, "routine": 10, "offset": 6},
+          {"at": 143, "size": 2, "routine": 10, "offset": 6},
+          {"at": 152, "size": 2, "routine": 6, "offset": 31},
+          {"at": 156, "size": 2, "routine": 10, "offset": 6},
+          {"at": 159, "size": 2, "routine": 10, "offset": 6},
+          {"at": 188, "size": 2, "routine": 6, "offset": 31}
+        ],
+        "variables": []
+      },
+      {
+        "size": 30,
+        "calls": [
+          {"at": 3, "size": 2, "routine": 12, "offset": 0},
+          {"at": 8, "size": 2, "routine": 12, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 11,
+        "calls": [
+          {"at": 1, "size": 2, "routine": 8, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 12,
+        "calls": [
+          {"at": 5, "size": 1, "routine": 9, "offset": 0},
+          {"at": 11, "size": 1, "routine": 11, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 7,
+        "calls": [
+          {"at": 1, "size": 2, "routine": 10, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 22,
+        "calls": [],
+        "variables": []
+      }
+    ]
   },
   {
-    "name": "X550.RV370.256.050809.rom",
-    "sha256": "66100f890af451a20878d3f150808d5381fc81811cb675e530ff0772ccf0149b",
+    "name": "RV370",
+    "sha256": "c5d9c8bf6500f2b94e60ec96ec9201efd523be92a203059177617473f30e82dc",
+    "entries": {
+      "mmio": {"routine": 4, "offset": 0},
+      "pll": {"routine": 7, "offset": 23}
+    },
     "routines": [
-      {"offset": 23753, "size": 81},
-      {"offset": 23915, "size": 26},
-      {"offset": 24109, "size": 5},
-      {"offset": 24127, "size": 47},
-      {"offset": 28534, "size": 165},
-      {"offset": 29253, "size": 22},
-      {"offset": 29345, "size": 70},
-      {"offset": 29833, "size": 206},
-      {"offset": 30989, "size": 30},
-      {"offset": 31041, "size": 11},
-      {"offset": 31064, "size": 12},
-      {"offset": 31080, "size": 7},
-      {"offset": 31102, "size": 22}
-    ],
-    "native_code": {"offset": 4096, "size": 45056}
+      {
+        "size": 81,
+        "calls": [
+          {"at": 26, "size": 2, "routine": 1, "offset": 0},
+          {"at": 41, "size": 2, "routine": 1, "offset": 0},
+          {"at": 56, "size": 2, "routine": 1, "offset": 0}
+        ],
+        "variables": [
+          {"at": 4, "name": "io_base"},
+          {"at": 21, "name": "location"},
+          {"at": 32, "name": "device"},
+          {"at": 73, "name": "io_base"}
+        ]
+      },
+      {
+        "size": 26,
+        "calls": [],
+        "variables": []
+      },
+      {
+        "size": 5,
+        "calls": [
+          {"at": 4, "size": 1, "routine": 3, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 47,
+        "calls": [
+          {"at": 6, "size": 2, "routine": 0, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 165,
+        "calls": [
+          {"at": 2, "size": 2, "routine": 0, "offset": 0},
+          {"at": 99, "size": 2, "routine": 8, "offset": 0},
+          {"at": 133, "size": 2, "routine": 6, "offset": 0},
+          {"at": 148, "size": 2, "routine": 2, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 22,
+        "calls": [],
+        "variables": []
+      },
+      {
+        "size": 70,
+        "calls": [
+          {"at": 2, "size": 2, "routine": 0, "offset": 0},
+          {"at": 18, "size": 2, "routine": 5, "offset": 0},
+          {"at": 33, "size": 2, "routine": 0, "offset": 0},
+          {"at": 55, "size": 2, "routine": 5, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 206,
+        "calls": [
+          {"at": 27, "size": 2, "routine": 0, "offset": 0},
+          {"at": 85, "size": 2, "routine": 9, "offset": 5},
+          {"at": 90, "size": 2, "routine": 10, "offset": 6},
+          {"at": 97, "size": 2, "routine": 6, "offset": 0},
+          {"at": 108, "size": 2, "routine": 6, "offset": 0},
+          {"at": 119, "size": 2, "routine": 6, "offset": 0},
+          {"at": 130, "size": 2, "routine": 6, "offset": 23},
+          {"at": 137, "size": 2, "routine": 6, "offset": 23},
+          {"at": 140, "size": 2, "routine": 10, "offset": 6},
+          {"at": 143, "size": 2, "routine": 10, "offset": 6},
+          {"at": 152, "size": 2, "routine": 6, "offset": 31},
+          {"at": 156, "size": 2, "routine": 10, "offset": 6},
+          {"at": 159, "size": 2, "routine": 10, "offset": 6},
+          {"at": 188, "size": 2, "routine": 6, "offset": 31}
+        ],
+        "variables": []
+      },
+      {
+        "size": 30,
+        "calls": [
+          {"at": 3, "size": 2, "routine": 12, "offset": 0},
+          {"at": 8, "size": 2, "routine": 12, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 11,
+        "calls": [
+          {"at": 1, "size": 2, "routine": 8, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 12,
+        "calls": [
+          {"at": 5, "size": 1, "routine": 9, "offset": 0},
+          {"at": 11, "size": 1, "routine": 11, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 7,
+        "calls": [
+          {"at": 1, "size": 2, "routine": 10, "offset": 0}
+        ],
+        "variables": []
+      },
+      {
+        "size": 22,
+        "calls": [],
+        "variables": []
+      }
+    ]
   }
 ]

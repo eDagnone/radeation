@@ -210,6 +210,11 @@ def normalize_clocks(result, source, layout, changed) -> None:
         result[feedback + byte] = encoded
 
 
+def clock_bytes(controls) -> list[int]:
+    """Return the script bytes that RadEdit's memory clock calculation reads, or would read if not zero."""
+    return [*controls['timing'], *controls['inactive']] if controls else []
+
+
 def validate_regions(controls, protected) -> None:
     """Control payloads must not alias headers, other tables, or native code."""
     script_regions = [(script['offset'], script['size']) for script in controls['scripts']]

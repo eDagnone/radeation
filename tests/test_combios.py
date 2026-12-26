@@ -13,6 +13,23 @@ from radeation_qt.document import EditorDocument
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
 SAMPLES = ('R9700.R300.021024.rom', 'X550.RV370.256.050809.rom')
+RADEDIT_CLOCKS = ('ATI Radeon 9600 Pro__9600PRO_Sapphire_392-446mhz.VBI', 'ATI Radeon 9800 Pro__RAD9800.VBI')
+# Script interpreter and number of named parameters.
+PROFILES = {
+    SAMPLES[0]: ('R300', 31), SAMPLES[1]: ('RV370', 31),
+    'ATI Radeon 9500 PRO__9500pro.vbi': ('R300', 31),
+    RADEDIT_CLOCKS[0]: ('R300', 29),
+    'ATI Radeon 9700 PRO__9700PRO.VBI': ('R300', 31),
+    'ATI Radeon 9700TX (AGP) (Infineon) (113-94216-102) (2002-09-23).bin': ('R300', 31),
+    RADEDIT_CLOCKS[1]: ('R300', 31),
+    '13832.rom': ('RV370', 31), '32021.rom': ('RV370', 31),
+    'ATI Radeon X300 LE__RV370asus.rom': ('RV370', 31),
+    'ATI Radeon X300 SE__X300SE_371-392mhz.VBI': ('RV370', 31),
+    'ATI Radeon X300 SE__x300se.VBI': ('RV370', 31),
+    'ATI Radeon X550__ATI Radeon X550.rom': ('RV370', 31),
+    'ATI Radeon X550__RV370_sapphire.rom': ('RV370', 31),
+    'ATI Radeon X600__X600_sapphire.VBI': ('RV370', 31),
+}
 
 
 def pll(payload: str) -> combios.Script:
@@ -134,16 +151,16 @@ class RealRomTests(unittest.TestCase):
         # Entry points independently recorded in native-evidence/*.asm.
         for name, entry in ((SAMPLES[0], 0x6cd6), (SAMPLES[1], 0x6f76)):
             data = bytearray((FIXTURES / name).read_bytes())
-            profile = next(item for item in combios.native_profiles() if item['name'] == name)
-            code = {at for item in profile['routines'] for at in range(item['offset'], item['offset'] + item['size'])}
+            profile, routines = combios.native_interpreters(data)
+            code = {at for item in routines for at in range(item['offset'], item['offset'] + item['size'])}
             self.assertIn(entry, code)
             for at in code:
                 data[at] ^= 1
                 self.assertIsNone(combios.native_profile(data), hex(at))
                 data[at] ^= 1
-            # Nothing outside the interpreters matters.
-            other = bytearray(value if at in code else value ^ 1 for at, value in enumerate(data))
-            self.assertEqual(combios.native_profile(other), name)
+            # Only the pointer to the PCI data structure matters outside the interpreters.
+            other = bytearray(value if at in code or at in (0x18, 0x19) else value ^ 1 for at, value in enumerate(data))
+            self.assertEqual(combios.native_profile(other), profile)
             data[entry] ^= 1
             self.assertIsNone(combios.native_profile(data))
             result = combios_decompile.decompile(data)
@@ -151,6 +168,42 @@ class RealRomTests(unittest.TestCase):
             self.assertEqual(result['parameters'], [])
             self.assertFalse(any(f['path'].startswith('combios.')
                                  for f in engine.export_document(bytes(data))['fields']))
+
+    def test_interpreters_are_found_at_any_address(self) -> None:
+        found = {}
+        for path in sorted(FIXTURES.iterdir()):
+            if path.is_file() and path.stat().st_size <= 0x20000 and (name := combios.native_profile(path.read_bytes())):
+                found[path.name] = name
+        for name, (profile, parameters) in PROFILES.items():
+            path = FIXTURES / name
+            if path.exists():
+                with self.subTest(name=name):
+                    self.assertEqual(found.pop(name), profile)
+                    fields = engine.export_document(path.read_bytes())['fields']
+                    self.assertEqual(sum(field['path'].startswith('combios.') and '.operands.' not in field['path']
+                                         for field in fields), parameters)
+        self.assertEqual(found, {})
+
+    def test_script_bytes_of_the_radedit_clock_calculation_are_read_only(self) -> None:
+        for name in RADEDIT_CLOCKS:
+            with self.subTest(name=name):
+                source = (FIXTURES / name).read_bytes()
+                document = engine.export_document(source)
+                controls = document['bios']['radedit']
+                clock = {*controls['timing'], *controls['inactive']}
+                self.assertEqual(len(clock), 4)
+                for field in document['fields']:
+                    if field['path'].startswith('combios.') and field['editable']:
+                        low = field['offset'] * 8 + field['low']
+                        self.assertFalse(clock & {bit // 8 for bit in range(low, low + field['bits'])}, field['path'])
+                        field['value'] ^= (1 << field['bits']) - 1
+                for field in document['fields']:
+                    if field['path'] == 'boot.mclk':
+                        field['value'] = 30000
+                clocks = engine.export_document(source)
+                next(field for field in clocks['fields'] if field['path'] == 'boot.mclk')['value'] = 30000
+                at = document['bios']['clock_control']['ref_fb']
+                self.assertEqual(engine.import_document(document)[at:at + 3], engine.import_document(clocks)[at:at + 3])
 
     def test_incomplete_and_forged_documents_are_rejected(self) -> None:
         for name in SAMPLES:

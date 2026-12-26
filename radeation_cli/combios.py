@@ -25,6 +25,9 @@ DIRECTORY = {
     'overdrive': 0x68, 'oem': 0x6a, 'dyn_clk_2': 0x6c,
     'power_connector': 0x6e, 'i2c': 0x70,
 }
+MMIO_INTERPRETER = bytes.fromhex('6633c02e8b070bc07503e9')
+# Scripts hold data, so operands inside the area of the native code are not editable.
+NATIVE_CODE = dict(offset=0x1000, size=0xb000)
 SCRIPT_KINDS = {
     'asic_init_1': 'mmio', 'pll_init': 'pll', 'asic_init_2': 'mmio',
     'asic_init_4': 'mmio', 'ram_reset': 'ram', 'asic_init_3': 'mmio',
@@ -32,17 +35,68 @@ SCRIPT_KINDS = {
 }
 
 
-def native_profiles() -> list[dict]:
-    return json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
+def _locate(data: bytes | bytearray, profile: dict, entries: dict[str, int]) -> list[dict] | None:
+    """Follow the calls of the interpreters. Return the ROM range of each routine if all of them match."""
+    def word(at: int) -> int:
+        return int.from_bytes(data[at:at + 2], 'little')
+
+    routines = profile['routines']
+    starts, variables, followed = {}, set(), set()
+    todo = [(entry['routine'], entries[name] - entry['offset']) for name, entry in profile['entries'].items()]
+    while todo:
+        index, start = todo.pop()
+        if starts.setdefault(index, start) != start:
+            return None
+        if index in followed:
+            continue
+        followed.add(index)
+        routine = routines[index]
+        if not 0x50 <= start <= len(data) - routine['size']:
+            return None
+        variables.update((item['name'], word(start + item['at'])) for item in routine['variables'])
+        for call in routine['calls']:
+            end = start + call['at'] + call['size']
+            distance = int.from_bytes(data[end - call['size']:end], 'little', signed=True)
+            todo.append((call['routine'], (end + distance & 0xffff) - call['offset']))
+    if len(starts) != len(routines):
+        return None
+    found = dict(variables)
+    # The code compares PCI IDs with the PCI data structure and keeps the card's location and I/O base.
+    if (len(found) != len(variables) or found['device'] != word(0x18) + 4
+            or found['io_base'] != found['location'] + 4):
+        return None
+    code = bytearray()
+    for index, routine in enumerate(routines):
+        part = bytearray(data[starts[index]:starts[index] + routine['size']])
+        for item in (*(call for call in routine['calls'] if call['size'] == 2), *routine['variables']):
+            part[item['at']:item['at'] + 2] = bytes(2)
+        code += part
+    if hashlib.sha256(code).hexdigest() != profile['sha256']:
+        return None
+    return [dict(offset=starts[index], size=routine['size']) for index, routine in enumerate(routines)]
+
+
+def native_interpreters(data: bytes | bytearray) -> tuple[str, list[dict]] | None:
+    """Identify the script interpreters by the code of every routine they reach, at any address.
+
+    A profile hashes the routines without their call distances and variable addresses. Those are checked separately.
+    """
+    from .combios_controls import PLL_INTERPRETER
+    entries = {}
+    for name, signature, offset in (('mmio', MMIO_INTERPRETER, 4), ('pll', PLL_INTERPRETER, 6)):
+        if data.count(signature) != 1:
+            return None
+        entries[name] = data.find(signature) - offset
+    for profile in json.loads(Path(__file__).with_name('combios_profiles.json').read_text()):
+        routines = _locate(data, profile, entries)
+        if routines:
+            return profile['name'], routines
+    return None
 
 
 def native_profile(data: bytes | bytearray) -> str | None:
-    """Identify the script interpreters by the code of every routine they reach."""
-    for profile in native_profiles():
-        code = b''.join(data[item['offset']:item['offset'] + item['size']] for item in profile['routines'])
-        if hashlib.sha256(code).hexdigest() == profile['sha256']:
-            return profile['name']
-    return None
+    interpreters = native_interpreters(data)
+    return interpreters[0] if interpreters else None
 
 
 @dataclass(frozen=True)

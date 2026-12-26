@@ -63,7 +63,7 @@ class DisplayPage(QWidget):
         if document.source_path:
             layout.addWidget(QLabel(document.source_path.name))
         if document.data.get('bios', {}).get('display_only'):
-            layout.addWidget(QLabel('Only display settings are decoded for this BIOS revision.'))
+            layout.addWidget(QLabel('Clocks and power settings are not decoded for this BIOS revision.'))
         self.output_defaults = []
         for key, binding in document.by_key.items():
             if '/DCE_Info/' not in key or not key.endswith('hardcode_mode_num'):

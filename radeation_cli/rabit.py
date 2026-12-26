@@ -328,12 +328,13 @@ def export_document(data) -> dict:
             decompiler = append_fields(data, recovered)
         from .vesa import append_rabit
         append_rabit(data, recovered)
-    if layout['kind'] == 'COMBIOS' and not layout.get('display_only'):
+    if layout['kind'] == 'COMBIOS':
         from .combios_decompile import add_fields
         recovered = Fields(data)
         pcir = layout['pci_images'][0]['pcir']
         device_class = _device_class(int.from_bytes(data[pcir + 6:pcir + 8], 'little'))
-        add_fields(data, fields, recovered.add, device_class=device_class)
+        add_fields(data, fields, recovered.add, device_class=device_class,
+                   controls=layout['radedit'])
         fields.extend(recovered.items)
     return dict(format=SCHEMA, backend='independent',
                 source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
