@@ -16,7 +16,7 @@ See [setup](../README.md#run). Run the launcher in a desktop terminal to see sta
 
 ## Edit
 
-**Overclocking** opens first unless only display settings are available. **Display Timings** shows supported refresh defaults, VESA timings and TV controls.
+**Overclocking** opens first unless only display settings are available. **Display Timings** shows supported refresh defaults, VESA timings and TV controls. **Tweaks** controls the [automatic adjustments](#automatic-edit-adjustments) and [Mac compatibility](mac.md).
 
 On supported ATOM images, **Registers → Other fields** includes **Decompiled** groups. Delay literals in fully decoded routines are editable. Constants with unknown effects stay read-only.
 
@@ -50,7 +50,7 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 ## Automatic edit adjustments
 
-Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display-only edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
+Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
 
 - Official core and memory overclock maxima receive at least 20 percent headroom above the highest relevant dependency frequency. Existing higher maxima remain. Each limit uses only its own policy instance and clock domain, and clamps to its storage maximum.
 - Supported internal engine and memory spread-spectrum percentages become zero. Decoded engine and memory spread-spectrum capability bits also become zero. Clock IDs 1 and 2 identify memory and engine. Display and DP assignments remain unchanged.
@@ -58,7 +58,9 @@ Loading a BIOS changes nothing. Changing a value also applies the supported adju
 
 The [`POWER_LIMITS` list](../radeation_qt/document.py) covers selected legacy header, PowerTune, PPM and VQ fields. These adjustments leave temperature limits, time constants, coefficients, minimum limits and ULV power estimates unchanged.
 
-Values you submit take precedence in that transaction, including pasted values and resets. A later edit can reapply adjustments to other fields. Automatic changes appear orange in **Registers** and yellow in **Overclocking**.
+**Tweaks** has a box for each of the three adjustments. A box is set when all its fields have the adjusted values, and half set when only some do. Set it to apply the adjustment without another edit. Clear it to restore the source values. Later edits then leave those fields alone, also after saving and opening a JSON project.
+
+Values you submit take precedence in that transaction, including pasted values and resets. A later edit can reapply adjustments that are not cleared in **Tweaks**. Automatic changes appear orange in **Registers** and yellow in **Overclocking**.
 
 The scope of spread-spectrum identifiers follows AMD's [ATOM BIOS definitions](https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/include/atombios.h#L6641).
 

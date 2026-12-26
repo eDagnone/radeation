@@ -141,8 +141,8 @@ def decode_script(data: bytes | bytearray, offset: int, kind: str, *,
 def discover(data: bytes) -> tuple[list[Script], list[str]]:
     """Find directory-referenced streams without scanning arbitrary ROM bytes."""
     images = pci_images(data)
-    if len(images) != 1 or images[0]['code_type'] != 0:
-        raise BiosError('COMBIOS analysis requires a single legacy PCI image')
+    if images[0]['code_type'] != 0:
+        raise BiosError('COMBIOS analysis requires a legacy PCI image')
     size = images[0]['size']
 
     def read(at: int, width: int) -> int:

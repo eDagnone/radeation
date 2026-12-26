@@ -9,7 +9,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
-from radeation_cli import engine, project as projects
+from radeation_cli import engine, mac, project as projects
 
 
 @dataclass
@@ -96,6 +96,8 @@ class EditCommand:
     changes: list[ValueChange]
     before: DerivedState
     after: DerivedState
+    tweaks_off_before: frozenset[str]
+    tweaks_off_after: frozenset[str]
 
 
 POWER_LIMITS = {
@@ -114,6 +116,18 @@ CLOCK_PAIRS = {
     ('extended_header', 'MaxEngineClock'): ({'vddc_sclk_dependency', 'sclk_vddgfx_dependency'}, 'Clock'),
     ('extended_header', 'MaxMemoryClock'): ({'vddci_mclk_dependency', 'vddc_mclk_dependency', 'mvdd_mclk_dependency'}, 'Clock'),
 }
+
+
+# Adjustments that accompany edits, and can also be switched on the Tweaks page.
+TWEAKS = ('spread', 'power', 'clocks')
+
+
+def _keeps_tweaks(key: str) -> bool:
+    """Return whether edits of a field leave the tweaks alone, as display and Mac settings do."""
+    return key.startswith((mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.',
+                           'tv.', 'displays/tv/', 'other/tv_standard/', 'displays/support/tv',
+                           'other/multimedia_config_info_table/', 'features.tv_enabled',
+                           'features.vivo_enabled'))
 
 
 def storage_maximum(entry: dict) -> int:
@@ -230,6 +244,7 @@ class EditorDocument:
         self.listeners = []
         self.undo_stack = []
         self.redo_stack = []
+        self.tweaks_off = frozenset()  # Tweaks the user switched off
         for path in [*(path for path in fields if path not in policy_bindings), *policy_bindings]:
             field = fields[path]
             auth = authoritative.get(path, {})
@@ -271,6 +286,11 @@ class EditorDocument:
                         self.bindings.append(FieldBinding(f'pp/{section}/{index}/{name}', entry, name,
                                                          f'{section} / {index}', 'PowerPlay', editable, entry['value'],
                                                          self.preview_values))
+        # Not a field of the BIOS: the engine never sees it, and build() applies it to the finished ROM.
+        reason = mac.unsupported(self.original_rom)
+        self.mac = FieldBinding(mac.KEY, dict(path=mac.KEY, value=mac.SOURCE, reason=reason), 'Mac driver',
+                                'Mac compatibility', 'Mac', not reason, mac.SOURCE, self.preview_values)
+        self.bindings.append(self.mac)
         self.by_key = {b.key: b for b in self.bindings}
         if document is not baseline:
             self.preview_values.update(self._generated_values(self._effective_fields(baseline)))
@@ -311,6 +331,9 @@ class EditorDocument:
         if states:
             doc._apply_values(states)
             doc.saved_values = doc.values()
+        if any(not _keeps_tweaks(key) for key in diffs):
+            # Edits bring the tweaks along, so a missing one was switched off.
+            doc.tweaks_off = frozenset(tweak for tweak in TWEAKS if doc.tweak_state(tweak) == 'source')
         return doc
 
     def project_bytes(self) -> bytes:
@@ -318,6 +341,11 @@ class EditorDocument:
         if self._source_values is None:
             self._source_values = type(self)._from_rom(raw)._source_values
         return self._source.serialize(projects.changes(self.bindings, self._source_values))
+
+    def build(self, **options) -> bytes:
+        """Return the edited ROM. The options are those of engine.import_document()."""
+        rom = engine.import_document(self.data, baseline=self._source_export, **options)
+        return mac.apply(rom, self.mac.entry['value'])
 
     def values(self) -> dict[str, object]:
         # The engine only accepts int, str and None, so no value can be modified in place.
@@ -355,7 +383,9 @@ class EditorDocument:
         try:
             for binding, state in states:
                 binding.entry['value'] = state.value
-            effective = engine.export_document(engine.import_document(self.data, baseline=self._source_export))
+            rom = engine.import_document(self.data, baseline=self._source_export)
+            mac.apply(rom, self.mac.entry['value'])
+            effective = engine.export_document(rom)
             fields = self._effective_fields(effective)
             preview = self._generated_values(fields)
         except Exception:
@@ -402,14 +432,31 @@ class EditorDocument:
         value_changed = any(value != self.by_key[key].value
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
-        display_only = all(key.startswith(('board/tables/3/timings/', 'displays/vesa_', 'display.refresh.',
-                                          'tv.', 'displays/tv/', 'other/tv_standard/', 'displays/support/tv',
-                                          'other/multimedia_config_info_table/', 'features.tv_enabled',
-                                          'features.vivo_enabled')) for key in direct)
-        automatic = self._automatic_values(direct) if value_changed and not display_only else {}
+        automatic = self._automatic_values(direct) if value_changed and not all(map(_keeps_tweaks, direct)) else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
                   for key, value in automatic.items() if key not in direct}
         states.update({key: ValueState(value, False) for key, value in direct.items()})
+        return self._commit(label, states, self.tweaks_off)
+
+    def tweak_state(self, tweak: str) -> str:
+        """Return 'unavailable', 'met' (by the source BIOS), 'source', 'partial' or 'applied'."""
+        targets = self._tweak_targets(tweak, {})
+        if not targets:
+            return 'unavailable'
+        pending = [binding for binding, value in targets if binding.value != value]
+        changed = any(binding.value != binding.original for binding, _ in targets)
+        if not pending:
+            return 'applied' if changed else 'met'
+        return 'partial' if changed else 'source'
+
+    def set_tweak(self, tweak: str, enabled: bool) -> bool:
+        """Apply a tweak, or restore the source values of its fields and keep later edits from applying it."""
+        states = {binding.key: ValueState(binding.parse(value) if enabled else binding.original, enabled)
+                  for binding, value in self._tweak_targets(tweak, {})}
+        off = self.tweaks_off - {tweak} if enabled else self.tweaks_off | {tweak}
+        return self._commit('Tweak', states, off)
+
+    def _commit(self, label: str, states: Mapping[str, ValueState], tweaks_off: frozenset[str]) -> bool:
         changes = []
         for key, after in states.items():
             binding = self.by_key[key]
@@ -418,7 +465,8 @@ class EditorDocument:
                 changes.append(ValueChange(binding, before, after))
         if changes:
             derived = self._apply_values([(change.binding, change.after) for change in changes])
-            self.undo_stack.append(EditCommand(label, changes, *derived))
+            self.undo_stack.append(EditCommand(label, changes, *derived, self.tweaks_off, tweaks_off))
+            self.tweaks_off = tweaks_off
             self.redo_stack.clear()
             self.notify()
         return bool(changes)
@@ -428,6 +476,7 @@ class EditorDocument:
             command = self.undo_stack.pop()
             self._restore([(change.binding, change.before) for change in command.changes],
                           command.after, command.before)
+            self.tweaks_off = command.tweaks_off_before
             self.redo_stack.append(command)
             self.notify()
 
@@ -436,6 +485,7 @@ class EditorDocument:
             command = self.redo_stack.pop()
             self._restore([(change.binding, change.after) for change in command.changes],
                           command.before, command.after)
+            self.tweaks_off = command.tweaks_off_after
             self.undo_stack.append(command)
             self.notify()
 
@@ -446,7 +496,7 @@ class EditorDocument:
         path = Path(path).resolve()
         if path == self.source_path:
             raise ValueError('Choose a new destination. The opened source is never overwritten.')
-        output = engine.import_document(self.data, baseline=self._source_export)
+        output = self.build()
         if not rom:
             output = self.project_bytes()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -464,14 +514,14 @@ class EditorDocument:
         self.notify()
 
     @cached_property
-    def _automatic_rules(self) -> list[tuple[str, FieldBinding, list[str]]]:
-        """Each field that edits adjust: its rule, its binding and the fields the rule reads."""
+    def _tweak_rules(self) -> dict[str, list[tuple[str, FieldBinding, list[str]]]]:
+        """Each field a tweak adjusts: its rule, its binding and the fields the rule reads."""
         clocks = {}
         for binding in self.bindings:
             parts = binding.key.split('/')
             if parts[0] == 'pp':
                 clocks.setdefault((*parts[1:-3], parts[-3], binding.name), []).append(binding.key)
-        rules = []
+        rules = {tweak: [] for tweak in TWEAKS}
         for binding in self.bindings:
             if not binding.editable:
                 continue
@@ -479,27 +529,28 @@ class EditorDocument:
             if parts[0] == 'pp':
                 section = parts[-3]
                 if binding.name in POWER_LIMITS.get(section, set()):
-                    rules.append(('maximum', binding, []))
+                    rules['power'].append(('maximum', binding, []))
                 sections, clock = CLOCK_PAIRS.get((section, binding.name), ((), ''))
                 sources = [key for source in sections
                            for key in clocks.get((*parts[1:-3], source, clock), [])]
                 if sources:
-                    rules.append(('headroom', binding, sources))
+                    rules['clocks'].append(('headroom', binding, sources))
             if binding.group == 'ASIC_InternalSS_Info' and binding.name == 'percentage':
                 clock = binding.key.rsplit('/', 1)[0] + '/ClockIndication'
                 if clock in self.by_key:
-                    rules.append(('spread', binding, [clock]))
+                    rules['spread'].append(('spread', binding, [clock]))
             if binding.key in ('firmware/FirmwareCapability/MemoryClockSS_Support',
                                'firmware/FirmwareCapability/EngineClockSS_Support'):
-                rules.append(('off', binding, []))
+                rules['spread'].append(('off', binding, []))
         return rules
 
-    def _automatic_values(self, direct: Mapping[str, object]) -> dict[str, int]:
+    def _tweak_targets(self, tweak: str, direct: Mapping[str, object]) -> list[tuple[FieldBinding, int]]:
+        """Return the fields a tweak adjusts and the values it wants, given values about to be set."""
         def current(key: str) -> object:
             return direct[key] if key in direct else self.by_key[key].value
 
-        proposals = {}
-        for rule, binding, sources in self._automatic_rules:
+        targets = []
+        for rule, binding, sources in self._tweak_rules[tweak]:
             if rule == 'maximum':
                 value = (storage_maximum(binding.entry) - 1) * binding.entry.get('divisor', 1)
             elif rule == 'headroom':
@@ -513,9 +564,13 @@ class EditorDocument:
                 continue
             else:
                 value = 0
-            if value != current(binding.key):
-                proposals[binding.key] = value
-        return proposals
+            targets.append((binding, value))
+        return targets
+
+    def _automatic_values(self, direct: Mapping[str, object]) -> dict[str, int]:
+        return {binding.key: value for tweak in TWEAKS if tweak not in self.tweaks_off
+                for binding, value in self._tweak_targets(tweak, direct)
+                if value != direct.get(binding.key, binding.value)}
 
 
 @dataclass

@@ -104,7 +104,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                              args.table.read_bytes(), args.timestamp)
             atomic_write(args.output, output, args.force)
             return 0
-        from .engine import export_document, import_document
+        from .engine import export_document
         from radeation_qt.document import EditorDocument
         if args.command == 'export':
             doc = EditorDocument(export_document(args.input.read_bytes()))
@@ -115,7 +115,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                 output = doc.project_bytes()
         else:
             doc = EditorDocument.from_project(json.loads(args.input.read_bytes()))
-            output = import_document(doc.data, save_mode=args.save_mode, timestamp=args.timestamp)
+            output = doc.build(save_mode=args.save_mode, timestamp=args.timestamp)
         atomic_write(args.output, output, args.force)
         return 0
     except (BiosError, ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError, StopIteration, struct.error, subprocess.SubprocessError) as exc:
