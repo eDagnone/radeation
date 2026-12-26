@@ -50,7 +50,7 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 ## Memory channels
 
-**Memory Channels** turns off part of the VRAM of some GCN cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
+**Memory Channels** turns off part of the VRAM of some HD 5000 to RX 500 cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
 
 ## Automatic edit adjustments
 

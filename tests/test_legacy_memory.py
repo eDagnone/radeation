@@ -14,7 +14,8 @@ def rom(name: str) -> bytes:
 
 
 def timings(schema: dict) -> list[dict]:
-    return [field for field in schema['fields'] if field['function'].startswith('Memory Information Block')]
+    return [field for field in schema['fields'] if field['function'].startswith('Memory Information Block')
+            and field['name'] != 'Disabled channels']
 
 
 class LegacyMemoryTests(unittest.TestCase):

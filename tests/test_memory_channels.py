@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(os.environ.get('RADEATION_TEST_ROOT', Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from radeation_cli import gcn
+from radeation_cli import engine, gcn
 from radeation_cli.atom_decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
 from radeation_cli.memory_channels import CODES, CONTROLLERS, NAMES, Layout, MemoryChannels
@@ -18,7 +18,11 @@ ROMS = {'Cape Verde': 'HD7770.Asus.2048.130410.rom', 'Pitcairn': 'HD7870.Sapphir
         'Bonaire': 'R7260X.Asus.2048.140611.rom', 'Tahiti': 'R9280X.Sapphire.3072.140727.rom',
         'Hawaii': 'R9290X.Asus.4096.140805.rom', 'Polaris': 'RX580.Asus.8192.170328.rom'}
 UNSUPPORTED = ('R9380X.Asus.4096.151105.rom', 'R9285.Gigabyte.2048.F4.rom')
+EARLY = ('HD5870.Asus.1024.090914.rom', 'ATI Radeon HD 5770__Juniper_Powercolor.rom', 'ATI Radeon HD 5670__Redwood.rom',
+         'ATI Radeon HD 5450__Cedarsapphire.rom', 'HD6970.ATI.2048.101124.rom')
+SINGLE = 'ATI Mobility Radeon HD 5450__Park_asus.rom'
 CHMAP, CHREMAP, CHREMAP2, MEMSIZE, BANK_MAP, TWOCHAN, ENABLE = 0x801, 0x802, 0x81c, 0x150a, 0x9d7, 0xc8c, 0x1848
+SEQ_CNTL, STRAP = 0xa25, 0x5cd
 
 
 def layout(names: str) -> Layout:
@@ -85,7 +89,7 @@ class MemoryChannelTests(unittest.TestCase):
     def test_every_family_is_recognized(self) -> None:
         for family, channels in self.channels.items():
             self.assertEqual(channels.family, family)
-            self.assertEqual(channels.megabytes * channels.total, int(ROMS[family].split('.')[2]))
+            self.assertEqual(channels.vram(channels.total), ROMS[family].split('.')[2] + ' MB')
         for name in UNSUPPORTED:
             data = (BIOS / name).read_bytes()
             with self.subTest(name), self.assertRaisesRegex(BiosError, 'not supported'):
@@ -155,7 +159,7 @@ class MemoryChannelTests(unittest.TestCase):
         else:
             mapped = [registers[CHREMAP] >> i * 3 & 7 for i in range(count)]
         self.assertEqual(sorted(mapped), sorted(chosen.channels))
-        self.assertEqual(registers[MEMSIZE] & 0xffff, channels.megabytes * count)
+        self.assertEqual(f'{registers[MEMSIZE] & 0xffff} MB', channels.vram(count))
         if family != 'Polaris':
             self.assertEqual(registers[ENABLE] & 0xffff, sum(1 << channel for channel in chosen.channels))
         if count in (2, 4, 8):
@@ -175,6 +179,92 @@ class MemoryChannelTests(unittest.TestCase):
             data = self.edit(family, channels.layouts[0])
             with self.assertRaisesRegex(BiosError, 'does not use all'):
                 MemoryChannels(data, self.values_of(gcn.export_document(data)))
+
+
+class ClockRoutine(Registers):
+    """Runs one command table without the tables that it calls, and records CHANNEL_DISABLE of each controller."""
+    def __init__(self, data: bytes, program: dict, registers: dict[int, int]) -> None:
+        super().__init__(data, program, registers)
+        self.depth, self.disabled = 0, {}
+
+    def call(self, *arguments: object) -> object:
+        if self.depth:
+            return None
+        self.depth += 1
+        return super().call(*arguments)
+
+    def physical_write(self, domain: str, address: int, value: int) -> None:
+        super().physical_write(domain, address, value)
+        if (domain, address) == ('MMIO', SEQ_CNTL):
+            # Cards with four controllers select one with MC_CONFIG_MCD, and the others with MC_CONFIG.
+            select = self.registers.get(0x828) or self.registers[0x800]
+            self.disabled[select >> 8] = value >> 8 & 3
+
+
+@unittest.skipUnless(all((BIOS / name).exists() for name in (*EARLY, SINGLE)), 'HD 5000 and HD 6900 ROM fixtures absent')
+class EarlyMemoryChannelTests(unittest.TestCase):
+    def load(self, name: str) -> tuple[bytes, dict, dict]:
+        data = (BIOS / name).read_bytes()
+        export = engine.export_document(data)
+        return data, export, {field['path']: field['value'] for field in export['fields']}
+
+    def test_edited_code_selects_the_channels(self) -> None:
+        for name, total, megabytes in zip(EARLY, (8, 4, 4, 2, 8), (128, 256, 128, 256, 256)):
+            data, export, values = self.load(name)
+            channels = MemoryChannels(data, values)
+            self.assertEqual((channels.total, channels.vram(1)), (total, f'{megabytes} MB'))
+            self.assertEqual({len(chosen.channels) for chosen in channels.layouts},
+                             {8: {4, 2}, 4: {2}, 2: {1}}[total])
+            program = decompile_rom(data).to_dict()
+            stock = Registers(data, program, {})
+            stock.call(5)
+            for chosen in channels.layouts[::17 if total == 8 else 1]:
+                with self.subTest(name, layout=chosen.names):
+                    edits = channels.values(chosen)
+                    self.assertEqual(channels.current({**values, **edits}).names, chosen.names)
+                    edited = engine.import_document(dict(export, fields=[
+                        dict(field, value=edits.get(field['path'], field['value'])) for field in export['fields']]))
+                    self.assertEqual(sum(edited[:edited[2] * 512]) & 255, 0)
+                    self.check_registers(edited, program, chosen, channels, stock.registers)
+                    with self.assertRaisesRegex(BiosError, 'does not use all'):
+                        MemoryChannels(edited, {f['path']: f['value'] for f in engine.export_document(edited)['fields']})
+
+    def check_registers(self, data: bytes, program: dict, chosen: Layout, channels: MemoryChannels,
+                        stock: dict[int, int]) -> None:
+        count = len(chosen.channels)
+        machine = Registers(data, program, {})
+        machine.call(5)
+        registers = machine.registers
+        self.assertEqual(registers[CHMAP] >> 12, CODES[count])
+        self.assertEqual([registers[CHREMAP] >> i * 3 & 7 for i in range(count)], list(chosen.channels))
+        self.assertEqual(registers[MEMSIZE], stock[MEMSIZE] * count // channels.total)
+        self.assertEqual(registers[BANK_MAP] & 0xffff, {1: 0x3210, 2: 0x4321, 4: 0x5432}[count])
+        # Other registers keep their values, except those that follow from the memory size.
+        self.assertEqual({key for key in stock if registers[key] != stock[key]}
+                         - {CHMAP, CHREMAP, MEMSIZE, BANK_MAP, 0x809}, set())
+        if channels.modules[0] + 'disabled_channels' not in channels.source:
+            return
+        for module in range(len(channels.modules)):
+            clock = ClockRoutine(data, program, {**registers, STRAP: module << 16, 0x828: 0})
+            if channels.total == 8:
+                clock.registers[0x828] = 0xf
+            clock.call(11)
+            enabled = {controller * 2 + channel for controller, bits in clock.disabled.items()
+                       for channel in range(2) if not bits >> channel & 1}
+            self.assertEqual(enabled, set(chosen.channels))
+
+    def test_amd_ships_a_remapped_channel(self) -> None:
+        """This card has only the second channel of its GPU, set by the fields that a layout changes."""
+        data, _, values = self.load(SINGLE)
+        self.assertEqual(values['memory/modules/module_0/number_of_channel'], CODES[1])
+        self.assertEqual(values['memory/modules/module_0/channel_map_configuration'], NAMES.index('A1'))
+        with self.assertRaisesRegex(BiosError, 'does not use all 2'):
+            MemoryChannels(data, values)
+
+    def test_hd_4000_is_not_supported(self) -> None:
+        data, _, values = self.load('ATI Radeon HD 4870__RV770_sapphire.rom')
+        with self.assertRaisesRegex(BiosError, 'not supported'):
+            MemoryChannels(data, values)
 
 
 if __name__ == '__main__':

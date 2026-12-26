@@ -2,14 +2,21 @@
 
 The **Memory Channels** tab makes a card run without some of its memory chips. This can bypass a failing chip, or keep only the chips that overclock best.
 
-**This editor's output has not been flashed to a card.** The edits follow the [MODBIOS procedure](https://modbios.io/отключение-каналов/), which its author tested on hardware. The tests also run the edited initialization code of one BIOS per GPU in an emulator and check the registers it writes. Keep a way to restore the original BIOS, such as a BIOS switch or a programmer.
+**This editor's output has not been flashed to a card.** The edits for HD 7800 and newer cards follow the [MODBIOS procedure](https://modbios.io/отключение-каналов/), which its author tested on hardware. The tests also run the edited initialization code in an emulator and check the registers it writes. This shows that the card is programmed as intended, not that a damaged card works.
+
+Before flashing, save the original BIOS and plan how to restore it without a picture. A BIOS switch, a programmer, or a second graphics card for the display all work.
 
 ## What can be turned off
 
-A GDDR5 channel is 32 bits wide. It drives one chip, or two on boards with chips on both sides. The memory controller only supports certain channel counts, so one bad chip costs more than its own share of the VRAM.
+A channel is 32 bits wide. It drives one GDDR5 chip, or two on boards with chips on both sides. DDR3 chips are narrower, so a channel has two or more. The memory controller only supports certain channel counts, so one bad chip costs more than its own share of the VRAM.
 
 | GPU | Example cards | Channels | Layouts | Evidence |
 |---|---|---:|---|---|
+| Cedar | HD 5450 | 2 | 1 | Emulator only |
+| Redwood | HD 5550, HD 5570, HD 5670 | 4 | 2 | Emulator only |
+| Juniper | HD 5750, HD 5770 | 4 | 2 | Emulator only |
+| Cypress | HD 5850, HD 5870 | 8 | 4 or 2 | Emulator only |
+| Cayman | HD 6950, HD 6970 | 8 | 4 or 2 | Emulator only |
 | Cape Verde | HD 7750, HD 7770 | 4 | 2 | Emulator only |
 | Pitcairn | HD 7850, HD 7870, R9 270, R7 370 | 8 | 4 or 2 | Published edits |
 | Bonaire | R7 260, R7 260X | 4 | 2, in pairs | Emulator only |
@@ -17,12 +24,17 @@ A GDDR5 channel is 32 bits wide. It drives one chip, or two on boards with chips
 | Hawaii | R9 290, R9 290X, R9 390, R9 390X | 16 | 8, 4 or 2, in pairs | Published edits |
 | Polaris 10 and 20 | RX 470 to RX 590 | 8 | 4 or 2, in pairs | Published edits |
 
-Pairs share a letter, such as A0 and A1. Single-channel layouts are not offered.
+Pairs share a letter, such as A0 and A1. Single-channel layouts are only offered on the HD 5450, which has no other choice.
+
+The editor recognizes a BIOS by its initialization code, not by the card name. Other cards that share the code also work, such as the FirePro V4800. The HD 6400 to HD 6800 were not checked, except that the HD 6770 is a renamed HD 5770. BIOSes that support several chip sizes show each possible VRAM size, because a board strap selects the chip.
+
+AMD uses these settings too. One Mobility HD 5450 BIOS runs a single channel and maps it to A1, with the same fields that this editor changes.
 
 Not supported:
 
 - Tonga (R9 285, R9 380, R9 380X) stores its controller setup as constants inside the initialization code.
-- HD 6000 and older cards use another controller setup.
+- HD 4000 cards choose settings by channel count like the HD 5000. They are not supported yet. The HD 4870 has no settings for 4 channels.
+- HD 2000 and HD 3000 cards use another controller setup.
 - Polaris 11 and 12 (RX 460, RX 550, RX 560) have only 4 channels, and no published procedure.
 - HBM cards and newer signed BIOSes.
 - BIOSes that already have channels turned off. Open the original BIOS to choose other channels.
@@ -41,7 +53,17 @@ On the RX 470 to 590, layouts with only C and D channels keep the memory at 300 
 
 Windows drivers reject modified BIOSes on RX 400 and RX 500 cards with error 43. A patched driver is needed there. This applies to every BIOS edit, not only to this one.
 
-## Fields
+## HD 5000 and HD 6900 fields
+
+| Field | Change |
+|---|---|
+| `number_of_channel` | Selects a row of `BankMapCfg` and `MC_SHARED_CHMAP` in `MemoryControllerInit`. AMD's table already has the rows for fewer channels. The memory size follows this field. |
+| `channel_map_configuration` | Lists the kept channels first, then the others. Goes to `MC_SHARED_CHREMAP`. |
+| `disabled_channels` | One bit per unused channel, for `CHANNEL_DISABLE` of `MC_SEQ_CNTL`. `SetMemoryClock` applies it after memory training if the channel count is below that of the GPU. The HD 5450 and HD 6900 have no such table. |
+
+No other command table of the sample BIOSes writes the channel map or count.
+
+## HD 7000 and newer fields
 
 | Field | Change |
 |---|---|
@@ -58,5 +80,7 @@ Every memory module of the BIOS gets the same change, because a board strap sele
 
 ## Known limits
 
+- On the HD 5000 and HD 6900, memory training still covers every chip and waits for each memory controller. A chip that fails training could still stop the card from starting.
+- On the HD 5450 and HD 6900, unused chips get no data but are not switched off.
 - Some Polaris boards can replace the channel map from a second table in `ResetMemoryDevice`, depending on a strap. The editor does not change that table.
 - The Mac and UEFI drivers were not checked.

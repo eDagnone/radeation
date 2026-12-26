@@ -136,6 +136,7 @@ def write(data: bytearray, field: dict, value: int | str) -> None:
         if not 0 <= value < (1 << bits):
             raise ValueError('Value overflows field')
         offset = _span(data, field, width)
+        capacity = _capacity(data, field)
         if kind == 'bits':
             mask = ((1 << bits)-1) << field['low_bit']
             old = int.from_bytes(data[offset:offset+width], 'little')
@@ -144,7 +145,7 @@ def write(data: bytearray, field: dict, value: int | str) -> None:
         for mirror in field.get('mirror_offsets', []):
             _span(data, dict(offset=mirror), width)
             data[mirror:mirror + width] = value.to_bytes(width, 'little')
-        _geometry(data, field)
+        _geometry(data, field, capacity)
         return
     if kind == 'sentinel_index':
         value = _numeric(value, field)
@@ -183,17 +184,29 @@ def write(data: bytearray, field: dict, value: int | str) -> None:
         raise ValueError('Unsupported field codec')
 
 
-def _geometry(data: bytearray, field: dict) -> None:
+_GEOMETRY = {0x100: 12, 0x200: 13, 0x300: 16, 0x400: 16, 0x500: 14, 0x600: 16}
+
+
+def _capacity(data: bytes | bytearray, field: dict) -> int:
+    """Return the base-2 logarithm of a memory module's capacity, without its unit."""
     flag = field['ext_flags'] & 0x700
-    relative = {0x100: 12, 0x200: 13, 0x300: 16, 0x400: 16, 0x500: 14, 0x600: 16}
-    if flag not in relative:
-        return
-    base = field['offset']-relative[flag]
+    if flag not in _GEOMETRY:
+        return 0
+    base = field['offset'] - _GEOMETRY[flag]
     _span(data, dict(offset=base), 21)
+    return (data[base + 14] >> 4) + (data[base + 16] & 1) + data[base + 13] + data[base + 12]
+
+
+def _geometry(data: bytearray, field: dict, capacity: int) -> None:
+    flag = field['ext_flags'] & 0x700
+    if flag not in _GEOMETRY:
+        return
+    base = field['offset'] - _GEOMETRY[flag]
     if flag != 0x400:
-        shift = ((data[base+14] >> 4) + (data[base+16] & 1)
-                 + data[base+13] + data[base+12] - 5) & 31
-        data[base+20] = (1 << shift) & 255
+        # Scale the stored size, because its unit is 16 MiB up to the HD 4000 and 64 MiB later.
+        change = _capacity(data, field) - capacity
+        size = data[base + 20]
+        data[base + 20] = (size << change if change > 0 else size >> -change) & 255
     if flag == 0x100:
         return
     for code, bank, unused_row, column in [(0x22,2,13,9), (0x32,2,13,10), (0x42,3,13,10),

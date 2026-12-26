@@ -23,11 +23,12 @@ from radeation_qt.memory_channels import MemoryChannelsPage
 
 BIOS = ROOT / 'bios'
 HAWAII = BIOS / 'R9290X.Asus.4096.140805.rom'
+CYPRESS = BIOS / 'HD5870.Asus.1024.090914.rom'
 TAHITI = BIOS / 'R9280X.Sapphire.3072.140727.rom'
 UNSUPPORTED = BIOS / 'R9380X.Asus.4096.151105.rom'
 
 
-@unittest.skipUnless(all(path.exists() for path in (HAWAII, TAHITI, UNSUPPORTED)), 'GCN ROM fixtures absent')
+@unittest.skipUnless(all(path.exists() for path in (HAWAII, CYPRESS, TAHITI, UNSUPPORTED)), 'GCN ROM fixtures absent')
 class MemoryChannelsPageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -81,6 +82,20 @@ class MemoryChannelsPageTests(unittest.TestCase):
         page.document.set_values({'vram/two_channel_rows/0/mcc0': 0})
         self.assertIsNone(page.current)
         self.assertTrue(page.all_button.isEnabled())
+
+    def test_hd_5000_updates_the_memory_size(self) -> None:
+        document = EditorDocument.load(CYPRESS)
+        page = MemoryChannelsPage(document)
+        page.buttons[NAMES.index('A1')].click()
+        self.assertEqual(page.table.item(0, 1).text(), '512 MB')
+        page.apply_button.click()
+        self.assertNotIn('A1', page.current.names)
+        self.assertFalse([b.key for b in document.bindings if b.editable and b.automatic], 'Automatic tweaks ran')
+        size = 'memory/modules/module_0/memory_size'
+        self.assertEqual(document.by_key[size].value, 8)
+        self.assertEqual(EditorDocument._from_rom(document.build()).by_key[size].value, 8)
+        page.all_button.click()
+        self.assertEqual(document.build(), document.original_rom)
 
     def test_marking_too_many_channels(self) -> None:
         page = MemoryChannelsPage(EditorDocument.load(HAWAII))

@@ -11,10 +11,12 @@ from radeation_cli.memory_channels import NAMES, Layout, MemoryChannels
 from .document import EditorDocument
 
 NOTE = '''Runs the card without some of its memory, to avoid a failing chip or to overclock only the best ones. \
-Each channel is one memory chip, or two if the card has chips on both sides.
+Each channel is one GDDR5 chip, or more if the chips are narrower or on both sides of the card.
 
 The GPU supports only a few channel counts, so other channels turn off too. VRAM and bandwidth fall accordingly.'''
 EVIDENCE = {
+    'TeraScale': 'Untested: no published results exist for this GPU. Its BIOS already contains settings for fewer '
+                 'channels.',
     'Cape Verde': 'Untested: no published results exist for this GPU. Its initialization code matches the HD 7870.',
     'Bonaire': 'Untested: no published results exist for this GPU. Its initialization code is close to the HD 7870.',
     'Tahiti': 'Each column below is a memory controller. With 8 channels, one channel of each controller is off.',
@@ -50,7 +52,7 @@ class MemoryChannelsPage(QWidget):
         note.setWordWrap(True)
         layout.addWidget(note)
 
-        layout.addWidget(QLabel(f'Click the channels to avoid ({channels.megabytes} MB each). '
+        layout.addWidget(QLabel(f'Click the channels to avoid ({channels.vram(1)} each). '
                                 'Green ones stay on in the layout selected below.'))
         grid = QGridLayout()
         self.buttons = {}
@@ -108,7 +110,7 @@ class MemoryChannelsPage(QWidget):
             count = len(choice.channels)
             off = [name for name in NAMES[:channels.total] if name not in choice.names]
             for column, text in enumerate((
-                    f'{count} of {channels.total}', f'{count * channels.megabytes} MB', f'{count * 32}-bit',
+                    f'{count} of {channels.total}', channels.vram(count), f'{count * 32}-bit',
                     ' '.join(off), f'{choice.speed:.0f}%' if choice.speed else '–')):
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(Qt.AlignVCenter | (Qt.AlignLeft if column == 3 else Qt.AlignHCenter))
@@ -124,8 +126,8 @@ class MemoryChannelsPage(QWidget):
             self.status.setText('Now: edited in Registers. These values match none of the layouts above.')
         else:
             count = len(self.current.channels)
-            self.status.setText(f'Now: {count} of {self.channels.total} channels, '
-                                f'{count * self.channels.megabytes} MB ({" ".join(self.current.names)})')
+            self.status.setText(f'Now: {count} of {self.channels.total} channels, {self.channels.vram(count)} '
+                                f'({" ".join(self.current.names)})')
         self.show_selection()
 
     def show_selection(self) -> None:

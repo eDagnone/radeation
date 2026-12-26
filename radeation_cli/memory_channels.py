@@ -1,8 +1,8 @@
-"""Turn off memory channels of GCN cards, to work around a bad memory chip or to keep only the best ones.
+"""Turn off memory channels, to work around a bad memory chip or to keep only the best ones.
 
-A GDDR5 channel is 32 bits wide and drives one chip, or two on boards with chips on both sides. The memory controller
-only supports some channel counts, so turning off one channel usually means turning off more. docs/memory-channels.md
-lists the evidence for each field written here.
+This covers HD 5000, HD 6900 and GCN cards. A channel is 32 bits wide. It drives one GDDR5 chip, or more if the chips
+are narrower or on both sides of the board. The memory controller only supports some channel counts, so turning off one
+channel usually means turning off more. docs/memory-channels.md lists the evidence for each field written here.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from .gcn_fields import Fields
 
 NAMES = tuple(letter + digit for letter in 'ABCDEFGH' for digit in '01')
 # NOOFCHAN of MC_SHARED_CHMAP, as in gmc_v6_0_mc_init of the Linux amdgpu driver.
-CODES = {2: 1, 4: 2, 6: 5, 8: 3, 12: 7, 16: 8}
-COUNTS = {4: (2,), 8: (4, 2), 12: (8, 6, 4, 2), 16: (8, 4, 2)}
+CODES = {1: 0, 2: 1, 4: 2, 6: 5, 8: 3, 12: 7, 16: 8}
+COUNTS = {2: (1,), 4: (2,), 8: (4, 2), 12: (8, 6, 4, 2), 16: (8, 4, 2)}
 BANK_MAPS = {4: 0x75432, 2: 0x74321}
 # The channels behind each Tahiti memory controller. Every row of the ROM's own table agrees with this wiring.
 CONTROLLERS = ((0, 1, 2), (3, 4, 5), (9, 6, 7), (10, 11, 8))
@@ -33,23 +33,38 @@ _TWO_MAPS = bytes.fromhex('661c 2d0c420a00') + _MAP + bytes.fromhex('0104 1c08 0
 _TWOCHAN = bytes.fromhex('8c0c')  # MC_XBAR_TWOCHAN
 _ROWS = re.compile(rb'\x66\xff\x2d\x0d\x42(..)\x21\x0d\x41\x06\x00', re.DOTALL)  # Pointer to 6-byte rows
 _ROW_COUNT = 6
+# HD 5000 and HD 6900 choose an 8-byte row of BankMapCfg and MC_SHARED_CHMAP by the channel count of the module.
+_COUNT_ROWS = re.compile(rb'\x15[\x20\x25]\x40\x03\x66\xff\x2d\x0d\x42(..)\x2d\x0a\x42\x40' + re.escape(
+    bytes.fromhex('0104 d709 0000' '010c 0108 0400' '523e') + _MAP), re.DOTALL)
+# MOVE CONFIG_MEMSIZE, ID[0x14] << 6. Older cards shift by 4.
+_SIZE_64MB = re.compile(rb'\x03\x24\x41\x14\x00\x15[\x00\x05]\x41\x06\x01\x02\x0a\x15\x41')
+# SetMemoryClock of most HD 5000 cards: if the channel count is not that of the GPU, set MC_SEQ_CNTL.CHANNEL_DISABLE of
+# each memory controller from a byte. There is one byte for each memory module, with one bit for each channel.
+_DISABLE = re.compile(rb'\x03\x08\x41\x01\x08\x1b[\x08\x0d]\x41\x0c\x3e[\x20\x25]\x41[\x02\x03]\x44..'
+                      rb'\x66\xff\x2d\x0d\x42(..)\x56[\x00\x08]\x41\x03\x30\x41\xcd\x05\x2d\x0a\x42\x41', re.DOTALL)
 
 _FIELDS = re.compile(r'vram/(modules/\d+/(ChannelMapCfg1?/|EnableChannels|ChannelNum|MemorySize|BankMapCfg)'
-                     r'|header/McPhyTileNum|channel_map/|two_channel_rows/)')
+                     r'|header/McPhyTileNum|channel_map/|two_channel_rows/)'
+                     r'|memory/modules/module_\d+/(channel_map_configuration|number_of_channel|disabled_channels)$')
+_UNSUPPORTED = ('The memory initialization of this BIOS is not supported. Turning off channels works on the HD 5000, '
+                'HD 6900, HD 7700 to 7900, R7 260 and 370, R9 270, 280, 290 and 390, and RX 470 to 590.')
+_REDUCED = ('This BIOS does not use all {} memory channels of its GPU. If they were turned off by an edit, open the '
+            'original BIOS to choose other channels.')
+_UNKNOWN_MAP = 'The memory channel map of this BIOS is not supported.'
 
 
 def is_channel_field(key: str) -> bool:
     return bool(_FIELDS.match(key))
 
 
-def _init_code(image: Image) -> tuple[int, bytes]:
-    table = next((t for t in image.tables if (t['kind'], t['index']) == ('command', 5)), None)
+def _command(image: Image, index: int) -> tuple[int, bytes]:
+    table = next((t for t in image.tables if (t['kind'], t['index']) == ('command', index)), None)
     return (table['offset'], image.span(table['offset'], table['size'])) if table else (0, b'')
 
 
 def append_fields(image: Image, fields: Fields) -> None:
     """Add the channel settings outside the memory modules: Hawaii's second map and Tahiti's controller table."""
-    start, code = _init_code(image)
+    start, code = _command(image, 5)
     if _TWO_MAPS in code:
         vram = image.table('data', 28)
         pointer = image.u16(vram['offset'] + 10)
@@ -71,6 +86,26 @@ def append_fields(image: Image, fields: Fields) -> None:
             fields.add(path + 'EnableChannels', group, 'EnableChannels', offset + 4, 2)
 
 
+def append_legacy(data: bytes, schema: dict) -> dict:
+    """Add the disabled channels of HD 5000 cards, next to the other fields of each memory module."""
+    image = Image(data, strict=False)
+    start, code = _command(image, 11)
+    table = _DISABLE.search(code)
+    if table and not image.invalid_tables:
+        at = int.from_bytes(table[1], 'little')
+        modules = sorted({field['function'].partition(' - ')[0] for field in schema['fields']
+                          if field['function'].startswith('Memory Information Block #')})
+        if at + len(modules) > len(code):
+            return schema
+        schema['fields'] += [dict(
+            path=[105, module, 0], tab='MemInfo', function=f'Memory Information Block #{module}',
+            name='Disabled channels', offset=start + at + module, kind='u8', radix=16, length=0, low_bit=0, high_bit=0,
+            ext_flags=0, supported=True, unsupported_reason='', read_only=False, choices=[],
+            description='One bit for each channel. Only used if the module has fewer channels than the GPU.')
+            for module in range(len(modules))]
+    return schema
+
+
 @dataclass(frozen=True)
 class Layout:
     channels: tuple[int, ...]  # In the order of the channel map
@@ -87,10 +122,12 @@ class MemoryChannels:
     def __init__(self, data: bytes, values: Mapping[str, object]) -> None:
         """values holds the fields of the unmodified BIOS. Raise BiosError if its channels cannot be turned off."""
         self.source = values
+        if 'memory/modules/module_0/channel_map_configuration' in values:
+            self._read_early(data)
+            return
         if 'vram/modules/0/EnableChannels' not in values:
-            raise BiosError('Memory channels can be turned off on GCN cards with GDDR5 memory, from the HD 7000 to '
-                            'the RX 500 series.')
-        code = _init_code(Image(data, strict=False))[1]
+            raise BiosError(_UNSUPPORTED)
+        code = _command(Image(data, strict=False), 5)[1]
         self.modules = [path for number in range(values['vram/header/NumOfVRAMModule'])
                         if (path := f'vram/modules/{number}/') + 'EnableChannels' in values]
         module = self.modules[0]
@@ -113,17 +150,40 @@ class MemoryChannels:
         elif _MAP in code and _BANK_MAP in code and _TWOCHAN not in code:
             self.family, self.total = 'Polaris', 8
         else:
-            raise BiosError('The memory initialization of this BIOS is not supported. Turning off channels works on '
-                            'the HD 7700 to 7900, R7 260 and 370, R9 270, 280, 290 and 390, and RX 470 to 590.')
+            raise BiosError(_UNSUPPORTED)
         self.map = tuple(fields)
         if any(values[path + 'ChannelNum'] != CODES[self.total]
                or values[path + 'EnableChannels'] != (1 << self.total) - 1 for path in self.modules):
-            raise BiosError(f'This BIOS does not use all {self.total} memory channels of its GPU. If they were turned '
-                            'off by an edit, open the original BIOS to choose other channels.')
+            raise BiosError(_REDUCED.format(self.total))
         if sorted(self.map) != list(range(len(self.map))) or any(
                 values[f'{path}ChannelMapCfg/chan{i}'] != values[f'{module}ChannelMapCfg/chan{i}']
                 for path in self.modules for i in range(min(8, len(self.map)))):
-            raise BiosError('The memory channel map of this BIOS is not supported.')
+            raise BiosError(_UNKNOWN_MAP)
+
+    def _read_early(self, data: bytes) -> None:
+        """Read an HD 5000 or HD 6900 BIOS."""
+        image, values = Image(data, strict=False), self.source
+        code = _command(image, 5)[1]
+        rows = _COUNT_ROWS.search(code)
+        if not rows or not _SIZE_64MB.search(code):
+            raise BiosError(_UNSUPPORTED)
+        # The table ends with the row for all channels of the GPU. The top bits of MC_SHARED_CHMAP hold the count.
+        table = code[int.from_bytes(rows[1], 'little'):][:32]
+        counts = [1 << number for number, high in enumerate(table[5::8]) if high >> 4 == number]
+        self.family, self.total, self.pairs = 'TeraScale', max(counts, default=0), False
+        self.modules = [key.removesuffix('number_of_channel') for key in values if key.startswith('memory/modules/')
+                        and key.endswith('/number_of_channel')]
+        if self.total not in COUNTS or not set(COUNTS[self.total]) <= set(counts):
+            raise BiosError(_UNSUPPORTED)
+        if _DISABLE.search(_command(image, 11)[1]) and self.modules[0] + 'disabled_channels' not in values:
+            raise BiosError('Memory channels cannot be turned off because this BIOS has a damaged command table.')
+        # Some BIOSes keep a module from a larger GPU, whose channel count has no row here.
+        if {1 << values[path + 'number_of_channel'] for path in self.modules} & set(counts) != {self.total}:
+            raise BiosError(_REDUCED.format(self.total))
+        maps = {values[path + 'channel_map_configuration'] for path in self.modules}
+        self.map = tuple(min(maps) >> channel * 3 & 7 for channel in range(self.total))
+        if len(maps) != 1 or sorted(self.map) != list(range(self.total)):
+            raise BiosError(_UNKNOWN_MAP)
 
     @property
     def groups(self) -> list[tuple[int, ...]]:
@@ -137,10 +197,14 @@ class MemoryChannels:
         size = self.source[module + 'MemorySize'] | self.source.get(module + 'MemorySizeHigh', 0) << 8
         return size if module + 'BankMapCfg' in self.source else size * 64
 
-    @property
-    def megabytes(self) -> int:
-        """VRAM of each channel."""
-        return self._size(self.modules[0]) // self.total
+    def vram(self, count: int) -> str:
+        """Return the VRAM of some channels. It is ambiguous if a board strap selects between chips of several sizes."""
+        if self.family == 'TeraScale':
+            sizes = {self.source[path + 'memory_size'] * 64 >> self.source[path + 'number_of_channel']
+                     for path in self.modules}
+        else:
+            sizes = {self._size(path) // self.total for path in self.modules}
+        return ' or '.join(str(size * count) for size in sorted(sizes)) + ' MB'
 
     def _sets(self, count: int) -> Iterator[tuple[int, ...]]:
         if self.family == 'Tahiti':
@@ -191,6 +255,17 @@ class MemoryChannels:
         else:
             order = list(layout.channels)
         order += [channel for channel in range(len(self.map)) if channel not in order]
+        if self.family == 'TeraScale':
+            unused = -1 << self.total * 3  # Keep the map of channels that the GPU lacks.
+            channel_map = sum(channel << i * 3 for i, channel in enumerate(order))
+            for path in self.modules:
+                source = self.source[path + 'channel_map_configuration']
+                # The memory size follows from the number of channels.
+                result[path + 'number_of_channel'] = CODES[count]
+                result[path + 'channel_map_configuration'] = source & unused | channel_map
+                if path + 'disabled_channels' in self.source:
+                    result[path + 'disabled_channels'] = 0xff ^ mask
+            return result
         if self.family == 'Hawaii':
             result.update({f'vram/channel_map/chan{i}': channel for i, channel in enumerate(order)})
         if self.family == 'Polaris':

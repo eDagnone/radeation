@@ -37,7 +37,9 @@ _V3 = (
     ('Preamble', 34, 'u8', dict(radix=10)), ('Memory attributes', 35, 'u8', dict(radix=10)),
 )
 _V4 = (
-    ('Ext. Memory ID', 10, 'u8'), ('Number of Channel', 12, 'u8', dict(choices=CHANNELS)),
+    ('Ext. Memory ID', 10, 'u8'),
+    # Editing it also updates the memory size.
+    ('Number of Channel', 12, 'u8', dict(choices=CHANNELS, ext_flags=0x100)),
     ('Bits per channel', 13, 'u8', dict(choices=WIDTHS)), ('VREFI', 17, 'u8'),
     ('Channel Map Configuration', 0, 'u32'), ('NPL Round Trip Delay', 18, 'u8'),
     ('Enable/Disable Flag', 15, 'u8'), ('MR3', 26, 'u16'),
@@ -117,8 +119,8 @@ def module_fields(image: Image) -> list[dict]:
                 path=[TAB, module, index], tab='MemInfo', function=f'Memory Information Block #{module}',
                 name=name, offset=table['offset'] + base + relative, kind=kind,
                 radix=options.get('radix', 16), length=0, low_bit=options.get('low', 0),
-                high_bit=options.get('high', 0), ext_flags=0, supported=True, unsupported_reason='',
-                read_only=options.get('read_only', False),
+                high_bit=options.get('high', 0), ext_flags=options.get('ext_flags', 0),
+                supported=True, unsupported_reason='', read_only=options.get('read_only', False),
                 choices=[dict(value=value, label=label) for value, label in options.get('choices', {}).items()],
                 anchor=['data', 28, base + relative]))
         position += size
