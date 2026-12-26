@@ -32,13 +32,17 @@ CLOCKS = {  # Core and memory clocks, and whether each can be edited.
     'video__mach64__ragepro_poweredge-2300.bin': (7500, 10000, True, True),
     'video__mach64__ragepro_poweredge-6300.bin': (7500, 10000, True, True),
     'video__mach64__ragepro_poweredge-6300_3.089.bin': (7500, 10000, True, True),
+    'video__mach64__ragelt_armada-6500_4.149t.bin': (7500, 10000, True, True),
+    'video__mach64__ragexl_agp_113-66901-100_truncated.bin': (8000, 6300, False, True),
+    'video__mach64__ragexl_pci_113-72307-100.bin': (8000, 6300, False, True),
     'video__mach64__ragexl_poweredge-1400_4.333.bin': (8300, 6250, False, True),
     'video__mach64__ragexl_poweredge-1550_4.328.bin': (8000, 6000, False, True),
     'video__mach64__ragexl_poweredge-1650_4.333.bin': (8300, 6250, False, True),
     'video__mach64__ragexl_poweredge-2500_4.328.bin': (8000, 6300, False, True),
 }
 MOBILITY = tuple(f'video__mach64__ragemobility_{name}.bin' for name in (
-    '4.225t', 'armada-e500_4.242t', 'armada-m700_4.240t', 'inspiron-7500_4.208t', 'inspiron-7500_4.215t', 'latitude-cpx_4.244t'))
+    '4.225t', 'armada-e500_4.242t', 'armada-m700_4.240t', 'inspiron-7500_4.208t', 'inspiron-7500_4.215t', 'latitude-cpx_4.244t',
+    'presario-800_4.218', 'presario-1200_4.220t', 'thinkpad-a21e_4.241', 'thinkpad-a21m_4.241t', 'thinkpad-x20_4.241'))
 
 
 def fields(data: bytes) -> dict[str, dict]:
@@ -113,7 +117,7 @@ class Mach64Tests(unittest.TestCase):
                 self.assertEqual(sum(output) % 256, 0)
                 # No code that loads the old clock into BX or DX for the PLL or the display FIFO may remain.
                 for code in (b'\x50\xbb\xd4\x30', b'\xbb\xd4\x30\x50', b'\x74\x05\xbb\xd4\x30', b'\xbb\xd4\x30\x2e\x8a',
-                             b'\xf6\xe4\xba\xd4\x30'):
+                             b'\xf6\xe4\xba\xd4\x30', b'\xd4\x30\x01'):
                     self.assertNotIn(code, output)
                 for clock in (2952, 23598):
                     edit(data, mclk=clock)
@@ -122,14 +126,18 @@ class Mach64Tests(unittest.TestCase):
                         edit(data, mclk=clock)
 
     def test_rage_mobility_timings(self) -> None:
-        # The two BIOSes of the Inspiron have one set of timings.
+        # The two BIOSes of the Inspiron have only the timings for 64-bit memory, and the A21e only those for 32-bit memory.
         for name in MOBILITY:
             found = fields((BIOS / name).read_bytes())
-            prefixes = ('memory.timings',) if 'inspiron' in name else ('memory.sets.4.timings', 'memory.sets.6.timings')
+            single = 'inspiron' in name or 'a21e' in name
+            prefixes = ('memory.timings',) if single else ('memory.sets.4.timings', 'memory.sets.6.timings')
             values = [{key: found[f'{prefix}.{key}']['value'] for key in ('tcl', 'trp', 'trcd', 'tr2w', 'twr', 'tras', 'trefi')}
                       for prefix in prefixes]
-            self.assertEqual(values, [dict(tcl=3, trp=2, trcd=2, tr2w=1, twr=1, tras=6, trefi=0),
-                                      dict(tcl=2, trp=2, trcd=2, tr2w=0, twr=1, tras=6, trefi=1)][:len(prefixes)], name)
+            # Some BIOSes set a shorter tRAS and the refresh rate for 125 MHz for 64-bit memory.
+            later = any(model in name for model in ('presario-1200', 'thinkpad'))
+            expected = [dict(tcl=3, trp=2, trcd=2, tr2w=1, twr=1, tras=5 if later else 6, trefi=12 if later else 0),
+                        dict(tcl=2, trp=2, trcd=2, tr2w=0, twr=1, tras=6, trefi=1)]
+            self.assertEqual(values, expected[1:] if 'a21e' in name else expected[:len(prefixes)], name)
         data = (BIOS / MOBILITY[0]).read_bytes()
         self.assertEqual(differences(data, edit_paths(data, {'memory.sets.4.timings.trp': 1, 'memory.sets.6.timings.trefi': 12})),
                          {0xe90f: 0x79, 0xe945: 0xc6})
@@ -138,6 +146,33 @@ class Mach64Tests(unittest.TestCase):
         changed[mach64.MOBILITY_LISTS.search(data).start()] ^= 1
         changed[-1] = (changed[-1] - sum(changed)) & 255
         self.assertFalse(any('.timings.' in path for path in fields(bytes(changed))))
+
+    def test_reduced_clocks_of_the_rage_mobility_are_kept(self) -> None:
+        def clocks(data: bytes, *offsets: int) -> list[int]:
+            return [int.from_bytes(data[at:at + 2], 'little') for at in offsets]
+
+        # The X20 has two pairs of clocks. The code that selects one also updates the frequency table.
+        output = edit((BIOS / 'video__mach64__ragemobility_thinkpad-x20_4.241.bin').read_bytes(), mclk=11100)
+        self.assertEqual(clocks(output, 0xbff, 0xe4e, 0xeb1, 0xebe, 0xec5), [11100, 11100, 11100, 7400, 11100])
+        self.assertEqual(clocks(output, 0xe75, 0xed2, 0xedf, 0xee6), [11500, 11500, 7600, 11500])
+        # The Presario lowers the clocks of one board.
+        output = edit((BIOS / 'video__mach64__ragemobility_presario-1200_4.220t.bin').read_bytes(), mclk=11100)
+        self.assertEqual(clocks(output, 0x505, 0x79e, 0x7b1, 0x7b8), [11100, 10500, 7000, 10500])
+
+    def test_rage_xl_with_a_setup_script(self) -> None:
+        """The script of these BIOSes has the values that the other Rage XL BIOSes have in a table."""
+        reference = fields((BIOS / 'video__mach64__ragexl_pci_113-72301-101.bin').read_bytes())
+        for name, clocks, entries in (('pci_113-72307-100', (0x640, 0x75c, 0x98e, 0x5db9), (0xa4c, 0xa6e)),
+                                      ('agp_113-66901-100_truncated', (0x648, 0x766, 0x998, 0x5da5), (0xa27, 0xa49))):
+            with self.subTest(name):
+                data = (BIOS / f'video__mach64__ragexl_{name}.bin').read_bytes()
+                found = fields(data)
+                self.assertEqual({path: field['value'] for path, field in found.items() if '.timings.' in path},
+                                 {path: field['value'] for path, field in reference.items() if '.timings.' in path})
+                self.assertEqual(differences(data, edit(data, trp=1)), {entry + 8: 0x59 for entry in entries})
+                output = edit(data, mclk=7200)
+                self.assertEqual(fields(output)['boot.sclk']['value'], 9600)
+                self.assertEqual([int.from_bytes(output[i:i + 2], 'little') for i in clocks], [7200] * 4)
 
     def test_rage_xl_timings_of_two_memory_types(self) -> None:
         data = (BIOS / 'video__mach64__ragexl_poweredge-2500_4.328.bin').read_bytes()
@@ -156,9 +191,9 @@ class Mach64Tests(unittest.TestCase):
 
     def test_chips_that_share_a_layout(self) -> None:
         """No BIOS of these chips was available, so this changes the device ID of a related one."""
-        for name, devices in ((MOBILITY[0], (0x4c4e, 0x4c52, 0x4c53)),
+        for name, devices in ((MOBILITY[0], (0x4c4e, 0x4c53)),
                               ('video__mach64__rage2c_agp_113-49302-100.bin', (0x4c47,)),
-                              ('video__mach64__ragexl_pci_113-72301-101.bin', (0x474c, 0x474d, 0x474e, 0x474f, 0x4753))):
+                              ('video__mach64__ragexl_pci_113-72301-101.bin', (0x474c, 0x474e, 0x474f, 0x4753))):
             data = (BIOS / name).read_bytes()
             for device in devices:
                 with self.subTest(name, device=hex(device)):

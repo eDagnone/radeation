@@ -17,7 +17,8 @@ MCLK_FB_DIV, PLL_EXT_CNTL = 4, 11
 
 def program_pll(data: bytes) -> dict[int, int]:
     """Run the power-on PLL setup. Return the PLL registers that it writes."""
-    code = mach64.CLOCKS.search(data) or mach64.MOBILITY_CLOCK.search(data)
+    code = mach64.CLOCKS.search(data) or mach64.MOBILITY_CLOCK.search(data) or mach64.XL_SCRIPT_CLOCK.search(data)
+    start = code.start('setup' if code.re is mach64.XL_SCRIPT_CLOCK else 0)
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x100000)
     cpu.mem_write(0xc0000, data[:0x10000])
@@ -43,10 +44,18 @@ def program_pll(data: bytes) -> dict[int, int]:
 
     cpu.hook_add(UC_HOOK_INSN, read, None, 1, 0, UC_X86_INS_IN)
     cpu.hook_add(UC_HOOK_INSN, write, None, 1, 0, UC_X86_INS_OUT)
-    cpu.emu_start(0xc0000 + code.start(), 0xc0000 + code.end(), count=30_000_000)
+    cpu.emu_start(0xc0000 + start, 0xc0000 + code.end(), count=30_000_000)
     if cpu.reg_read(UC_X86_REG_IP) != code.end():
         raise AssertionError('The PLL setup did not finish')
     return registers
+
+
+def edit_clock(data: bytes, clock: int) -> bytes:
+    document = engine.export_document(data)
+    for field in document['fields']:
+        if field['path'] == 'boot.mclk':
+            field['value'] = clock
+    return engine.import_document(document)
 
 
 class EmulationTests(unittest.TestCase):
@@ -71,15 +80,22 @@ class EmulationTests(unittest.TestCase):
         for path in sorted(BIOS.glob('video__mach64__ragemobility_*')):
             data = path.read_bytes()
             for clock in (2952, 8000, 12500, 16600, 23598):
-                document = engine.export_document(data)
-                for field in document['fields']:
-                    if field['path'] == 'boot.mclk':
-                        field['value'] = clock
-                registers = program_pll(engine.import_document(document))
+                registers = program_pll(edit_clock(data, clock))
                 with self.subTest(path.name, clock=clock):
-                    self.assertEqual(registers[PLL_EXT_CNTL], 9)
+                    self.assertTrue(registers[PLL_EXT_CNTL] & 8)
                     # The PLL runs at reference * 4 * feedback / 64, and the memory at half of that.
                     self.assertAlmostEqual(2950 * 4 * registers[MCLK_FB_DIV] / 64 / 2, clock, delta=93)
+
+    def test_rage_xl_clock(self) -> None:
+        # The first BIOS has a table with the memory settings, the second one a script.
+        for name in ('113-72301-101', '113-72307-100'):
+            data = (BIOS / f'video__mach64__ragexl_pci_{name}.bin').read_bytes()
+            for clock in (2952, 6300, 8300, 11825):
+                registers = program_pll(edit_clock(data, clock))
+                with self.subTest(name, clock=clock):
+                    self.assertEqual(registers[PLL_EXT_CNTL], 10)
+                    # The PLL runs at reference * 4 * feedback / 31, and the memory at a quarter of that.
+                    self.assertAlmostEqual(1432 * registers[MCLK_FB_DIV] / 31, clock, delta=47)
 
     def test_standard_divider_cannot_reach_125_mhz(self) -> None:
         """Without the PLL change, the feedback divider of 270 overflows to 14 and the memory runs at 6.5 MHz."""

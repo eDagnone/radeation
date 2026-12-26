@@ -25,27 +25,34 @@ REGISTERS = re.compile(rb'\xb0(\0?)(?P<b0>..)\xb2\1(?P<b2>..)\xac\1(?P<ac>..)\xa
 VT_REGISTERS = re.compile(rb'(?:\xec\x52(?P<b0>..)\xee\x52(?P<b2>..)\xec\x66|'
                           rb'\xb0\0(?P<vt_b0>..)\xb2\0(?P<vt_b2>..)\xd0\0)', re.DOTALL)
 # Some Rage Mobility BIOSes have two such lists and select the second one for 32-bit SDRAM.
-MOBILITY_LISTS = re.compile(rb'\xbf(..)\x2e\x80\x3e..\0\x74.\x2e\x80\x3e..\0\x74\x03\xbf(..)', re.DOTALL)
+MOBILITY_LISTS = re.compile(rb'\xbf(..)(?:\x2e\x80\x3e..\0\x74.\x2e\x80\x3e..\0|\xe8..)\x74\x03\xbf(..)', re.DOTALL)
 # Rage XL: one 14-byte entry for each memory configuration that the BIOS tries.
 # MEM_CNTL is at +4, EXT_MEM_CNTL at +8 and the memory type at +12.
 XL_MEMORY = re.compile(rb'\$MEM(?P<size>[\x0e\x1c\x2a\x38])\0')
+# Other Rage XL BIOSes have a script that writes the same values.
+XL_MEMORY_SCRIPT = re.compile(rb'\x34....\x0b\xb0(?P<b0>....)\x0b\xac(?P<ac>....)\x54\xe4\xf0(?P<type>.)', re.DOTALL)
 
 # Power-on PLL setup: PLL_EXT_CNTL, the engine PLL if it is separate, and the memory PLL.
 CLOCKS = re.compile(rb'\xb8(?P<divider>.)\x2c\xe8..(?:\xb8.\x5c\xe8..(?:\x73\x02\xb0.\xe8..)?)?(?:\xbb(?P<sclk>..)\xe8(?P<engine>..))?'
                     rb'\xb8\x54\x0c\xe8..\xbb(?P<mclk>..)\xb1(?P<post>[\x01\x02])\xe8(?P<memory>..)\xb8(?P<source>.)\x0c', re.DOTALL)
+# The same setup of a Rage XL whose BIOS runs a script for all registers except the memory PLL.
+XL_SCRIPT_CLOCK = re.compile(rb'\x0c\x0b(?P<divider>\x0a)\x0c\x17\x03\x0c\x03\x54.{1,64}\x0c\x03(?P<source>\x44)\x0c.{1,192}'
+                             rb'(?P<setup>\x56\x1e\x0e\x1f)\xbe..\xfc\xe8..\x1f\x5e\xbb(?P<mclk>..)\xb1(?P<post>\x02)\xe8(?P<memory>..)', re.DOTALL)
 # Rage Mobility: one PLL. Its routine sets half of the memory clock with a feedback multiplier of 4.
+# The clock is a constant here, or a variable in the BIOS image.
 MOBILITY_CLOCK = re.compile(rb'(?:\xb8.\x2c|\x2e\xa0..\xb4\x2c)\xe8..\xe8..\x2e\xa0..\xb4\xa4\x50\x24\x07\xb5\xf8\xe8..\x58\xe8..'
-                            rb'\xb8\x03\x5c\xe8..\xb8.\x0c\xe8..\xbb(?P<mclk>..)\x50\xe8..\x8a\xc8\x58\xe8(?P<memory>..)'
-                            rb'\xb8[\x44\x4c]\x0c', re.DOTALL)
+                            rb'\xb8\x03\x5c\xe8..\xb8.\x0c\xe8..(?:\xbb(?P<mclk>..)|\x2e\x8b\x1e(?P<variable>..))'
+                            rb'\x50\xe8..\x8a\xc8\x58\xe8(?P<memory>..)(?:\xb8[\x44\x4c]\x0c|\x2e\xa0..\xc0\xe0\x04\x0c\x0c\xb4\x0c)', re.DOTALL)
 # Later clock changes and display FIFO setup of the Rage Mobility. Each has one clock for 64-bit and one for 32-bit memory.
 MOBILITY_RESTORE = re.compile(rb'\x50\xbb(..)\xb0\x01\x2e\x80\x3e..\0\x74\x05\xbb(..)\xb0\x01\xe8..\x58\xe9(?P<entry>..)', re.DOTALL)
-MOBILITY_FIFO = re.compile(rb'\xf6\xe4\xba(..)\x2e\x80\x3e..\0\x74\x03\xba(..)\xf7\xe2', re.DOTALL)
+MOBILITY_RESTORE_VARIABLE = re.compile(rb'\x50\x2e\x8b\x1e(?P<variable>..)\x2e\xa0..\xe8..\x58\xe9(?P<entry>..)', re.DOTALL)
+MOBILITY_FIFO = re.compile(rb'\xf6\xe4\xba(..)\x2e\x80\x3e..\0\x74(?:\x03\xba(..)|\x05\x2e\x8b\x16(?P<variable>..))\xf7\xe2', re.DOTALL)
 MOBILITY_RESUME = re.compile(rb'\xbb(..)\x2e\x8a\x0e..\x80\xe1\x07\xe8(?P<entry>..)', re.DOTALL)
 # 3D Rage and 264VT: one PLL, whose routine selects the output divider.
 SINGLE_CLOCK = re.compile(rb'\xb8\0\x2c\xe8..\xbb(?P<mclk>..)\xe8(?P<memory>..)\xb8\x0b\x14\xe8', re.DOTALL)
 # Start of the routines that set one PLL: limit BX to the PLL range, then call the feedback calculation.
 # Some halve BX first, always or if PLL_EXT_CNTL selects a feedback multiplier of 4. Some first reset the PLL.
-SET_PLL = re.compile(rb'(?:\xb0\x2c\xe8..\xa8\x08\x74\x02\xd1\xeb|(?P<half>\xd1\xeb))?'
+SET_PLL = re.compile(rb'(?:\xb0\x2c\xe8..\xa8\x08\x74\x02\xd1\xeb|(?P<half>(?:\x2e\xf6\x06..\x08\x74\x02)?\xd1\xeb))?'
                      rb'\x81\xfb(?P<minimum>..)\x77\x03\xbb(?P=minimum)\x81\xfb(?P<limit>..)\x72\x03\xbb(?P=limit)'
                      rb'(?:\xe8..\x81\xc2\xd1\0\xec\x24\xfc\x0c\x01\xee\x24\xfc\xee\x24\xfc\x0c\x02\xee)?'
                      rb'\xe8(?P<feedback>..)', re.DOTALL)
@@ -217,31 +224,51 @@ def _find_single_clock(image, table: int) -> dict | None:
 
 
 def _find_mobility_clock(image, table: int) -> dict | None:
-    match, restore, fifo = (list(pattern.finditer(image)) for pattern in (MOBILITY_CLOCK, MOBILITY_RESTORE, MOBILITY_FIFO))
+    match, fifo = (list(pattern.finditer(image)) for pattern in (MOBILITY_CLOCK, MOBILITY_FIFO))
+    restore = [found for pattern in (MOBILITY_RESTORE, MOBILITY_RESTORE_VARIABLE) for found in pattern.finditer(image)]
     if not len(match) == len(restore) == len(fifo) == 1:
         return None
-    routine = _target(image, match[0].start('memory') - 1)
+    match, restore, fifo = match[0], restore[0], fifo[0]
+    routine = _target(image, match.start('memory') - 1)
     code = SET_PLL.match(image, routine)
     # Later clock changes start with 7 more bytes, which read the output divider.
-    if (code is None or not code['half'] or _target(image, restore[0].start('entry') - 1) != routine - 7
+    if (code is None or not code['half'] or _target(image, restore.start('entry') - 1) != routine - 7
             or not _calculates_feedback(image, table, _target(image, code.start('feedback') - 1))):
         return None
-    mclk = [match[0].start('mclk'), *(found.start(group) for found in (restore[0], fifo[0]) for group in (1, 2)), table + 18,
-            *(found.start(1) for found in MOBILITY_RESUME.finditer(image) if _target(image, found.start('entry') - 1) == routine)]
-    if len({_u16(image, offset) for offset in mclk}) > 1:
+    mclk, core = [table + 18, fifo.start(1)], [table + 16]
+    mclk += [found.start(1) for found in MOBILITY_RESUME.finditer(image) if _target(image, found.start('entry') - 1) == routine]
+    mclk += [match.start('mclk')] if match['mclk'] else []
+    mclk += [fifo.start(2)] if fifo[2] else []
+    # The clock variable is part of the image, so it also has the clock.
+    variables = {_u16(found['variable'], 0) for found in (match, restore, fifo) if found.groupdict().get('variable')}
+    if len(variables) > 1 or bool(variables) != (restore.re is MOBILITY_RESTORE_VARIABLE):
         return None
+    mclk += variables or [restore.start(1), restore.start(2)]
+    if any(offset + 2 > len(image) or image[offset:offset + 2] != image[table + 18:table + 20] for offset in mclk):
+        return None
+    if variables:
+        # Code for the board's memory can store the clocks again. The first store has the normal clocks.
+        # Some BIOSes have lower clocks for certain boards or power states. Edits leave them unchanged.
+        memory, engine = (table + 18).to_bytes(2, 'little'), (table + 16).to_bytes(2, 'little')
+        variable = variables.pop().to_bytes(2, 'little')
+        for offsets, before, after in ((mclk, b'\x2e\xc7\x06' + variable, b''), (mclk, b'\x2e\xc7\x06' + memory, b''),
+                                       (mclk, b'\xbb', b'\xb1.\xb5.\xb2.\x2e\xc7\x06' + re.escape(engine)),
+                                       (core, b'\x2e\xc7\x06' + engine, b'')):
+            store = re.search(re.escape(before) + b'(..)' + after, image, re.DOTALL)
+            if store and store[1] == image[offsets[0]:offsets[0] + 2]:
+                offsets.append(store.start(1))
     reference, divider = _u16(image, table + 8), _u16(image, table + 10)
-    return dict(sclk=[], mclk=mclk, core=[table + 16], core_ratio=[2, 3], minimum=2 * (_u16(code['minimum'], 0) + 1),
+    return dict(sclk=[], mclk=mclk, core=core, core_ratio=[2, 3], minimum=2 * (_u16(code['minimum'], 0) + 1),
                 sclk_maximum=0, mclk_maximum=2 * ((512 * reference - 1) // (2 * divider)), extendable=False)
 
 
 def _find_clocks(image, table: int) -> dict | None:
     """Find every copy of the engine and memory clocks. Return None for unknown clock code."""
-    found = list(CLOCKS.finditer(image))
+    found = [*CLOCKS.finditer(image), *XL_SCRIPT_CLOCK.finditer(image)]
     if len(found) != 1:
         return None if found else _find_single_clock(image, table) or _find_mobility_clock(image, table)
     match = found[0]
-    shared = match['sclk'] is None
+    shared = match.re is XL_SCRIPT_CLOCK or match['sclk'] is None
     # One PLL can also run the core at 1/4 and the memory at 1/3 of its output. BX is then the core clock.
     # The Rage XL runs the core at 1/3 and the memory at 1/4. BX is then the memory clock.
     setup = (match['post'], match['source'], match['divider']) if shared else None
@@ -326,26 +353,31 @@ def _find_timings(image, device: int) -> dict | None:
     if len(lists) == 1 and device in RAGE_II | {MACH64_VT}:
         found = lists[0]
         return layout('vt', [(found.start(), len(found[0]))], registers(found, '' if found['b0'] else 'vt_', ('b0', 'b2')))
-    lists = list(XL_MEMORY.finditer(image))
-    if len(lists) == 1 and device in RAGE_XL:
-        start, size = lists[0].end(), lists[0]['size'][0]
-        if start + size > len(image):
-            return None
-
-        def timings(at: int) -> tuple[int, ...]:
-            return image[at + 4] & 0xf0, *image[at + 5:at + 12]
+    # Offsets of MEM_CNTL, EXT_MEM_CNTL and the memory type of each memory configuration
+    entries = []
+    if device in RAGE_XL:
+        tables, script = list(XL_MEMORY.finditer(image)), list(XL_MEMORY_SCRIPT.finditer(image))
+        if len(tables) == 1 and not script:
+            start, size = tables[0].end(), tables[0]['size'][0]
+            entries = [(at + 4, at + 8, at + 12) for at in range(start, start + size, 14) if start + size <= len(image)]
+            regions = [(start - 6, size + 6)]
+        elif script and not tables:
+            entries = [(found.start('b0'), found.start('ac'), found.start('type')) for found in script]
+            regions = [(found.start(), len(found[0])) for found in script]
+    if entries:
+        def timings(entry: tuple[int, int, int]) -> tuple[int, ...]:
+            b0, ac, _ = entry
+            return image[b0] & 0xf0, *image[b0 + 1:b0 + 4], *image[ac:ac + 4]
 
         # Entries with the same timings differ in the memory size. Edit their timings together.
-        entries = range(start, start + size, 14)
-        types = {image[at + 12]: timings(at) for at in entries}
-        regions = [(start - 6, size + 6)]
-        if len({timings(at) for at in entries}) == 1:
-            return layout('xl', regions, dict(b0=[at + 4 for at in entries], b2=[at + 6 for at in entries]))
-        if all(timings(at) == types[image[at + 12]] for at in entries):
+        types = {image[entry[2]]: timings(entry) for entry in entries}
+        if len({timings(entry) for entry in entries}) == 1:
+            return layout('xl', regions, dict(b0=[b0 for b0, _, _ in entries], b2=[b0 + 2 for b0, _, _ in entries]))
+        if all(timings(entry) == types[image[entry[2]]] for entry in entries):
             return layout('xl', regions, *(
                 dict(type=kind, label=MEMORY_TYPES.get(kind, f'memory type {kind}'),
-                     b0=[at + 4 for at in entries if image[at + 12] == kind],
-                     b2=[at + 6 for at in entries if image[at + 12] == kind]) for kind in sorted(types)))
+                     b0=[b0 for b0, _, at in entries if image[at] == kind],
+                     b2=[b0 + 2 for b0, _, at in entries if image[at] == kind]) for kind in sorted(types)))
     return None
 
 

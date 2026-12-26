@@ -39,11 +39,15 @@ The test set has BIOSes with these PCI device IDs:
 | Rage LT | | `4C47` |
 | Rage Pro | `4742` `4744` `4749` `4750` | `4751` |
 | Rage LT Pro | `4C42` `4C49` | `4C44` `4C50` `4C51` |
-| Rage XL and XC | `4752` | `474C` `474D` `474E` `474F` `4753` |
-| Rage Mobility | `4C4D` | `4C4E` `4C52` `4C53` |
+| Rage XL and XC | `4752` `474D` (incomplete, see below) | `474C` `474E` `474F` `4753` |
+| Rage Mobility | `4C4D` `4C52` | `4C4E` `4C53` |
 | Rage 128 | `4C46` `4D46` `5046` `5245` | Any other |
 
 Radeation recognizes the clock and timing code itself. If a BIOS has other code, its clocks are read-only and its timings are not shown. The Rage Mobility BIOS checks for both `4C4D` and `4C4E`, so these two chips can use the same BIOS. The Rage LT is read as a Rage II because X.org's driver uses the same memory fields for both.
+
+The only `474D` (Rage XL AGP) dump found is the first 32 KB of a 36 KB BIOS, with the size and checksum changed to match. Radeation finds the same clocks and timings in it as in the PCI version, but part of its power-on code is missing. Do not flash it.
+
+The Rage Mobility BIOS 4.207T of the Compaq Armada E500 and V300 sets the core and memory from separate PLLs. Its timings are editable, but its clocks are read-only. Version 4.242T is fully supported.
 
 ## Display timings
 
@@ -75,7 +79,7 @@ The Rage XL BIOS lists a core clock of 80 MHz but sets 84 MHz, which is 4/3 of i
 
 The Rage Mobility BIOS lists a core clock of 83 MHz and sets 2/3 of the memory clock, which is 83.3 MHz at 125 MHz. An edit updates the listed core clock.
 
-Some LT Pro BIOSes, such as the one of the Compaq Armada M300, also select 67 MHz for the core and memory to save power. Edits do not change these reduced clocks.
+Some LT Pro BIOSes, such as the one of the Compaq Armada M300, also select 67 MHz for the core and memory to save power. Edits do not change these reduced clocks. The same applies to two Rage Mobility BIOSes. The one of the ThinkPad X20 selects 115 MHz memory on some boards and in some power states, and the one of the Compaq Presario 1200 has 105 MHz for one board.
 
 ### Memory PLL page
 
@@ -93,7 +97,7 @@ The timings are fields of the memory control registers. Most cycle counts are th
 
 Some Rage XL and Rage Mobility BIOSes have different timings for 64-bit and 32-bit memory. The editor shows one row for each memory type. In JSON, the fields are `memory.sets.4.timings.<name>` for 64-bit memory and `memory.sets.6.timings.<name>` for 32-bit SDRAM. The number is ATI's memory type. The BIOS selects the set that matches the memory on the board.
 
-The Rage XL and Mobility layout comes from X.org's driver, and its tWR encoding is unconfirmed. The tREFI ranges come from a table in the Rage Mobility BIOS, which Linux's atyfb driver also has. The BIOS uses this table when a driver changes the memory clock. For 32-bit SDRAM it looks up half of the memory clock. At power-on it uses the tREFI value from the timings, which refreshes more often than necessary in the tested Mobility BIOSes.
+The Rage XL and Mobility layout comes from X.org's driver, and its tWR encoding is unconfirmed. The tREFI ranges come from a table in the Rage Mobility BIOS, which Linux's atyfb driver also has. The BIOS uses this table when a driver changes the memory clock. For 32-bit SDRAM it looks up half of the memory clock. At power-on it uses the tREFI value from the timings, which refreshes more often than necessary in most of the tested Mobility BIOSes.
 
 ## Dumps of a running card
 
@@ -108,6 +112,6 @@ The Rage 128 BIOS replaces some of its own setup calls with empty instructions a
 - [X.org's mach64 driver](https://gitlab.freedesktop.org/xorg/driver/xf86-video-mach64/-/blob/master/src/atiregs.h): Rage XL and Mobility timings, and which fields exist on each chip.
 - [Linux's atyfb driver](https://github.com/torvalds/linux/blob/master/drivers/video/fbdev/aty/atyfb_base.c): Rage XL refresh ranges and memory types.
 
-The laptop and server BIOSes in the test set come from system BIOS updates by Dell and Compaq.
+The laptop and server BIOSes in the test set come from system BIOS updates by Dell, Compaq and IBM.
 
 [Bitsavers](https://bitsavers.org/components/ati/) hosts the ATI guides.
