@@ -1,4 +1,4 @@
-# 3D Rage, Rage II, Pro, XL and Rage 128
+# 3D Rage, Rage II, Pro, XL, Mobility and Rage 128
 
 These BIOSes predate the COMBIOS tables of Radeon cards. Radeation edits their display tables and the constants that the power-on code writes to the chip. Edits have been checked by comparing ROMs and by emulating the BIOS code, not on real cards.
 
@@ -6,17 +6,19 @@ These BIOSes predate the COMBIOS tables of Radeon cards. Radeation edits their d
 
 | BIOS | Clocks | Memory timings |
 | --- | --- | --- |
-| Rage 128, Rage 128 Pro and Rage Fury MAXX | Core and memory | tCL, tRP, tRCD, tRAS, tRRD, tR2W, tWR, tR2R, tREFI |
-| Rage XL | Memory. The core runs at 4/3 of the memory clock | All except tCL |
+| Rage 128, Rage 128 Pro, Rage Fury MAXX, and Rage Mobility M3 and M4 | Core and memory | tCL, tRP, tRCD, tRAS, tRRD, tR2W, tWR, tR2R, tREFI |
+| Rage XL, Rage XC | Memory. The core runs at 4/3 of the memory clock | All except tCL and the read data latch, plus tR2W |
+| Rage Mobility (mach64) | Memory. The core runs at 2/3 of the memory clock | As Rage XL |
 | Rage Pro (AGP and PCI) | Core and memory, extended memory range | All, plus tR2W, output drive and output delay |
 | Rage LT Pro | Core and memory | As Rage Pro |
 | Rage IIC | Core and memory. Some BIOSes run both from one clock and show only the memory clock as editable. The extended memory range depends on the BIOS | All except tCL |
+| Rage LT (untested, see below) | As Rage II or IIC | As Rage II or IIC |
 | Rage II+DVD 113-40109, Rage II 109-37900 and 113-38500 | One shared clock, shown as the memory clock | All except tCL |
 | Rage II ARS2D | Memory. The core runs at 3/4 of the memory clock | All except tCL |
 | Original 3D Rage, 264VT | One shared clock, shown as the memory clock | tRP, tRCD, tRAS, tRFC, tREFI |
 | 264CT | Read-only | None |
 
-tCL is read-only on Rage II, IIC and XL because the location of the matching memory mode register setting is unknown. On Rage Pro and Rage 128, an edit changes both.
+tCL is read-only on Rage II, IIC, XL and Mobility because the location of the matching memory mode register setting is unknown. On Rage Pro and Rage 128, an edit changes both.
 
 All of them also have:
 
@@ -25,7 +27,27 @@ All of them also have:
 - **VGA fonts**, 8x8 and 8x16.
 - **Subsystem IDs**, except on Rage II 109-37900 and 113-38500 and older chips, whose header has none. Some BIOSes write these to the card if the board does not set its own.
 
-Older mach64 cards without a PCI BIOS image, such as VLB cards, are not supported. Of the Rage 128 BIOSes in the test set, only the Rage 128 Pro GL has TV output settings. No mach64 BIOS in the set has TV settings that its code uses.
+The mach64 GX and CX, which predate the Rage, are not supported. Neither are VLB and ISA cards. In the test set, the Rage 128 Pro GL, All-in-Wonder 128, Mobility M3 and Mobility M4 BIOSes have TV output settings. No mach64 BIOS in the set has TV settings that its code uses.
+
+### Tested chips
+
+The test set has BIOSes with these PCI device IDs:
+
+| Chip | Tested | Accepted, but no BIOS was available |
+| --- | --- | --- |
+| Rage II, II+ and IIC | `4754` `4755` `4756` `4757` `4759` `475A` | |
+| Rage LT | | `4C47` |
+| Rage Pro | `4742` `4744` `4749` `4750` | `4751` |
+| Rage LT Pro | `4C42` `4C49` | `4C44` `4C50` `4C51` |
+| Rage XL and XC | `4752` `474D` (incomplete, see below) | `474C` `474E` `474F` `4753` |
+| Rage Mobility | `4C4D` `4C52` | `4C4E` `4C53` |
+| Rage 128 | `4C46` `4D46` `5046` `5245` | Any other |
+
+Radeation recognizes the clock and timing code itself. If a BIOS has other code, its clocks are read-only and its timings are not shown. The Rage Mobility BIOS checks for both `4C4D` and `4C4E`, so these two chips can use the same BIOS. The Rage LT is read as a Rage II because X.org's driver uses the same memory fields for both.
+
+The only `474D` (Rage XL AGP) dump found is the first 32 KB of a 36 KB BIOS, with the size and checksum changed to match. Radeation finds the same clocks and timings in it as in the PCI version, but part of its power-on code is missing. Do not flash it.
+
+The Rage Mobility BIOS 4.207T of the Compaq Armada E500 and V300 sets the core and memory from separate PLLs. Its timings are editable, but its clocks are read-only. Version 4.242T is fully supported.
 
 ## Display timings
 
@@ -55,6 +77,10 @@ The ARS2D BIOS runs the core at 1/4 and the memory at 1/3 of one PLL output. At 
 
 The Rage XL BIOS lists a core clock of 80 MHz but sets 84 MHz, which is 4/3 of its 63 MHz memory clock. A memory clock edit updates the listed core clock to that ratio.
 
+The Rage Mobility BIOS lists a core clock of 83 MHz and sets 2/3 of the memory clock, which is 83.3 MHz at 125 MHz. An edit updates the listed core clock.
+
+Some LT Pro BIOSes, such as the one of the Compaq Armada M300, also select 67 MHz for the core and memory to save power. Edits do not change these reduced clocks. The same applies to two Rage Mobility BIOSes. The one of the ThinkPad X20 selects 115 MHz memory on some boards and in some power states, and the one of the Compaq Presario 1200 has 105 MHz for one board.
+
 ### Memory PLL page
 
 **Overclocking → Memory PLL** appears if the output divider limits the memory clock and Radeation can change it. This covers the supported Rage Pro BIOSes and the Rage IIC BIOSes with separate core and memory clocks. LT Pro and single-clock BIOSes keep their limit of about 118 MHz. Entering a higher memory clock in **Overclocking → Values** opens the page with that clock filled in.
@@ -69,7 +95,9 @@ The page warns below a feedback divider of 128, the lowest value that ATI's *RAG
 
 The timings are fields of the memory control registers. Most cycle counts are the stored value plus 1. On Rage 128, tRRD, tR2W, tWR and tR2R are plain cycle counts. After raising the memory clock, also select the matching tREFI range.
 
-The Rage XL layout comes only from X.org's driver, so its tWR and tREFI encodings are unconfirmed.
+Some Rage XL and Rage Mobility BIOSes have different timings for 64-bit and 32-bit memory. The editor shows one row for each memory type. In JSON, the fields are `memory.sets.4.timings.<name>` for 64-bit memory and `memory.sets.6.timings.<name>` for 32-bit SDRAM. The number is ATI's memory type. The BIOS selects the set that matches the memory on the board.
+
+The Rage XL and Mobility layout comes from X.org's driver, and its tWR encoding is unconfirmed. The tREFI ranges come from a table in the Rage Mobility BIOS, which Linux's atyfb driver also has. The BIOS uses this table when a driver changes the memory clock. For 32-bit SDRAM it looks up half of the memory clock. At power-on it uses the tREFI value from the timings, which refreshes more often than necessary in most of the tested Mobility BIOSes.
 
 ## Dumps of a running card
 
@@ -81,6 +109,9 @@ The Rage 128 BIOS replaces some of its own setup calls with empty instructions a
 - *3D RAGE LT PRO Register Reference Guide* (RRG-G03300): Rage II, IIC, Pro and LT Pro timings.
 - *mach64 Register Reference Guide, ATI-264VT and 3D RAGE* (RRG-G02700): 3D Rage and 264VT timings.
 - *RAGE 128 VR/GL Register Reference Manual*: Rage 128 timings.
-- [X.org's mach64 driver](https://gitlab.freedesktop.org/xorg/driver/xf86-video-mach64/-/blob/master/src/atiregs.h): Rage XL timings, and which fields exist on each chip.
+- [X.org's mach64 driver](https://gitlab.freedesktop.org/xorg/driver/xf86-video-mach64/-/blob/master/src/atiregs.h): Rage XL and Mobility timings, and which fields exist on each chip.
+- [Linux's atyfb driver](https://github.com/torvalds/linux/blob/master/drivers/video/fbdev/aty/atyfb_base.c): Rage XL refresh ranges and memory types.
+
+The laptop and server BIOSes in the test set come from system BIOS updates by Dell, Compaq and IBM.
 
 [Bitsavers](https://bitsavers.org/components/ati/) hosts the ATI guides.
