@@ -253,17 +253,17 @@ class QtTests(unittest.TestCase):
         from radeation_qt.display import DisplayPage
         doc = EditorDocument.load(ROOT / 'bios/ati-radeon-7200-32mb-sdr.BIN')
         page = DisplayPage(doc)
-        combo = page.table.cellWidget(3, 1)
+        combo = page.default_table.cellWidget(3, 1)
         self.assertEqual(combo.currentText(), '43 Hz')
         self.assertEqual(page.limit, 350)
-        self.assertEqual(page.table.item(3, 5).text(), '—')
+        self.assertEqual(page.default_table.item(3, 5).text(), '78.75 MHz')
         combo.activated.emit(combo.findText('85 Hz'))
-        self.assertEqual([page.table.item(3, i).text() for i in range(5, 9)],
+        self.assertEqual([page.default_table.item(3, i).text() for i in range(5, 9)],
                          ['157.5 MHz', 'Progressive', '91.15 kHz', '55.0%'])
         doc.undo()
         combo.activated.emit(combo.findText('60 Hz'))
         self.assertEqual(doc.by_key['display.refresh.1280x1024'].value, 4)
-        self.assertEqual(page.table.item(3, 4).text(), '0x04')
+        self.assertEqual(page.default_table.item(3, 4).text(), '0x04')
         doc.undo()
         self.assertEqual(combo.currentText(), '43 Hz')
         self.assertFalse(doc.dirty)

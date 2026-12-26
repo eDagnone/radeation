@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from .tv_hardware import hardware_report
-from .vesa_editor import ModeEditor, regular_totals, totals
+from .vesa_editor import ModeEditor, refresh_rate, regular_totals, totals
 from .display_limits import DMT, MonitorRange, legacy_limit, monitor_range
 from .document import EditorDocument, FieldBinding
 from PySide6.QtCore import Qt
@@ -46,10 +46,16 @@ class DisplayPage(QWidget):
                 if b.entry['bits'] == 1:
                     name = 'miscinfo/' + name.upper()
                 self.records.setdefault(index, {})[name] = b
+            elif b.key.startswith('display.modes.'):
+                index, name = b.key.removeprefix('display.modes.').split('.')
+                if b.entry['bits'] == 1:
+                    name = 'miscinfo/' + name.upper()
+                self.records.setdefault(index, {})[name] = b
         self.records = dict(sorted(self.records.items(), key=lambda item: int(item[0])))
         absolute = 'h_total' in self.records.get('0', {})
-        title = 'Refresh defaults' if self.defaults else 'Standard VESA timings'
-        if self.records:
+        crt_modes = any(b.key.startswith('display.modes.') for b in document.bindings)
+        title = 'Refresh defaults' if self.defaults else 'CRT mode timings' if crt_modes else 'Standard VESA timings'
+        if self.records and not self.defaults and not crt_modes:
             title += '  ·  1.1' if absolute else '  ·  1.2'
         heading = QLabel(title)
         heading.setStyleSheet('font-size: 21px; font-weight: bold')
@@ -57,7 +63,7 @@ class DisplayPage(QWidget):
         if document.source_path:
             layout.addWidget(QLabel(document.source_path.name))
         if document.data.get('bios', {}).get('display_only'):
-            layout.addWidget(QLabel('Only display settings are decoded for this BIOS revision.'))
+            layout.addWidget(QLabel('Clocks and power settings are not decoded for this BIOS revision.'))
         self.output_defaults = []
         for key, binding in document.by_key.items():
             if '/DCE_Info/' not in key or not key.endswith('hardcode_mode_num'):
@@ -76,18 +82,22 @@ class DisplayPage(QWidget):
         self.monitor = None
         self.legacy_max = legacy_limit(document)
         self.clock_field = (document.by_key.get('firmware/MaxPixelClock') or
-                            document.by_key.get('displays/limits/max_pixel_clock'))
+                            document.by_key.get('displays/limits/max_pixel_clock') or
+                            document.by_key.get('pll.maximum_pixel_clock'))
+        notes = []
         if self.defaults:
-            headers = ['Resolution', 'Default refresh', 'Available rates (Hz)', 'ROM offset', 'Byte']
-            note = ('Clock and scan estimates use VESA DMT timings. A dash means no verified timing. Changing a rate replaces the whole byte, '
-                    'including bit 7. These settings do not select a boot resolution.')
-        elif self.records:
+            default_headers = ['Resolution', 'Default refresh', 'Available rates (Hz)', 'ROM offset', 'Byte']
+            notes.append(('Clock and scan rates come from the mode table. ' if self.records else
+                          'Clock and scan estimates use VESA DMT timings. A dash means no verified timing. ')
+                         + 'Changing a rate replaces the whole byte, '
+                         'including bit 7. These settings do not select a boot resolution.')
+        if self.records:
             headers = ['Mode', 'Resolution', 'Refresh', 'Pixel clock', 'Blanking', 'Sync offset', 'Sync width']
             if absolute:
                 headers[4:6] = ['Total', 'Sync start']
-            note = ('Double-click a row to edit an existing mode. Paired values show horizontal pixels × vertical lines. '
+            notes.append('Double-click a row to edit an existing mode. Paired values show horizontal pixels × vertical lines. '
                     'Two refresh values mean stored / calculated Hz. The mode list does not indicate a boot preference.')
-        else:
+        if not notes:
             heading.setText('Display Timings')
             layout.addWidget(QLabel('No supported refresh defaults or standard VESA timings decoded for this BIOS.'))
             self.add_tv_controls(layout)
@@ -101,7 +111,8 @@ class DisplayPage(QWidget):
         if self.records:
             self.edit = QPushButton('Edit mode…')
             self.edit.clicked.connect(self.edit_mode)
-            controls.addWidget(self.edit)
+            if not self.defaults:
+                controls.addWidget(self.edit)
         load = QPushButton('Load EDID…')
         load.clicked.connect(self.load_edid)
         controls.addWidget(load)
@@ -112,13 +123,11 @@ class DisplayPage(QWidget):
         self.monitor_label = QLabel()
         self.monitor_label.setWordWrap(True)
         layout.addWidget(self.monitor_label)
-        headers += ['Scan', 'Horizontal', 'Headroom', 'EDID range']
+        scan_headers = ['Scan', 'Horizontal', 'Headroom', 'EDID range']
         if self.defaults:
-            headers.insert(5, 'Pixel clock')
-        self.table = table = QTableWidget(len(self.defaults or self.records), len(headers))
-        self.style_table(table, headers, 46 if self.defaults else 32)
-        layout.addWidget(table)
-        if self.defaults:
+            self.default_table = self.table = table = QTableWidget(len(self.defaults), len(default_headers) + 5)
+            self.style_table(table, [*default_headers, 'Pixel clock', *scan_headers], 46)
+            layout.addWidget(table)
             table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
             table.setMinimumHeight(38 + table.rowCount() * 46 + table.horizontalScrollBar().sizeHint().height())
             table.setMaximumHeight(table.minimumHeight())
@@ -128,15 +137,26 @@ class DisplayPage(QWidget):
                 combo = QComboBox()
                 combo.activated.connect(lambda i, b=binding, c=combo: self.change(b, c.itemData(i)))
                 table.setCellWidget(row, 1, combo)
-        else:
-            table.setMinimumHeight(200)
+        if self.records:
+            if self.defaults:
+                row = QHBoxLayout()
+                heading = QLabel('CRT mode timings')
+                heading.setStyleSheet('font-size: 21px; font-weight: bold')
+                row.addWidget(heading)
+                row.addStretch()
+                row.addWidget(self.edit)
+                layout.addLayout(row)
+            self.table = table = QTableWidget(len(self.records), len(headers) + len(scan_headers))
+            self.style_table(table, headers + scan_headers, 32)
+            layout.addWidget(table)
+            table.setMinimumHeight(420 if self.defaults else 200)
             table.setSelectionMode(QTableWidget.SingleSelection)
             table.cellDoubleClicked.connect(lambda row, column: self.edit_mode())
             table.currentCellChanged.connect(self.update_edit_button)
         description = QLabel(
             'These settings generally affect VESA mode in the BIOS or MS-DOS. Once the OS loads, '
             'virtually all native GPU drivers can set their own resolutions and refresh rates '
-            'within the limits of the GPU, connection and monitor.\n' + note)
+            'within the limits of the GPU, connection and monitor.\n' + '\n'.join(notes))
         description.setWordWrap(True)
         layout.addWidget(description)
         self.add_tv_controls(layout)
@@ -144,7 +164,7 @@ class DisplayPage(QWidget):
             layout.addStretch()
         self.set_monitor(None)
         if self.records:
-            table.setCurrentCell(0, 0)
+            self.table.setCurrentCell(0, 0)
         document.listeners.append(self.refresh)
 
     @staticmethod
@@ -339,6 +359,14 @@ class DisplayPage(QWidget):
         self.monitor_label.setText(text)
         self.refresh()
 
+    def default_record(self, resolution: str, label: str) -> dict[str, int] | None:
+        """Return the values of the mode that a refresh default selects."""
+        for record in self.records.values():
+            if ('refresh_rate' in record and label.split()[0] == str(record['refresh_rate'].value)
+                    and resolution == f"{record['h_active'].value}x{record['v_active'].value}"):
+                return {name: b.value for name, b in record.items()}
+        return None
+
     def metrics(self, scan: str, clock: float | None, total: int | None,
                 vertical: float | None) -> list[str]:
         horizontal = clock * 1000 / total if total and clock else None
@@ -354,19 +382,20 @@ class DisplayPage(QWidget):
             self.document.notify()
             QMessageBox.warning(self, label + ' change failed', str(error))
 
-    def fill(self, row: int, values: Iterable[str | None]) -> None:
+    @staticmethod
+    def fill(table: QTableWidget, row: int, values: Iterable[str | None]) -> None:
         for column, value in enumerate(values):
             if value is not None:
                 item = QTableWidgetItem(value)
                 item.setTextAlignment(Qt.AlignCenter)
-                self.table.setItem(row, column, item)
+                table.setItem(row, column, item)
 
     def refresh(self) -> None:
         self.limit = self.clock_field.value / 100 if self.clock_field else self.legacy_max
         label = f'{self.limit:g} MHz' if self.limit else 'unavailable'
         self.limit_label.setText(f'Maximum pixel clock   {label}')
         for row, b in enumerate(self.defaults):
-            combo = self.table.cellWidget(row, 1)
+            combo = self.default_table.cellWidget(row, 1)
             combo.clear()
             choices = b.entry['choices']
             for choice in choices:
@@ -384,7 +413,12 @@ class DisplayPage(QWidget):
             timing = DMT.get(resolution, {}).get(code)
             scan = '—'
             clock = total = vertical = None
-            if timing:
+            if self.records:
+                record = self.default_record(resolution, combo.currentText())
+                if record:
+                    clock, total, vertical = record['pixclk'] / 100, record['h_total'], refresh_rate(record)
+                    scan = 'Interlaced' if record['miscinfo/INTERLACE'] else 'Progressive'
+            elif timing:
                 khz, total, lines = timing
                 clock = khz / 1000
                 interlaced = resolution == '1024x768' and code == 8
@@ -392,7 +426,7 @@ class DisplayPage(QWidget):
                 vertical = khz * 1000 / total / lines * (2 if interlaced else 1)
             elif resolution == '1280x1024' and code in (16, 8):
                 scan = 'Interlaced'
-            self.fill(row, [b.key.split('.')[-1].replace('x', ' × '), None, '    ' + rates + '    ',
+            self.fill(self.default_table, row, [b.key.split('.')[-1].replace('x', ' × '), None, '    ' + rates + '    ',
                             f"0x{b.entry['offset']:04X}", f'0x{b.value:02X}',
                             f'{clock:.3f}'.rstrip('0').rstrip('.') + ' MHz' if clock else '—']
                       + self.metrics(scan, clock, total, vertical))
@@ -405,11 +439,14 @@ class DisplayPage(QWidget):
                 span = f"{v['h_blanking_time']} × {v['v_blanking_time']}"
                 sync = f"{v['h_sync_offset']} × {v['v_sync_offset']}"
             pixels = regular_totals(v)
-            hz = v['pixclk'] * 10000 / pixels if pixels else v['refresh_rate']
-            refresh = f"{v['refresh_rate']} Hz" + (' (i)' if v['miscinfo/INTERLACE'] else '')
-            if pixels and abs(hz - v['refresh_rate']) > 1:
-                refresh = f"{v['refresh_rate']} / {hz:.1f} Hz"
-            self.fill(row, [f"0x{v['mode_num']:02X}", f"{v['h_active']} × {v['v_active']}",
+            stored, rage = v.get('refresh_rate'), 'miscinfo/DOUBLE_SCAN' in v
+            hz = v['pixclk'] * 10000 / pixels if pixels else refresh_rate(v) if rage else stored
+            refresh = f'{hz:.0f} Hz' if stored is None else f'{stored} Hz'
+            if v['miscinfo/INTERLACE']:
+                refresh += ' (i)'
+            elif stored and pixels and abs(hz - stored) > 1:
+                refresh = f'{stored} / {hz:.1f} Hz'
+            self.fill(self.table, row, [f"0x{v['mode_num']:02X}", f"{v['h_active']} × {v['v_active']}",
                             refresh,
                             f"{v['pixclk'] / 100:.2f} MHz",
                             span, sync,

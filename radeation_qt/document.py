@@ -59,7 +59,7 @@ class FieldBinding:
                 low = -(1 << (bits - 1)) if signed else 0
                 high = (1 << (bits - int(signed))) - 1
                 divisor = self.entry.get('divisor', 1)
-                low, high = low * divisor, high * divisor
+                low, high = low * divisor, max(high * divisor, self.entry.get('maximum', 0))
                 if not low <= value <= high:
                     raise ValueError(f'Expected {low}..{high}')
         elif isinstance(self.original, str):
@@ -117,9 +117,9 @@ CLOCK_PAIRS = {
 
 
 # Edits of these fields bring no automatic adjustments.
-PLAIN = (mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.', 'tv.', 'displays/tv/',
-         'other/tv_standard/', 'displays/support/tv', 'other/multimedia_config_info_table/', 'features.tv_enabled',
-         'features.vivo_enabled')
+PLAIN = (mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.', 'display.modes.', 'tv.',
+         'displays/tv/', 'other/tv_standard/', 'displays/support/tv', 'other/multimedia_config_info_table/',
+         'features.tv_enabled', 'features.vivo_enabled')
 
 
 def storage_maximum(entry: dict) -> int:

@@ -62,6 +62,11 @@ class MacDriverTests(unittest.TestCase):
                 self.assertEqual(mac.read_driver(result), mac.read_driver(mac.drivers(result)[0]))
                 self.assertEqual(mac.apply(result, mac.NONE)[:len(source)], source)
 
+    def test_rage_128(self) -> None:
+        source = rom('video__ati_rage128__Rage128progl_zerostate.VBI')
+        result = self.add(source, mac.read_driver(driver(0x8000, 1)), [0, 1])
+        self.assertEqual(engine.import_document(engine.export_document(result)), result)
+
     def test_memory_controller_code_moves_up(self) -> None:
         for name, size in (('HD5870.Asus.2048.100218.rom', 0xb000),
                            ('ATI Radeon HD 4890__ATI Radeon HD 4890.rom', 0xc000)):

@@ -24,7 +24,7 @@ The `mc_dynamic_enable` parameter comes from bit 14 of the four-byte operand at 
 
 ## Edit recovered parameters
 
-In **Registers → Other fields**, the **COMBIOS pll_init** and **COMBIOS asic_init_2** groups expose named parameters on supported R300 and RV370 images.
+In **Registers → Other fields**, the **COMBIOS pll_init** and **COMBIOS asic_init_2** groups expose named parameters on Radeon 9500 to 9800, X300, X550 and X600 images with a [recognized script interpreter](#supported-analysis).
 
 | Register | Recovered fields |
 | --- | --- |
@@ -46,6 +46,7 @@ Read-only rows explain their restriction in **Access / description**:
 
 - Opcodes, register selectors, and masked byte selectors determine script structure. Waits and delays encoded as one-byte special instructions have no separate literal storage. Their implicit PIT counts remain in the decompilation.
 - The PLL `0x0a` reference-divider byte stays 4 for the existing clock backend. The two feedback bytes belong to **Boot clocks**, which updates the PLL metadata and feedback together. The Qt editor immediately previews generated feedback operands in orange when they differ from the source ROM. Exported ROMs contain those generated operands. The upper byte remains editable.
+- On Radeon 9600 Pro and 9800 Pro, the low two bytes of both `MCLK_CNTL` writes are read-only because the RadEdit clock calculation uses them.
 - Raw SCLK and MCLK source bits remain restricted. The R300/RV370 clock backend requires source encoding 2. RadEdit legacy CAS and SDR/DDR selections are absent on these devices because their PLL bits have different meanings.
 - AND mask bits that determine named parameter recovery remain fixed. OR bits that could replace the source of a preserved named parameter also remain fixed. Other mask bits remain editable.
 - If a directory pointer places a decoded script inside a verified native-code region, its operand storage remains read-only. Changing those bytes would invalidate the interpreter fingerprint.
@@ -63,11 +64,13 @@ The expression pass propagates known bits through full and masked writes. It dis
 
 The native interpreters differ from their Linux reimplementations. The decoder preserves direct I/O operations and native PLL selector behavior. Delay operands remain PIT counts; they are not labeled microseconds. Uncertain specials remain opaque. The PLL interpreter's 999-command limit is enforced.
 
-Named parameters and raw operands require fingerprints of [recognized native code revisions](../radeation_cli/combios_profiles.json), including their helper routines. Unrecognized revisions still receive structural analysis and a diagnostic, but no recovered parameters or operand rows. Incomplete streams and streams with opaque special effects have no editable additions. The editor also checks the device class before exposing these fields.
+Named parameters and raw operands require a [recognized native interpreter](../radeation_cli/combios_profiles.json), including its helper routines. There are two: `R300`, in Radeon 9500, 9600, 9700 and 9800 images, and `RV370`, in X300, X550 and X600 images. All 15 such images in the test set have one of them. Radeon 7200, 8500 and 9000 images have older interpreters that are not supported. Unrecognized revisions still receive structural analysis and a diagnostic, but no recovered parameters or operand rows. Incomplete streams and streams with opaque special effects have no editable additions. The editor also checks the device class before exposing these fields.
 
 ## Limits and evidence
 
 This is a COMBIOS initialization-script decompiler, not a general decompiler for the whole x86 option ROM. It does not reconstruct all BIOS routines, caller conditions, indirect register banks, or cross-script final hardware state. The native RAM caller also executes setup and post-stream operations outside the returned stream.
+
+In emulation, all 15 recognized images made every MMIO and PLL script register write as decoded, before and after changing every editable value. Edits have not been checked on real cards.
 
 Run `python -m unittest tests.test_combios -v` with the R9700 and X550 test ROMs to check operand edits, integrity updates and read-only restrictions. The tests do not flash hardware.
 
@@ -77,4 +80,4 @@ Decompilation JSON includes `controls`, with the same bounded offsets and values
 
 The decoder also discovers PLL streams referenced by the bounded native interpreter/call signatures used by RadEdit. Early header revisions retain opaque native effects instead of inheriting R300 register semantics. Recovered editor writes do not establish hardware behavior.
 
-Native interpreter fingerprints use fixed, profile-owned exclusions for verified font payloads, alternate glyph pixels, and display-refresh immediate bytes. Editing those controls preserves the profile. Changes to nearby opcodes, helper code, or pointer bytes invalidate it. Discovered pointers cannot expand these exclusions.
+A native interpreter fingerprint covers the MMIO and PLL script interpreters and every routine they call, about 700 bytes in total. The routines can be at any address. Radeation follows the calls between them and checks that each one leads to the expected routine, then hashes the code without call distances and variable addresses. The fingerprint contains no tables, fonts or display settings, so editing those keeps it valid. Any change to the interpreter code invalidates it. Script operands anywhere in the native code area, ROM offsets `0x1000` to `0xBFFF`, stay read-only.

@@ -12,10 +12,10 @@ REFRESH = (
     ('1024x768', (8, 4, 2, 1, 16), (87, 60, 70, 75, 85)),
     ('1280x1024', (16, 8, 4, 2, 1, 32), (43, 47, 60, 70, 75, 85)),
 )
+MACH64_REFRESH = (('640x480', (0, 0x40, 0x20, 0x10), (60, 72, 75, 85)), *REFRESH[1:])
 
 
-def discover(data, header, size) -> dict:
-    """Return control locations; values are read separately when saving."""
+def _readers(data, size) -> tuple:
     def span(offset, width):
         if offset < 0x50 or offset + width > size:
             raise BiosError('RadEdit control exceeds the PCI image')
@@ -29,6 +29,13 @@ def discover(data, header, size) -> dict:
         if len(matches) > 1:
             raise BiosError(f'Ambiguous {name} native code signature')
         return matches[0].start() + 0x100 if matches else None
+
+    return span, word, unique
+
+
+def discover_display(data, size) -> dict:
+    """Return the locations of the VGA fonts and of the refresh defaults."""
+    span, word, unique = _readers(data, size)
 
     fonts = {}
     native_regions = []
@@ -57,12 +64,21 @@ def discover(data, header, size) -> dict:
                 alternates.append(dict(offset=position + 1, glyph=glyph))
                 position += 17
             alternate_region = [start, position + 1 - start]
-    refresh = unique(b'\x55\x83\xec\x20\x8b\xec(?:\xc6\x46..){5}(?:\x8c\xd2\x8b\xfd|\x8b\xfd\x8c\xd2)\xb3\x01', 'display refresh')
+    refresh = unique(b'\x55\x83\xec[\x10\x20]\x8b\xec(?:\xc6\x46..){5}(?:\x8c\xd2\x8b\xfd|\x8b\xfd\x8c\xd2)\xb3\x01', 'display refresh')
     if refresh is not None:
         native_regions.append((refresh, 32))
         displacements = [data[refresh + 8 + i * 4] for i in range(5)]
         if len(set(displacements)) != 5:
             raise BiosError('Display refresh stores overlap')
+    return dict(fonts=fonts, alternates=alternates, refresh=refresh, scripts=[], feedback=None, timing=[],
+                native_regions=native_regions, alternate_region=alternate_region, inactive=[])
+
+
+def discover(data, header, size) -> dict:
+    """Return control locations; values are read separately when saving."""
+    span, word, unique = _readers(data, size)
+    controls = discover_display(data, size)
+    native_regions = controls['native_regions']
     starts = []
     header_size = data[header + 6]
     for relative in (0x46, 0x52):
@@ -99,12 +115,11 @@ def discover(data, header, size) -> dict:
                 inactive.extend(at for at in (position + 1, position + 2) if not data[at])
             position += width
         scripts.append(dict(offset=start, size=position + 1 - start))
-    return dict(fonts=fonts, alternates=alternates,
-                refresh=refresh, scripts=scripts, feedback=feedback, timing=timing,
-                native_regions=native_regions, alternate_region=alternate_region, inactive=inactive)
+    return dict(controls, scripts=scripts, feedback=feedback, timing=timing, inactive=inactive)
 
 
-def add_fields(data, controls, add, *, legacy_timings: bool = False) -> None:
+def add_fields(data, controls, add, *, legacy_timings: bool = False, refresh=REFRESH, records=None) -> None:
+    """Add the fields. Given the refresh rates with a timing record, offer only those."""
     for name, location in controls['fonts'].items():
         field = add('display.font.' + name, 'VGA fonts', name + ' VGA font',
                     location['offset'], location['size'], kind='bytes',
@@ -112,8 +127,11 @@ def add_fields(data, controls, add, *, legacy_timings: bool = False) -> None:
         if name == '8x16':
             field['glyph_aliases'] = controls['alternates']
     if controls['refresh'] is not None:
-        for index, (resolution, values, rates) in enumerate(REFRESH):
+        for index, (resolution, values, rates) in enumerate(refresh):
             offset = controls['refresh'] + 9 + index * 4
+            if records:
+                present = [i for i, value in enumerate(values) if value in records.get(resolution, ())]
+                values, rates = [values[i] for i in present], [rates[i] for i in present]
             editable = data[offset] & 0x7f in values or (index == 0 and data[offset] & 0x7f == 32)
             field = add('display.refresh.' + resolution, 'Display refresh', resolution + ' refresh',
                         offset, 1, editable=editable,
@@ -190,6 +208,11 @@ def normalize_clocks(result, source, layout, changed) -> None:
         if not 0 < encoded <= 255:
             raise BiosError('Clock exceeds the RadEdit PLL feedback range')
         result[feedback + byte] = encoded
+
+
+def clock_bytes(controls) -> list[int]:
+    """Return the script bytes that RadEdit's memory clock calculation reads, or would read if not zero."""
+    return [*controls['timing'], *controls['inactive']] if controls else []
 
 
 def validate_regions(controls, protected) -> None:

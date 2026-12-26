@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 
+from . import rage128
 from .binary import BiosError, Image
 from .gcn import encode_field, pci_images
 from .gcn_fields import Fields
@@ -57,7 +58,11 @@ def supports(data):
 def _parse(data) -> tuple:
     if len(data) > 0x20000:
         raise BiosError('RaBiT support is limited to early ROM files up to 128 KiB')
-    images = pci_images(data)
+    rage = rage128.image_size(data)
+    # The PCI directory of a Rage 128 image can give a larger size than the image has.
+    images = pci_images(data.ljust(65536, b'\xff') if rage else data)
+    if rage:
+        images[0]['size'] = rage
     if images[0]['code_type'] != 0 or images[0]['size'] > 65536:
         raise BiosError('RaBiT support requires a legacy PCI image up to 64 KiB')
     size, pcir = images[0]['size'], images[0]['pcir']
@@ -91,6 +96,20 @@ def _parse(data) -> tuple:
         span(offset, width)
         return fields.add(path, group, name, offset, width, **kwargs)
 
+    def add_modes() -> dict | None:
+        from . import crt_modes
+        modes = crt_modes.find_combios(data[:size], header)
+        if modes:
+            table('CRTC_Info', modes['offset'], modes['count'] * modes['stride'])
+            pll = u16(header + 0x30)
+            if not any(item['name'] == 'PLL_Info' for item in tables):
+                table('PLL_Info', pll, 0x20)
+            maximum = int.from_bytes(span(pll + 0x16, 4), 'little')
+            crt_modes.add_fields(data[:size], modes, add, min(maximum, 0xffff),
+                                 crt_modes.pixel_clock_minimum(data, header, pll))
+        return modes
+
+    modes = None
     # Some padded dumps include the padding in the legacy checksum but not PCIR.
     # Keep all decoded pointers inside the smaller PCI image.
     declared = data[2] * 512
@@ -99,7 +118,7 @@ def _parse(data) -> tuple:
         raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
     image = Image(data, strict=False) if atom else None
     limited = (_early_tv_image(image) if atom else
-               span(header, 2) == b'\x02\xa0' or (padded and span(header, 2) == b'\x08\xa0'))
+               rage or (padded and span(header, 2) == b'\x08\xa0'))
     if declared != size and not limited:
         raise BiosError('Expected an ATI legacy ROM with consistent image sizes')
     if limited:
@@ -125,11 +144,16 @@ def _parse(data) -> tuple:
             if header_size < 0x34 or span(0x30, 10) != b' 761295520':
                 raise BiosError('Invalid early COMBIOS header')
             from .rabit_features import add_combios_tv
-            tv = table('TV_Info', u16(header + 0x32), 12)
-            add_combios_tv(data, tv, add)
-            from .rabit_memory import parse_timings
-            parse_timings(data, header=header, device_class=_device_class(u16(pcir + 6)),
-                          device_id=u16(pcir + 6), add=add, table=table)
+            tv = u16(header + 0x32)
+            if tv or not rage:
+                add_combios_tv(data, table('TV_Info', tv, 12), add)
+            if rage:
+                controls = rage128.add_fields(data, header, pcir, add, table)
+            else:
+                from .rabit_memory import parse_timings
+                parse_timings(data, header=header, device_class=_device_class(u16(pcir + 6)),
+                              device_id=u16(pcir + 6), add=add, table=table)
+                modes = add_modes()
         for i, (offset, width) in enumerate(protected):
             if any(max(offset, other) < min(offset + width, other + length)
                    for other, length in protected[:i]):
@@ -139,7 +163,11 @@ def _parse(data) -> tuple:
             add_timings(data, image, _device_class(u16(pcir + 6)), fields.items, add)
         layout = dict(kind='ATOM' if atom else 'COMBIOS', header=header, header_size=header_size,
                       integrity=integrity, pci_images=images, tables=tables, display_only=True,
-                      features={}, clock_control=None, radedit=None)
+                      features={}, clock_control=None, radedit=None, modes=modes)
+        if rage:
+            from .combios_controls import validate_regions
+            validate_regions(controls['radedit'], protected)
+            layout.update(controls, kind='RAGE128', display_only=False)
         return layout, fields.items, []
 
     add('pci.vendor_id', 'PCI identity', 'Vendor ID', pcir + 4, 2, editable=False)
@@ -246,6 +274,7 @@ def _parse(data) -> tuple:
                              if clock_control and clock_control.get('model') == 'radedit' else
                              'Boot clock, rounded to the nearest 0.5 MHz.'),
                 **({} if clock_control else dict(reason='Clock editing requires a verified COMBIOS PLL initialization layout')))
+        modes = add_modes()
         kind = 'COMBIOS'
     add('pci.subsystem_id', 'PCI identity', 'Subsystem ID',
         0x78 if atom else header + 0x1e, 2)['minimum'] = 1
@@ -277,7 +306,8 @@ def _parse(data) -> tuple:
         validate_regions(radedit, protected)
     layout = dict(kind=kind, header=header, header_size=header_size,
                   clock=clock, integrity=integrity, secure=secure,
-                  pci_images=images, tables=tables, clock_control=clock_control, features=features, radedit=radedit)
+                  pci_images=images, tables=tables, clock_control=clock_control, features=features,
+                  radedit=radedit, modes=modes)
     return layout, fields.items, pp_records
 
 
@@ -298,12 +328,13 @@ def export_document(data) -> dict:
             decompiler = append_fields(data, recovered)
         from .vesa import append_rabit
         append_rabit(data, recovered)
-    if layout['kind'] == 'COMBIOS' and not layout.get('display_only'):
+    if layout['kind'] == 'COMBIOS':
         from .combios_decompile import add_fields
         recovered = Fields(data)
         pcir = layout['pci_images'][0]['pcir']
         device_class = _device_class(int.from_bytes(data[pcir + 6:pcir + 8], 'little'))
-        add_fields(data, fields, recovered.add, device_class=device_class)
+        add_fields(data, fields, recovered.add, device_class=device_class,
+                   controls=layout['radedit'])
         fields.extend(recovered.items)
     return dict(format=SCHEMA, backend='independent',
                 source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
@@ -348,6 +379,8 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
             changed_paths.add(field['path'])
             if not field['editable']:
                 raise BiosError(f"{field['path']} is read-only")
+            if field['path'].startswith('display.modes.'):
+                continue
             if 'minimum' in field or 'maximum' in field:
                 minimum = field.get('minimum', 0)
                 maximum = field.get('maximum', (1 << field['bits']) - 1)
@@ -368,6 +401,9 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     if save_mode == 'lossless' and not changed_paths:
         return data
     layout, _, records = _parse(data)
+    if layout['modes']:
+        from .crt_modes import import_fields
+        import_fields(result, layout['modes'], baseline['fields'], [field['value'] for field in incoming])
     from .rabit_features import normalize_features
     normalize_features(result, data, layout['features'], changed_paths)
     if layout['radedit'] is not None:
@@ -375,9 +411,9 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
             raise BiosError('Edit RadEdit timing selections and clocks in separate imports')
         from .combios_controls import normalize as normalize_radedit
         normalize_radedit(result, data, layout['radedit'], changed_paths)
-    if layout.get('display_only'):
+    if layout.get('display_only') or layout['kind'] == 'RAGE128':
         if save_mode != 'lossless':
-            raise BiosError('Display-only layouts require lossless saves')
+            raise BiosError('This BIOS requires lossless saves')
     else:
         _normalize_identity(result, data, layout)
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':

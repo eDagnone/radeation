@@ -3,11 +3,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 import hashlib
-import json
-from pathlib import Path
 
 from .binary import BiosError
-from .combios import Instruction, Script, discover, native_profile
+from .combios import NATIVE_CODE, Instruction, Script, discover, native_interpreters
+from .combios_controls import clock_bytes
 
 PLL_NAMES = {
     0x01: 'CLK_PIN_CNTL', 0x02: 'PPLL_CNTL', 0x03: 'PPLL_REF_DIV',
@@ -243,11 +242,12 @@ def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] 
     return rows
 
 
-def _recover(data: bytes | bytearray, scripts: Sequence[Script], profile: str,
-             fields: Iterable[dict]) -> tuple[list[dict], list[dict]]:
+def _recover(data: bytes | bytearray, scripts: Sequence[Script], routines: Sequence[dict],
+             fields: Iterable[dict], clock: Iterable[int] = ()) -> tuple[list[dict], list[dict]]:
     parameters = recover_parameters(scripts)
-    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
-    protected = list(next(p['regions'] for p in profiles if p['name'] == profile))
+    protected = [NATIVE_CODE, *routines,
+                 *(dict(offset=at, size=1, reason='Boot clocks uses these bits to calculate the memory PLL.')
+                   for at in clock)]
     header = int.from_bytes(data[0x48:0x4a], 'little')
     integrity = int.from_bytes(data[header + 14:header + 16], 'little')
     if integrity:
@@ -261,16 +261,17 @@ def decompile(data: bytes | bytearray) -> dict:
     scripts, diagnostics = discover(data)
     from .rabit import _parse
     try:
-        _, fields, _ = _parse(data)
+        layout, fields, _ = _parse(data)
     except BiosError as error:
-        fields = []
+        layout, fields = {}, []
         diagnostics.append(str(error))
     controls = [field for field in fields if field['path'].startswith(('display.', 'radedit.'))
                 or field['path'] in ('features.crt_enabled', 'boot.sclk', 'boot.mclk')]
-    profile = native_profile(data)
+    profile, routines = native_interpreters(data) or (None, [])
     if profile is None:
         diagnostics.append('Unverified native interpreter; only bounded editor controls are editable, and native register effects are not established')
-    parameters, operands = ([], []) if diagnostics else _recover(data, scripts, profile, fields)
+    parameters, operands = ([], []) if diagnostics else _recover(
+        data, scripts, routines, fields, clock_bytes(layout.get('radedit')))
     for row in operands:
         raw = int.from_bytes(data[row['offset']:row['offset'] + row['size']], 'little')
         row['value'] = (raw >> row['low']) & ((1 << row['bits']) - 1)
@@ -291,13 +292,14 @@ def decompile(data: bytes | bytearray) -> dict:
 
 
 def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
-               add: Callable[..., dict], *, device_class: int | None) -> None:
+               add: Callable[..., dict], *, device_class: int | None,
+               controls: dict | None = None) -> None:
     """Add script fields."""
     # R300 register names also require the native-profile check.
-    if device_class not in (5, 6):
+    if device_class not in (5, 6, 7):
         return
-    profile = native_profile(data)
-    if profile is None:
+    interpreters = native_interpreters(data)
+    if interpreters is None:
         return
     try:
         scripts, diagnostics = discover(data)
@@ -305,7 +307,7 @@ def add_fields(data: bytes | bytearray, existing_fields: Sequence[dict],
         return
     if diagnostics:
         return
-    parameters, operands = _recover(data, scripts, profile, existing_fields)
+    parameters, operands = _recover(data, scripts, interpreters[1], existing_fields, clock_bytes(controls))
     occupied = _occupied_bits(existing_fields, scripts)
     for parameter in parameters:
         start = parameter['offset'] * 8 + parameter['low']
