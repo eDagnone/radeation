@@ -8,7 +8,12 @@ from radeation_cli.binary import BiosError
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 FURY = 'video__ati_rage128__FuryMAXX_zerostate.VBI'
 CLOCKS = {FURY: (11800, 14000), 'video__ati_rage128__Rage128gl_xpert128pci_zerostate.VBI': (9000, 9000),
-          'video__ati_rage128__Rage128progl_zerostate.VBI': (12000, 12000)}
+          'video__ati_rage128__Rage128progl_zerostate.VBI': (12000, 12000),
+          'video__ati_rage128__all-in-wonder128pci_zerostate.bin': (9000, 9000),
+          'video__ati_rage128__mobility-m3_004.039.bin': (10500, 10500),
+          'video__ati_rage128__mobility-m3_latitude-c600.bin': (10500, 10500),
+          'video__ati_rage128__mobility-m4_inspiron-8000.bin': (10500, 10500),
+          'video__ati_rage128__mobility-m4_latitude-c800.bin': (10500, 10500)}
 
 
 def fields(data: bytes) -> dict[str, dict]:

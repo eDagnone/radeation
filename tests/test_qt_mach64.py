@@ -54,6 +54,19 @@ class Mach64WindowTests(unittest.TestCase):
                                   ('boot.mclk', 'boot.mclk_divider', 'memory.timings.tcl')},
                                  {'boot.mclk': 12500, 'boot.mclk_divider': 0, 'memory.timings.tcl': 2})
 
+    def test_timings_of_each_memory_type(self) -> None:
+        QApplication.instance() or QApplication([])
+        window = MainWindow()
+        self.addCleanup(window.close)
+        self.assertTrue(window.open_path(BIOS / 'video__mach64__ragemobility_4.225t.bin'))
+        self.assertEqual([window.curve_tabs.tabText(i) for i in range(window.curve_tabs.count())], ['Values', 'Memory timings'])
+        model = window.curve_tabs.widget(1).findChild(QTableView).model()
+        self.assertEqual([model.headerData(row, Qt.Orientation.Vertical) for row in range(model.rowCount())],
+                         ['64-bit SDRAM or SGRAM', '32-bit SDRAM'])
+        self.assertTrue(model.setData(model.index(1, model.names.index('tRP')), '1'))
+        self.assertEqual([window.document.by_key[f'memory.sets.{kind}.timings.trp'].value for kind in (4, 6)], [2, 1])
+        window.document.undo()  # Unsaved edits open a dialog on close.
+
     def test_refresh_defaults_and_crt_modes(self) -> None:
         QApplication.instance() or QApplication([])
         for name, limit, count in (('video__mach64__ragepro_agp_113-49801-101_1998.bin', 235, 25),

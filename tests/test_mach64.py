@@ -23,7 +23,22 @@ CLOCKS = {  # Core and memory clocks, and whether each can be edited.
     'video__mach64__ragepro_agp_turbo_3.091.bin': (7500, 10000, True, True),
     'video__mach64__ragepro_pci_113-41901-104.bin': (7500, 10000, True, True),
     RAGE_PRO: (7500, 10000, True, True),
+    'video__mach64__rage2c_optiplex-g1_3.096.bin': (7500, 8300, True, True),
+    'video__mach64__rage2c_poweredge-6400_3.097.bin': (7500, 10000, True, True),
+    'video__mach64__ragelt_armada-m300_4.184t.bin': (7500, 10000, True, True),
+    'video__mach64__ragelt_inspiron-7000_4.150t.bin': (7500, 10000, True, True),
+    'video__mach64__ragepro_optiplex-gx1_3.086.bin': (7500, 10000, True, True),
+    'video__mach64__ragepro_pci_113-41902-106.bin': (7500, 10000, True, True),
+    'video__mach64__ragepro_poweredge-2300.bin': (7500, 10000, True, True),
+    'video__mach64__ragepro_poweredge-6300.bin': (7500, 10000, True, True),
+    'video__mach64__ragepro_poweredge-6300_3.089.bin': (7500, 10000, True, True),
+    'video__mach64__ragexl_poweredge-1400_4.333.bin': (8300, 6250, False, True),
+    'video__mach64__ragexl_poweredge-1550_4.328.bin': (8000, 6000, False, True),
+    'video__mach64__ragexl_poweredge-1650_4.333.bin': (8300, 6250, False, True),
+    'video__mach64__ragexl_poweredge-2500_4.328.bin': (8000, 6300, False, True),
 }
+MOBILITY = tuple(f'video__mach64__ragemobility_{name}.bin' for name in (
+    '4.225t', 'armada-e500_4.242t', 'armada-m700_4.240t', 'inspiron-7500_4.208t', 'inspiron-7500_4.215t', 'latitude-cpx_4.244t'))
 
 
 def fields(data: bytes) -> dict[str, dict]:
@@ -44,6 +59,15 @@ def edit_paths(data: bytes, values: dict[str, object]) -> bytes:
     for field in document['fields']:
         field['value'] = values.get(field['path'], field['value'])
     return engine.import_document(document)
+
+
+def with_device(data: bytes, device: int) -> bytes:
+    """Change the PCI device ID and fix the checksum."""
+    result = bytearray(data)
+    offset = int.from_bytes(data[0x18:0x1a], 'little') + 6
+    result[offset:offset + 2] = device.to_bytes(2, 'little')
+    result[-1] = (result[-1] - sum(result)) & 255
+    return bytes(result)
 
 
 def differences(before: bytes, after: bytes) -> dict[int, int]:
@@ -73,7 +97,76 @@ class Mach64Tests(unittest.TestCase):
                     old = mclk.to_bytes(2, 'little')
                     for code in (*(b'\xbb' + old + jump for jump in (b'\xb1', b'\xe9', b'\xeb')), b'\xba' + old + b'\xf7\xe2'):
                         self.assertNotIn(code, output)
+                    if name.startswith('video__mach64__ragexl'):
+                        continue  # An edit also corrects the listed core clock.
                     self.assertEqual(edit(output, mclk=mclk), data)
+
+    def test_rage_mobility_clock(self) -> None:
+        for name in MOBILITY:
+            with self.subTest(name):
+                data = (BIOS / name).read_bytes()
+                found = fields(data)
+                self.assertEqual((found['boot.sclk']['value'], found['boot.mclk']['value']), (8300, 12500))
+                self.assertFalse(found['boot.sclk']['editable'])
+                output = edit(data, mclk=11100)
+                self.assertEqual(fields(output)['boot.sclk']['value'], 7400)
+                self.assertEqual(sum(output) % 256, 0)
+                # No code that loads the old clock into BX or DX for the PLL or the display FIFO may remain.
+                for code in (b'\x50\xbb\xd4\x30', b'\xbb\xd4\x30\x50', b'\x74\x05\xbb\xd4\x30', b'\xbb\xd4\x30\x2e\x8a',
+                             b'\xf6\xe4\xba\xd4\x30'):
+                    self.assertNotIn(code, output)
+                for clock in (2952, 23598):
+                    edit(data, mclk=clock)
+                for clock in (2951, 23599):
+                    with self.assertRaisesRegex(BiosError, 'boot.mclk must be'):
+                        edit(data, mclk=clock)
+
+    def test_rage_mobility_timings(self) -> None:
+        # The two BIOSes of the Inspiron have one set of timings.
+        for name in MOBILITY:
+            found = fields((BIOS / name).read_bytes())
+            prefixes = ('memory.timings',) if 'inspiron' in name else ('memory.sets.4.timings', 'memory.sets.6.timings')
+            values = [{key: found[f'{prefix}.{key}']['value'] for key in ('tcl', 'trp', 'trcd', 'tr2w', 'twr', 'tras', 'trefi')}
+                      for prefix in prefixes]
+            self.assertEqual(values, [dict(tcl=3, trp=2, trcd=2, tr2w=1, twr=1, tras=6, trefi=0),
+                                      dict(tcl=2, trp=2, trcd=2, tr2w=0, twr=1, tras=6, trefi=1)][:len(prefixes)], name)
+        data = (BIOS / MOBILITY[0]).read_bytes()
+        self.assertEqual(differences(data, edit_paths(data, {'memory.sets.4.timings.trp': 1, 'memory.sets.6.timings.trefi': 12})),
+                         {0xe90f: 0x79, 0xe945: 0xc6})
+        # Without the code that selects a list, its memory type is unknown.
+        changed = bytearray(data)
+        changed[mach64.MOBILITY_LISTS.search(data).start()] ^= 1
+        changed[-1] = (changed[-1] - sum(changed)) & 255
+        self.assertFalse(any('.timings.' in path for path in fields(bytes(changed))))
+
+    def test_rage_xl_timings_of_two_memory_types(self) -> None:
+        data = (BIOS / 'video__mach64__ragexl_poweredge-2500_4.328.bin').read_bytes()
+        found = fields(data)
+        self.assertEqual({path: field['group'] for path, field in found.items() if path.endswith('.timings.tras')},
+                         {'memory.sets.4.timings.tras': 'Memory timings, 64-bit SDRAM',
+                          'memory.sets.6.timings.tras': 'Memory timings, 32-bit SDRAM'})
+        self.assertEqual(differences(data, edit_paths(data, {'memory.sets.4.timings.tras': 4})), {0x174: 0x14})
+        self.assertEqual(differences(data, edit_paths(data, {'memory.sets.6.timings.tras': 5})), {0x182: 0x15, 0x190: 0x15})
+
+    def test_reduced_clocks_of_the_lt_pro_are_kept(self) -> None:
+        data = (BIOS / 'video__mach64__ragelt_armada-m300_4.184t.bin').read_bytes()
+        output = edit(data, sclk=8000, mclk=11000)
+        self.assertEqual([int.from_bytes(output[at:at + 2], 'little') for at in (0x87f8, 0x87fe, 0x8816, 0x881c)],
+                         [6700, 6700, 11000, 8000])
+
+    def test_chips_that_share_a_layout(self) -> None:
+        """No BIOS of these chips was available, so this changes the device ID of a related one."""
+        for name, devices in ((MOBILITY[0], (0x4c4e, 0x4c52, 0x4c53)),
+                              ('video__mach64__rage2c_agp_113-49302-100.bin', (0x4c47,)),
+                              ('video__mach64__ragexl_pci_113-72301-101.bin', (0x474c, 0x474d, 0x474e, 0x474f, 0x4753))):
+            data = (BIOS / name).read_bytes()
+            for device in devices:
+                with self.subTest(name, device=hex(device)):
+                    changed = with_device(data, device)
+                    self.assertTrue(mach64.supports(changed))
+                    found = fields(changed)
+                    self.assertEqual(found.keys(), fields(data).keys())
+                    self.assertEqual(found['boot.mclk']['editable'], True)
 
     def test_core_and_memory_dividers_of_one_pll(self) -> None:
         data = (BIOS / 'video__mach64__ARS2D.bin').read_bytes()
@@ -131,7 +224,9 @@ class Mach64Tests(unittest.TestCase):
 
     def test_memory_pll_only_where_the_divider_can_change(self) -> None:
         found = {name for name in CLOCKS if mach64.memory_pll(engine.export_document((BIOS / name).read_bytes()))}
-        self.assertEqual(found, {name for name in CLOCKS if 'ragepro' in name or '61801' in name})
+        # The 36 KB images have no safe space for the routine.
+        self.assertEqual(found, {name for name in CLOCKS if 'ragepro' in name or '61801' in name}
+                         - {'video__mach64__ragepro_optiplex-gx1_3.086.bin', 'video__mach64__ragepro_poweredge-6300_3.089.bin'})
         self.assertIsNone(mach64.memory_pll(engine.export_document((BIOS / 'ati-radeon-7200-32mb-sdr.BIN').read_bytes())))
 
     def test_memory_pll_settings(self) -> None:
@@ -226,7 +321,7 @@ class Mach64Tests(unittest.TestCase):
                     found = fields(data)
                     self.assertLessEqual({'display.font.8x8', 'display.font.8x16', 'display.refresh.1024x768',
                                           'display.modes.19.pixclk', 'pci.vendor_id'}, found.keys())
-        self.assertGreater(count, 20)
+        self.assertGreater(count, 40)
 
     def test_font_edits_update_the_alternate_glyphs(self) -> None:
         field = fields(self.data)['display.font.8x16']

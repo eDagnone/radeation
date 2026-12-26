@@ -17,7 +17,7 @@ MCLK_FB_DIV, PLL_EXT_CNTL = 4, 11
 
 def program_pll(data: bytes) -> dict[int, int]:
     """Run the power-on PLL setup. Return the PLL registers that it writes."""
-    code = mach64.CLOCKS.search(data)
+    code = mach64.CLOCKS.search(data) or mach64.MOBILITY_CLOCK.search(data)
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x100000)
     cpu.mem_write(0xc0000, data[:0x10000])
@@ -66,6 +66,20 @@ class EmulationTests(unittest.TestCase):
                     self.assertEqual((registers[MCLK_FB_DIV], registers[PLL_EXT_CNTL]),
                                      (pll.feedback(clock, divider), divider - 1))
                     self.assertAlmostEqual(pll.clock(registers[MCLK_FB_DIV], divider), clock, delta=60)
+
+    def test_rage_mobility_clock(self) -> None:
+        for path in sorted(BIOS.glob('video__mach64__ragemobility_*')):
+            data = path.read_bytes()
+            for clock in (2952, 8000, 12500, 16600, 23598):
+                document = engine.export_document(data)
+                for field in document['fields']:
+                    if field['path'] == 'boot.mclk':
+                        field['value'] = clock
+                registers = program_pll(engine.import_document(document))
+                with self.subTest(path.name, clock=clock):
+                    self.assertEqual(registers[PLL_EXT_CNTL], 9)
+                    # The PLL runs at reference * 4 * feedback / 64, and the memory at half of that.
+                    self.assertAlmostEqual(2950 * 4 * registers[MCLK_FB_DIV] / 64 / 2, clock, delta=93)
 
     def test_standard_divider_cannot_reach_125_mhz(self) -> None:
         """Without the PLL change, the feedback divider of 270 overflows to 14 and the memory runs at 6.5 MHz."""
