@@ -55,13 +55,13 @@ class MemoryPllPage(QWidget):
         form.addRow('Reference clock', QLabel(f'{pll.reference / 100:.2f} MHz'))
         form.addRow('Reference divider', QLabel(f'{pll.reference_divider} (shared with the pixel clocks)'))
         layout.addLayout(form)
-        # A field refuses digits that exceed its range, which turns 236 into 23. So show_settings checks the range.
-        for field, low in ((self.clock_input, 0), (self.percent_input, -100), (self.feedback_input, 0)):
-            field.setRange(low, 99999)
-            field.setKeyboardTracking(False)
-        self.clock_input.valueChanged.connect(lambda value: self.show_settings(round(value * 100)))
+        # A field refuses characters that exceed its range, which turns 236 into 23. So show_settings checks the range.
+        for field in (self.clock_input, self.percent_input, self.feedback_input):
+            field.setRange(-99999, 99999)
+        self.clock_input.valueChanged.connect(
+            lambda value: self.show_settings(round(value * 100), source=self.clock_input))
         self.percent_input.valueChanged.connect(
-            lambda value: self.show_settings(round(self.source_clock * (1 + value / 100))))
+            lambda value: self.show_settings(round(self.source_clock * (1 + value / 100)), source=self.percent_input))
         self.divider_input.activated.connect(lambda _: self.show_settings(self.clock))
         self.feedback_input.valueChanged.connect(self.change_feedback)
 
@@ -122,10 +122,13 @@ class MemoryPllPage(QWidget):
 
     def change_feedback(self, feedback: int) -> None:
         # A feedback divider belongs to one output divider, so keep that divider.
-        self.show_settings(round(self.pll.clock(feedback, self.divider)), self.divider)
+        self.show_settings(round(self.pll.clock(feedback, self.divider)), self.divider, self.feedback_input)
 
-    def show_settings(self, clock: int, choice: int | None = None) -> None:
-        """Show a memory clock in every input. A choice of 0 selects the output divider automatically."""
+    def show_settings(self, clock: int, choice: int | None = None, source: QWidget | None = None) -> None:
+        """Show a memory clock in every input except its source, where the user may still be typing.
+
+        A choice of 0 selects the output divider automatically.
+        """
         pll = self.pll
         if choice is not None:
             self.divider_input.setCurrentIndex(self.divider_input.findData(choice))
@@ -136,8 +139,9 @@ class MemoryPllPage(QWidget):
         feedback = pll.feedback(clock, divider)
         for field, value in ((self.clock_input, clock / 100), (self.feedback_input, feedback),
                              (self.percent_input, (clock / self.source_clock - 1) * 100)):
-            with QSignalBlocker(field):
-                field.setValue(value)
+            if field is not source:
+                with QSignalBlocker(field):
+                    field.setValue(value)
         self.formula.setText(f'2 × {pll.reference / 100:.2f} MHz × {feedback} ÷ {pll.reference_divider} ÷ {divider}'
                              f' = {pll.clock(feedback, divider) / 100:.2f} MHz')
         current = tuple(self.document.by_key[key].value for key in (CLOCK, DIVIDER))

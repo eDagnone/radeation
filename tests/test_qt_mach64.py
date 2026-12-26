@@ -99,18 +99,28 @@ class MemoryPllPageTests(unittest.TestCase):
         self.assertFalse(page.apply_button.isEnabled())
         self.assertEqual(self.stored(), (10000, 1))
 
-    def test_typed_values_out_of_range_cannot_be_applied(self) -> None:
+    def test_apply_matches_the_table_while_typing(self) -> None:
         page = self.page
+        self.window.curve_tabs.setCurrentWidget(page)
+        self.window.show()
         for field, text, clock, valid in (
                 (page.clock_input, '235', 23500, True), (page.clock_input, '236', 23600, False),
-                (page.clock_input, '5', 500, False), (page.percent_input, '200', 30000, False),
-                (page.feedback_input, '300', 13858, False), (page.percent_input, '25', 12500, True)):
+                (page.clock_input, '5', 500, False), (page.clock_input, '132.5', 13250, True),
+                (page.percent_input, '200', 30000, False), (page.percent_input, '-125', -2500, False),
+                (page.percent_input, '-12', 8800, True), (page.feedback_input, '300', 13858, False),
+                (page.feedback_input, '-220', -10163, False), (page.feedback_input, '220', 10163, True)):
             with self.subTest(text):
+                self.document.set_values({'boot.mclk': 12500, 'boot.mclk_divider': 0})
                 page.use_source()
+                field.setFocus()
                 field.selectAll()
                 QTest.keyClicks(field, text)
-                QTest.keyClick(field, Qt.Key_Return)
                 self.assertEqual((page.clock, page.apply_button.isEnabled()), (clock, valid))
+                self.assertEqual(page.table.item(0, 1).text(), f'{clock / 100:.2f} MHz')
+                QTest.mouseClick(page.apply_button, Qt.LeftButton)
+                self.assertEqual(self.stored()[0], clock if valid else 12500)
+                self.document.undo()
+                self.assertEqual(page.clock_input.value(), page.clock / 100)
 
     def test_source_clock_of_zero(self) -> None:
         data = bytearray((BIOS / 'video__mach64__ragepro_agp_113-49801-101_1998.bin').read_bytes())
