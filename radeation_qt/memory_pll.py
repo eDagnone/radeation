@@ -25,7 +25,7 @@ class MemoryPllPage(QWidget):
         super().__init__()
         self.document = document
         self.pll = pll = memory_pll(document.data)
-        self.source_clock = document.by_key[CLOCK].original
+        self.source_clock = max(document.by_key[CLOCK].original, pll.minimum)
         standard, extended = (f'{pll.maximums[divider] / 100:.0f} MHz' for divider in (2, 1))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 18, 22, 18)
@@ -55,7 +55,9 @@ class MemoryPllPage(QWidget):
         form.addRow('Reference clock', QLabel(f'{pll.reference / 100:.2f} MHz'))
         form.addRow('Reference divider', QLabel(f'{pll.reference_divider} (shared with the pixel clocks)'))
         layout.addLayout(form)
-        for field in (self.clock_input, self.percent_input, self.feedback_input):
+        # A field refuses digits that exceed its range, which turns 236 into 23. So show_settings checks the range.
+        for field, low in ((self.clock_input, 0), (self.percent_input, -100), (self.feedback_input, 0)):
+            field.setRange(low, 99999)
             field.setKeyboardTracking(False)
         self.clock_input.valueChanged.connect(lambda value: self.show_settings(round(value * 100)))
         self.percent_input.valueChanged.connect(
@@ -128,16 +130,13 @@ class MemoryPllPage(QWidget):
         if choice is not None:
             self.divider_input.setCurrentIndex(self.divider_input.findData(choice))
         highest = pll.maximums[self.divider_input.currentData() or 1]
-        self.clock = clock = min(max(clock, pll.minimum), highest)
+        in_range = pll.minimum <= clock <= highest
+        self.clock = clock
         divider = self.divider
         feedback = pll.feedback(clock, divider)
-        for field, low, high, value in (
-                (self.clock_input, pll.minimum / 100, highest / 100, clock / 100),
-                (self.percent_input, *((limit / self.source_clock - 1) * 100 for limit in (pll.minimum, highest, clock))),
-                (self.feedback_input, *(pll.feedback(limit, divider) for limit in (pll.minimum, pll.maximums[divider])),
-                 feedback)):
+        for field, value in ((self.clock_input, clock / 100), (self.feedback_input, feedback),
+                             (self.percent_input, (clock / self.source_clock - 1) * 100)):
             with QSignalBlocker(field):
-                field.setRange(low, high)
                 field.setValue(value)
         self.formula.setText(f'2 × {pll.reference / 100:.2f} MHz × {feedback} ÷ {pll.reference_divider} ÷ {divider}'
                              f' = {pll.clock(feedback, divider) / 100:.2f} MHz')
@@ -150,15 +149,19 @@ class MemoryPllPage(QWidget):
                 if column and text != columns[0][row]:
                     item.setForeground(QColor('#61dfc2'))
                 self.table.setItem(row, column, item)
-        if feedback < LOWEST_FEEDBACK:
+        if not in_range:
+            self.status.setText(f'⚠ {clock / 100:.2f} MHz is out of range. This setting allows '
+                                f'{pll.minimum / 100:.2f} to {highest / 100:.2f} MHz.')
+        elif feedback < LOWEST_FEEDBACK:
             self.status.setText(f'⚠ ATI recommends a feedback divider of at least {LOWEST_FEEDBACK}. '
                                 'Lower values can make the clock unstable.')
         elif divider == 1:
             self.status.setText('An output divider of 1 adds a small routine to the BIOS. The memory chips and timings '
                                 'must also support this clock.')
         else:
-            self.status.setText('This clock works with the standard output divider.')
-        self.apply_button.setEnabled(current != (clock, divider - 1))
+            self.status.setText('This clock is within the range of the standard output divider. The memory chips and '
+                                'timings must also support it.')
+        self.apply_button.setEnabled(in_range and current != (clock, divider - 1))
 
     def describe(self, clock: int, divider: int) -> tuple[str, ...]:
         feedback = self.pll.feedback(clock, divider)

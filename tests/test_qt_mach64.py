@@ -6,13 +6,18 @@ from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QMessageBox, QTableView
 except ModuleNotFoundError:
     raise unittest.SkipTest('Qt required')
 
+from radeation_cli import engine
+from radeation_cli.mach64 import inspect_layout
 from radeation_qt.app import MainWindow
 from radeation_qt.curve_table import CurveTable
 from radeation_qt.document import EditorDocument
+from radeation_qt.memory_pll import MemoryPllPage
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 
@@ -90,8 +95,32 @@ class MemoryPllPageTests(unittest.TestCase):
         page.divider_input.setCurrentIndex(page.divider_input.findData(2))
         page.divider_input.activated.emit(page.divider_input.currentIndex())
         page.clock_input.setValue(150)
-        self.assertEqual(self.inputs(), (118.25, 18.3, 2, 255))
+        self.assertEqual(self.inputs(), (150, 50, 2, 324))
+        self.assertFalse(page.apply_button.isEnabled())
         self.assertEqual(self.stored(), (10000, 1))
+
+    def test_typed_values_out_of_range_cannot_be_applied(self) -> None:
+        page = self.page
+        for field, text, clock, valid in (
+                (page.clock_input, '235', 23500, True), (page.clock_input, '236', 23600, False),
+                (page.clock_input, '5', 500, False), (page.percent_input, '200', 30000, False),
+                (page.feedback_input, '300', 13858, False), (page.percent_input, '25', 12500, True)):
+            with self.subTest(text):
+                page.use_source()
+                field.selectAll()
+                QTest.keyClicks(field, text)
+                QTest.keyClick(field, Qt.Key_Return)
+                self.assertEqual((page.clock, page.apply_button.isEnabled()), (clock, valid))
+
+    def test_source_clock_of_zero(self) -> None:
+        data = bytearray((BIOS / 'video__mach64__ragepro_agp_113-49801-101_1998.bin').read_bytes())
+        for offset in inspect_layout(data)['clocks']['mclk']:
+            data[offset:offset + 2] = bytes(2)
+        data[-1] = (data[-1] - sum(data)) & 255
+        page = MemoryPllPage(EditorDocument(engine.export_document(bytes(data))))
+        self.assertFalse(page.apply_button.isEnabled())
+        page.clock_input.setValue(125)
+        self.assertTrue(page.apply_button.isEnabled())
 
     def test_apply_is_one_undo_step(self) -> None:
         self.page.clock_input.setValue(133)

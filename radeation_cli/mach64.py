@@ -87,8 +87,10 @@ def memory_pll(document) -> MemoryPll | None:
     if document.get('format') != SCHEMA or not (clocks := document['bios']['clocks']) or not clocks['extendable']:
         return None
     values = {field['path']: field['value'] for field in document['fields']}
-    return MemoryPll(values['pll.reference'], values['pll.reference_divider'], clocks['minimum'],
-                     {2: clocks['standard_maximum'], 1: clocks['extended_maximum']})
+    reference, divider = values['pll.reference'], values['pll.reference_divider']
+    # The BIOS caps the PLL at 235 MHz. An import checks the clock against the cap in the code.
+    return MemoryPll(reference, divider, clocks['minimum'],
+                     {2: clocks['sclk_maximum'], 1: min(23500, (511 * reference - 1) // divider)})
 
 
 def _u16(data, offset: int) -> int:
@@ -200,7 +202,6 @@ def _find_clocks(image, table: int) -> dict | None:
     return dict(sclk=sclk, mclk=mclk, core=core, divider=match.start('divider'), call=call, standard=standard,
                 direct=direct.hex(), minimum=minimum, sclk_maximum=highest,
                 mclk_maximum=extended if match['divider'] == b'\0' else highest,
-                standard_maximum=highest, extended_maximum=extended,
                 extendable=not shared and (feedback != standard or _free_space(image, len(direct)) is not None))
 
 
