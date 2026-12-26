@@ -4,8 +4,8 @@ from collections.abc import Sequence
 import re
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, Qt
-from PySide6.QtGui import QWheelEvent
-from PySide6.QtWidgets import QAbstractButton, QLabel, QMessageBox, QTableView, QVBoxLayout, QWidget
+from PySide6.QtGui import QKeyEvent, QKeySequence, QWheelEvent
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QMessageBox, QTableView, QVBoxLayout, QWidget
 
 from radeation_cli.binary import BiosError
 
@@ -73,6 +73,14 @@ def timing_records(document: EditorDocument) -> list[tuple[str, Row, FieldBindin
     names = {name for name, _, _ in decoded}
     decoded += [record for record in mode_registers if record[0] not in names]
     return decoded or packed
+
+
+def _memory(document: EditorDocument, field: FieldBinding) -> object:
+    """Identify the memory chip configuration that uses a timing."""
+    row, separator, _ = field.key.partition('/registers/')
+    if separator and row.startswith('vram/mem_clk_patch/rows/'):
+        return document.by_key[row + '/memory_block'].value
+    return field.key.rsplit('/', 1)[0]
 
 
 class TimingModel(QAbstractTableModel):
@@ -159,6 +167,81 @@ class TimingModel(QAbstractTableModel):
 
 
 class TimingView(QTableView):
+    # The last copied text, and each copied cell's values by memory.
+    copied: tuple[str, list[list[dict[object, object]]]] = ('', [])
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.matches(QKeySequence.Copy):
+            self.copy_cells()
+        elif event.matches(QKeySequence.Paste):
+            try:
+                self.paste_cells()
+            except (ValueError, BiosError) as error:
+                QMessageBox.warning(self, 'Paste rejected', str(error))
+        else:
+            super().keyPressEvent(event)
+
+    def copy_cells(self) -> None:
+        model = self.model()
+        selected = {(index.row(), index.column()): index for index in self.selectedIndexes()}
+        if not selected:
+            return
+        rows, columns = (sorted(set(axis)) for axis in zip(*selected))
+        cells = [[selected.get((row, column)) for column in columns] for row in rows]
+        text = '\n'.join('\t'.join(index.data() if index else '' for index in line) for line in cells)
+        self.copied = text, [[{_memory(model.document, field): field.value for field in model.targets(index)}
+                              if index else {} for index in line] for line in cells]
+        QApplication.clipboard().setText(text)
+
+    def paste_cells(self) -> None:
+        """Paste as a spreadsheet does: from the top left selected cell, or repeated to fill the selection."""
+        model = self.model()
+        text = QApplication.clipboard().text()
+        grid = [line.split('\t') for line in text.splitlines()]
+        selected = {(index.row(), index.column()) for index in self.selectedIndexes()}
+        if not grid or not selected:
+            return
+        height, width = len(grid), max(map(len, grid))
+        rows, columns = (sorted(set(axis)) for axis in zip(*selected))
+        fill = not len(rows) % height and not len(columns) % width
+        if len(rows) % height:
+            rows = range(rows[0], rows[0] + height)
+        if len(columns) % width:
+            columns = range(columns[0], columns[0] + width)
+        if rows[-1] >= model.rowCount() or columns[-1] >= model.columnCount():
+            raise ValueError('The copied cells do not fit in the table from the selected cell.')
+        # One differing cell makes the whole paste go by memory, so that no memory gets a mix of both rules.
+        by_memory = '/' in text
+        if by_memory and text != self.copied[0]:
+            raise ValueError('Values separated by / can only be pasted in the table they were copied from.')
+        proposals = {}
+        for i, row in enumerate(rows):
+            for j, column in enumerate(columns):
+                line = grid[i % height]
+                value = line[j % width].strip() if j % width < len(line) else ''
+                index = model.index(row, column)
+                fields = model.targets(index)
+                if value in ('', '—') or not fields or fill and (row, column) not in selected:
+                    continue
+                cell = f'{model.names[column]}, {model.headerData(row, Qt.Vertical)}'
+                if not model.flags(index) & ITEM_IS_EDITABLE:
+                    raise ValueError(f'{cell}: This timing is read-only.')
+                values = [(field, value) for field in fields]
+                if by_memory:
+                    source = self.copied[1][i % height][j % width]
+                    memories = [(field, _memory(model.document, field)) for field in fields]
+                    values = [(field, source[memory]) for field, memory in memories if memory in source]
+                    if not values:
+                        raise ValueError(f'{cell}: The copied timings are for different memory.')
+                for field, new in values:
+                    try:
+                        new = field.parse(new)
+                    except ValueError as error:
+                        raise ValueError(f'{cell}: {error}') from error
+                    if proposals.setdefault(field.key, new) != new:
+                        raise ValueError(f'{cell}: Several rows share this value, and the pasted values differ.')
+        model.document.set_values(proposals, 'Paste timings')
+
     def wheelEvent(self, event: QWheelEvent) -> None:
         # Some platforms already translate Shift-wheel into horizontal input.
         if (event.modifiers() == Qt.ShiftModifier and not event.angleDelta().x()

@@ -1,11 +1,13 @@
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
     from PySide6.QtWidgets import QApplication, QTableView
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QItemSelectionModel, Qt
+    from PySide6.QtTest import QTest
 except ModuleNotFoundError:
     raise unittest.SkipTest('Qt required')
 
@@ -107,3 +109,75 @@ class TimingMatrixTests(unittest.TestCase):
         self.assertEqual(index.data(), str(value))
         self.doc.undo()
         self.assertEqual(index.data(), expected)
+
+    def press(self, key, cells) -> str:
+        """Select cells, press Ctrl and a key, and return any warning."""
+        view = self.page.findChild(QTableView)
+        view.clearSelection()
+        for row, column in cells:
+            view.selectionModel().select(view.model().index(row, column), QItemSelectionModel.Select)
+        with patch('radeation_qt.timing_matrix.QMessageBox.warning') as warning:
+            QTest.keyClick(view, key, Qt.ControlModifier)
+        return warning.call_args.args[2] if warning.called else ''
+
+    def test_copy_and_paste_cells(self) -> None:
+        model = self.load_matrix('RX580')
+        width = model.columnCount()
+
+        def text(row, columns=range(width)) -> list[str]:
+            return [model.index(row, column).data() for column in columns]
+
+        before = self.doc.values()
+        old = [text(row) for row in range(model.rowCount())]
+        self.assertNotEqual(old[8], old[10])
+        # A whole row pasted from one cell, then onto several rows.
+        self.press(Qt.Key_C, [(8, column) for column in range(width)])
+        self.assertEqual(self.app.clipboard().text(), '\t'.join(old[8]))
+        self.assertEqual(self.press(Qt.Key_V, [(10, 0)]), '')
+        self.assertEqual([text(row) for row in range(8, 12)], [old[8], old[9], old[8], old[11]])
+        self.assertEqual(len(self.doc.undo_stack), 1)
+        self.doc.undo()
+        self.assertEqual(self.doc.values(), before)
+        self.assertEqual(self.press(Qt.Key_V, [(row, column) for row in (9, 11) for column in range(width)]), '')
+        self.assertEqual([text(row) for row in range(8, 12)], [old[8], old[8], old[10], old[8]])
+        self.doc.undo()
+        # Separate columns keep their positions when the target has the same shape.
+        self.press(Qt.Key_C, [(8, 0), (8, 2)])
+        self.assertEqual(self.press(Qt.Key_V, [(10, 0), (10, 2)]), '')
+        self.assertEqual(text(10), [old[8][0], old[10][1], old[8][2], *old[10][3:]])
+        self.doc.undo()
+        # One value fills only the selected cells. Spreadsheets end the text with a line break.
+        self.app.clipboard().setText('7\r\n')
+        self.assertEqual(self.press(Qt.Key_V, [(8, 0), (9, 1)]), '')
+        self.assertEqual(text(8, (0, 1)) + text(9, (0, 1)), ['7', old[8][1], old[9][0], '7'])
+        self.doc.undo()
+        for clipboard, cell, message in (('7\tx', (8, 0), model.names[1]), ('7\t99999', (8, 0), 'Expected 0..'),
+                                         ('7\t7', (8, width - 1), 'do not fit'), ('5/6', (8, 0), 'separated by /')):
+            with self.subTest(clipboard):
+                self.app.clipboard().setText(clipboard)
+                self.assertIn(message, self.press(Qt.Key_V, [cell]))
+                self.assertEqual(self.doc.values(), before)
+
+    def test_paste_differing_values_by_memory(self) -> None:
+        model = self.load_matrix('HD7970')
+        columns = range(model.columnCount())
+        source, target = model.frequencies.index(20000), model.frequencies.index(80000)
+        block = {field.key: self.doc.by_key[field.key.split('/registers/')[0] + '/memory_block'].value
+                 for _, _, field in model.records}
+        before = self.doc.values()
+        copied = [{block[f.key]: f.value for f in model.targets(model.index(source, c))} for c in columns]
+        self.assertEqual({memory for cell in copied for memory in cell}, {1, 2})
+        self.press(Qt.Key_C, [(source, column) for column in columns])
+        self.assertEqual(self.press(Qt.Key_V, [(target, 0)]), '')
+        for column in columns:
+            fields = model.targets(model.index(target, column))
+            self.assertEqual({block[f.key] for f in fields}, {1, 2, 3})
+            for field in fields:
+                self.assertEqual(field.value, copied[column].get(block[field.key], before[field.key]))
+        self.doc.undo()
+        self.assertEqual(self.doc.values(), before)
+
+    def test_paste_into_read_only_timings(self) -> None:
+        self.load_matrix('RXVega64')
+        self.press(Qt.Key_C, [(0, 0)])
+        self.assertIn('read-only', self.press(Qt.Key_V, [(1, 0)]))

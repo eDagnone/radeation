@@ -90,4 +90,8 @@ Each row shows a BIOS memory clock threshold in MHz. The upper bound `0xffffff` 
 
 An edit applies to every module with that timing at exactly that threshold. It creates no records and leaves other thresholds alone. Hover over a cell to inspect individual records. Differing values appear in alphabetical register path order, separated by slashes (for example, `5/6/7`). Identical values appear once. A dash indicates a missing timing. Undo restores the individual values in one step. Use **Registers → Memory timings** for individual edits.
 
+Select cells, rows or columns and use Ctrl+C and Ctrl+V to copy timings within the table or to and from a spreadsheet. Click a row or column header to select all of it, and hold Shift or Ctrl to select more. A paste starts at the top left selected cell. If the selection is a multiple of the copied size, the paste repeats to fill it. Blank cells and dashes change nothing. The paste is validated as a whole and undone in one step.
+
+If any copied cell has differing values, the whole paste goes by memory module: each module receives its own copied timings, and modules without timings at the copied clock keep theirs. Such cells can only be pasted into the table they came from.
+
 When only packed MC_SEQ timing words are available, the matrix displays those words in hexadecimal, read-only. ROMs without recognized timing records omit the matrix.
