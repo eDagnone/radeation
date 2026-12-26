@@ -58,7 +58,7 @@ Loading a BIOS changes nothing. Changing a value also applies the supported adju
 
 The [`POWER_LIMITS` list](../radeation_qt/document.py) covers selected legacy header, PowerTune, PPM and VQ fields. These adjustments leave temperature limits, time constants, coefficients, minimum limits and ULV power estimates unchanged.
 
-**Tweaks** has a box for each of the three adjustments. A box is set when all its fields have the adjusted values, and half set when only some do. Set it to apply the adjustment without another edit. Clear it to restore the source values. Later edits then leave those fields alone, also after saving and opening a JSON project.
+**Tweaks** has a box for each adjustment. Clear it to restore the source values and keep later edits from changing them. Set it to apply the adjustment without another edit.
 
 Values you submit take precedence in that transaction, including pasted values and resets. A later edit can reapply adjustments that are not cleared in **Tweaks**. Automatic changes appear orange in **Registers** and yellow in **Overclocking**.
 
