@@ -3,11 +3,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 import hashlib
-import json
-from pathlib import Path
 
 from .binary import BiosError
-from .combios import Instruction, Script, discover, native_profile
+from .combios import Instruction, Script, discover, native_profile, native_profiles
 
 PLL_NAMES = {
     0x01: 'CLK_PIN_CNTL', 0x02: 'PPLL_CNTL', 0x03: 'PPLL_REF_DIV',
@@ -246,8 +244,7 @@ def recover_operands(scripts: Iterable[Script], occupied_fields: Iterable[dict] 
 def _recover(data: bytes | bytearray, scripts: Sequence[Script], profile: str,
              fields: Iterable[dict]) -> tuple[list[dict], list[dict]]:
     parameters = recover_parameters(scripts)
-    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
-    protected = list(next(p['regions'] for p in profiles if p['name'] == profile))
+    protected = [next(item['native_code'] for item in native_profiles() if item['name'] == profile)]
     header = int.from_bytes(data[0x48:0x4a], 'little')
     integrity = int.from_bytes(data[header + 14:header + 16], 'little')
     if integrity:

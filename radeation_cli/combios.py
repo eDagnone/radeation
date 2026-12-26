@@ -32,14 +32,15 @@ SCRIPT_KINDS = {
 }
 
 
+def native_profiles() -> list[dict]:
+    return json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
+
+
 def native_profile(data: bytes | bytearray) -> str | None:
-    profiles = json.loads(Path(__file__).with_name('combios_profiles.json').read_text())
-    for profile in profiles:
-        normalized = bytearray(data)
-        for region in profile.get('mutable_controls', []):
-            normalized[region['offset']:region['offset'] + region['size']] = bytes(region['size'])
-        if all(hashlib.sha256(normalized[region['offset']:region['offset'] + region['size']]).hexdigest()
-               == region['sha256'] for region in profile['regions']):
+    """Identify the script interpreters by the code of every routine they reach."""
+    for profile in native_profiles():
+        code = b''.join(data[item['offset']:item['offset'] + item['size']] for item in profile['routines'])
+        if hashlib.sha256(code).hexdigest() == profile['sha256']:
             return profile['name']
     return None
 

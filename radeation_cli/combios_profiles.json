@@ -1,188 +1,42 @@
 [
   {
     "name": "R9700.R300.021024.rom",
-    "regions": [
-      {
-        "name": "interpreter_and_helpers_envelope",
-        "offset": 4096,
-        "size": 45056,
-        "sha256": "02ef399871e7086dc9e37b03603b3b49237477cb230aaa684f2394df3500b066"
-      }
+    "sha256": "81f6fd22850559200a2fcfb8f317d4dcc161f51a5578eb2fab02247ddf5a4a37",
+    "routines": [
+      {"offset": 23197, "size": 64},
+      {"offset": 23325, "size": 26},
+      {"offset": 23519, "size": 5},
+      {"offset": 23537, "size": 47},
+      {"offset": 27862, "size": 165},
+      {"offset": 28577, "size": 22},
+      {"offset": 28669, "size": 70},
+      {"offset": 29157, "size": 206},
+      {"offset": 31054, "size": 30},
+      {"offset": 31106, "size": 11},
+      {"offset": 31129, "size": 12},
+      {"offset": 31145, "size": 7},
+      {"offset": 31167, "size": 22}
     ],
-    "mutable_controls": [
-      {
-        "offset": 10498,
-        "size": 2048
-      },
-      {
-        "offset": 12565,
-        "size": 4096
-      },
-      {
-        "offset": 16662,
-        "size": 16
-      },
-      {
-        "offset": 16679,
-        "size": 16
-      },
-      {
-        "offset": 16696,
-        "size": 16
-      },
-      {
-        "offset": 16713,
-        "size": 16
-      },
-      {
-        "offset": 16730,
-        "size": 16
-      },
-      {
-        "offset": 16747,
-        "size": 16
-      },
-      {
-        "offset": 16764,
-        "size": 16
-      },
-      {
-        "offset": 16781,
-        "size": 16
-      },
-      {
-        "offset": 16798,
-        "size": 16
-      },
-      {
-        "offset": 16815,
-        "size": 16
-      },
-      {
-        "offset": 16832,
-        "size": 16
-      },
-      {
-        "offset": 16849,
-        "size": 16
-      },
-      {
-        "offset": 16866,
-        "size": 16
-      },
-      {
-        "offset": 4374,
-        "size": 1
-      },
-      {
-        "offset": 4378,
-        "size": 1
-      },
-      {
-        "offset": 4382,
-        "size": 1
-      },
-      {
-        "offset": 4386,
-        "size": 1
-      },
-      {
-        "offset": 3335,
-        "size": 900
-      }
-    ]
+    "native_code": {"offset": 4096, "size": 45056}
   },
   {
     "name": "X550.RV370.256.050809.rom",
-    "regions": [
-      {
-        "name": "interpreter_and_helpers_envelope",
-        "offset": 4096,
-        "size": 45056,
-        "sha256": "fa3f1560e214063cd3a5d712175ec2f13c704aeb485dbff2d7bdd629ae6cf96f"
-      }
+    "sha256": "66100f890af451a20878d3f150808d5381fc81811cb675e530ff0772ccf0149b",
+    "routines": [
+      {"offset": 23753, "size": 81},
+      {"offset": 23915, "size": 26},
+      {"offset": 24109, "size": 5},
+      {"offset": 24127, "size": 47},
+      {"offset": 28534, "size": 165},
+      {"offset": 29253, "size": 22},
+      {"offset": 29345, "size": 70},
+      {"offset": 29833, "size": 206},
+      {"offset": 30989, "size": 30},
+      {"offset": 31041, "size": 11},
+      {"offset": 31064, "size": 12},
+      {"offset": 31080, "size": 7},
+      {"offset": 31102, "size": 22}
     ],
-    "mutable_controls": [
-      {
-        "offset": 10992,
-        "size": 2048
-      },
-      {
-        "offset": 13059,
-        "size": 4096
-      },
-      {
-        "offset": 17156,
-        "size": 16
-      },
-      {
-        "offset": 17173,
-        "size": 16
-      },
-      {
-        "offset": 17190,
-        "size": 16
-      },
-      {
-        "offset": 17207,
-        "size": 16
-      },
-      {
-        "offset": 17224,
-        "size": 16
-      },
-      {
-        "offset": 17241,
-        "size": 16
-      },
-      {
-        "offset": 17258,
-        "size": 16
-      },
-      {
-        "offset": 17275,
-        "size": 16
-      },
-      {
-        "offset": 17292,
-        "size": 16
-      },
-      {
-        "offset": 17309,
-        "size": 16
-      },
-      {
-        "offset": 17326,
-        "size": 16
-      },
-      {
-        "offset": 17343,
-        "size": 16
-      },
-      {
-        "offset": 17360,
-        "size": 16
-      },
-      {
-        "offset": 4798,
-        "size": 1
-      },
-      {
-        "offset": 4802,
-        "size": 1
-      },
-      {
-        "offset": 4806,
-        "size": 1
-      },
-      {
-        "offset": 4810,
-        "size": 1
-      },
-      {
-        "offset": 3759,
-        "size": 900
-      }
-    ]
+    "native_code": {"offset": 4096, "size": 45056}
   }
 ]

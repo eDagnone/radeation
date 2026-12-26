@@ -134,7 +134,16 @@ class RealRomTests(unittest.TestCase):
         # Entry points independently recorded in native-evidence/*.asm.
         for name, entry in ((SAMPLES[0], 0x6cd6), (SAMPLES[1], 0x6f76)):
             data = bytearray((FIXTURES / name).read_bytes())
-            self.assertIsNotNone(combios.native_profile(data))
+            profile = next(item for item in combios.native_profiles() if item['name'] == name)
+            code = {at for item in profile['routines'] for at in range(item['offset'], item['offset'] + item['size'])}
+            self.assertIn(entry, code)
+            for at in code:
+                data[at] ^= 1
+                self.assertIsNone(combios.native_profile(data), hex(at))
+                data[at] ^= 1
+            # Nothing outside the interpreters matters.
+            other = bytearray(value if at in code else value ^ 1 for at, value in enumerate(data))
+            self.assertEqual(combios.native_profile(other), name)
             data[entry] ^= 1
             self.assertIsNone(combios.native_profile(data))
             result = combios_decompile.decompile(data)

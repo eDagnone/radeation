@@ -77,4 +77,4 @@ Decompilation JSON includes `controls`, with the same bounded offsets and values
 
 The decoder also discovers PLL streams referenced by the bounded native interpreter/call signatures used by RadEdit. Early header revisions retain opaque native effects instead of inheriting R300 register semantics. Recovered editor writes do not establish hardware behavior.
 
-Native interpreter fingerprints use fixed, profile-owned exclusions for verified font payloads, alternate glyph pixels, display-refresh immediate bytes and the CRT mode table. Editing those controls preserves the profile. Changes to nearby opcodes, helper code, or pointer bytes invalidate it. Discovered pointers cannot expand these exclusions.
+A native interpreter fingerprint covers the MMIO and PLL script interpreters and every routine they call, about 700 bytes in total. It contains no tables, fonts or display settings, so editing those keeps the profile. Any change to the interpreter code invalidates it. Script operands anywhere in the native code area, ROM offsets `0x1000` to `0xBFFF`, stay read-only.
