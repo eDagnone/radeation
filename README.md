@@ -65,7 +65,7 @@ The default `lossless` mode preserves bytes outside edited fields and required r
 .venv/bin/python -m tests test_rabit   # Run one module, class or method
 ```
 
-Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository.
+Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation` also needs `pip install unicorn` and is skipped without it.
 
 ## Subsystems
 

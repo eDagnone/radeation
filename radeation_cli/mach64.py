@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import re
+from dataclasses import dataclass
 
 from .binary import BiosError
 from .gcn import encode_field
@@ -53,6 +54,41 @@ PRO_TIMINGS = (
     ('drive_ma', 'Address drive boost', 'ae', 4, 1, FLAG, None),
     ('delay_ma', 'Address output delay', 'ae', 5, 1, FLAG, None),
 )
+
+
+@dataclass(frozen=True)
+class MemoryPll:
+    """Memory PLL of a BIOS that can change its output divider. Clocks use units of 10 kHz.
+
+    Memory clock = 2 * reference * feedback / (reference divider * output divider)
+    """
+    reference: int
+    reference_divider: int
+    minimum: int
+    maximums: dict[int, int]  # Highest memory clock of each output divider
+
+    def output_divider(self, clock: int) -> int:
+        """Return the output divider that keeps the PLL in its normal frequency range."""
+        return 2 if clock <= self.maximums[2] else 1
+
+    def feedback(self, clock: int, output_divider: int) -> int:
+        """Return the feedback divider that the BIOS calculates, with the rounding of its code."""
+        if output_divider == 1:
+            return (self.reference_divider * clock + self.reference) // (2 * self.reference)
+        doubled, remainder = divmod(2 * self.reference_divider * clock, self.reference)
+        return (doubled + (doubled < 511 and remainder >= self.reference // 4)) // 2
+
+    def clock(self, feedback: int, output_divider: int) -> float:
+        return 2 * self.reference * feedback / (self.reference_divider * output_divider)
+
+
+def memory_pll(document) -> MemoryPll | None:
+    """Return the memory PLL if the BIOS limits the memory clock and an edit can remove that limit."""
+    if document.get('format') != SCHEMA or not (clocks := document['bios']['clocks']) or not clocks['extendable']:
+        return None
+    values = {field['path']: field['value'] for field in document['fields']}
+    return MemoryPll(values['pll.reference'], values['pll.reference_divider'], clocks['minimum'],
+                     {2: clocks['standard_maximum'], 1: clocks['extended_maximum']})
 
 
 def _u16(data, offset: int) -> int:
@@ -164,6 +200,7 @@ def _find_clocks(image, table: int) -> dict | None:
     return dict(sclk=sclk, mclk=mclk, core=core, divider=match.start('divider'), call=call, standard=standard,
                 direct=direct.hex(), minimum=minimum, sclk_maximum=highest,
                 mclk_maximum=extended if match['divider'] == b'\0' else highest,
+                standard_maximum=highest, extended_maximum=extended,
                 extendable=not shared and (feedback != standard or _free_space(image, len(direct)) is not None))
 
 
