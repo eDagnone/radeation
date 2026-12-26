@@ -14,6 +14,7 @@ This is effectively a collection of the functionality of the following tools:
 - [More Power Tool](https://www.igorslab.de/en/download-area-new-version-of-morepowertool-mpt-and-final-release-of-redbioseditor-rbe/)
 - [More Clock Tool](https://www.igorslab.de/en/download-area-new-version-of-morepowertool-mpt-and-final-release-of-redbioseditor-rbe/)
 - [YAABE](https://github.com/netblock/yaabe)
+- Zeus and the netkas.org scripts, which [make PC cards work in Macs](docs/mac.md)
 
 Plus some more added on, including the ability to edit more constants, and partial ATOMBIOS / COMBIOS decompilers.
 
@@ -36,7 +37,7 @@ On Windows, run the desktop editor from PowerShell with `./radeation.ps1`, which
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
-2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum.
+2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum. **Tweaks** switches them on or off.
 3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
 4. Export the result as a new BIOS file or JSON project.
 
@@ -75,4 +76,4 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md) and [memory timing conversions](docs/memory-timing-conversions.md).
+See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md) and [memory timing conversions](docs/memory-timing-conversions.md).
