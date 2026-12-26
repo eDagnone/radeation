@@ -9,8 +9,11 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
     QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QScrollArea, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
+from radeation_cli import mac
+
 from .document import EditorDocument, FieldBinding, curves
 from .display import DisplayPage
+from .tweaks import TweaksPage
 from .timing_matrix import timing_page, timing_records
 from .curve_table import CurveTable
 from .widgets import FieldModel, LazyPage, LazyTabs, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
@@ -84,13 +87,15 @@ class MainWindow(QMainWindow):
             self.register_tabs.addTab(LazyPage(document, partial(self.table_page, bindings, category)), category)
         self.tabs.addTab(self.register_tabs, 'Registers')
         self.tabs.addTab(LazyPage(document, partial(DisplayPage, document)), 'Display Timings')
+        self.tabs.addTab(LazyPage(document, partial(TweaksPage, document)), 'Tweaks')
         # These images have no decoded PowerPlay or fan data, but most have memory timings.
         empty = document.data.get('bios', {}).get('display_only', False) and not timing_records(document)
         self.tabs.setTabEnabled(0, not empty)
         self.tabs.setCurrentIndex(2 if empty else 0)
+        fields = [b for b in document.bindings if b is not document.mac]
         info = QTextEdit()
         info.setReadOnly(True)
-        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock and fan limits on Navi 10 (RX 5700 series). Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display-only edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
+        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(fields)}\nWritable fields: {sum(b.editable for b in fields)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock and fan limits on Navi 10 (RX 5700 series). Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display and Mac driver edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Switch these off in Tweaks. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
         self.tabs.addTab(info, 'BIOS details / help')
         document.listeners.append(self.refresh)
         self.refresh()
@@ -125,7 +130,7 @@ class MainWindow(QMainWindow):
                 stack.addWidget(table)
             stack.addStretch()
             scroll.setWidget(content)
-            self.curve_tabs.addTab(scroll, 'Values' if any(b.editable for b in document.bindings) else 'Values (read-only)')
+            self.curve_tabs.addTab(scroll, 'Values' if any(b.editable for b in document.bindings if b is not document.mac) else 'Values (read-only)')
         if timing_records(document):
             self.curve_tabs.addTab(LazyPage(document, partial(timing_page, document)), "Memory timings")
         if not self.curve_tabs.count():
@@ -221,7 +226,9 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         text = QTextEdit()
         text.setReadOnly(True)
-        text.setPlainText('\n'.join(f'{b.key}\n  {old} → {new} {b.unit}' for b, old, new in self.document.changes()) or 'No changes.')
+        def shown(b: FieldBinding, value: object) -> object:
+            return mac.label(value) if b is self.document.mac else value
+        text.setPlainText('\n'.join(f'{b.key}\n  {shown(b, old)} → {shown(b, new)} {b.unit}' for b, old, new in self.document.changes()) or 'No changes.')
         layout.addWidget(text)
         close = QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(dialog.reject)
