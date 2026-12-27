@@ -48,9 +48,13 @@ Copy a rectangular selection with Ctrl+C. Paste one TSV column into Value with C
 
 Boot clock edits can update PLL initialization operands, and voltage-index edits can update derived voltages. Undo and redo include these previews. Use **Review changes** to compare values with the source ROM. Saving preserves highlights. Reopening an exported ROM establishes a new baseline. Reopening a project replays its edits against the embedded original.
 
+## Memory channels
+
+**Memory Channels** turns off part of the VRAM of some HD 5000 to RX 500 cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
+
 ## Automatic edit adjustments
 
-Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
+Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
 
 - Official core and memory overclock maxima receive at least 20 percent headroom above the highest relevant dependency frequency. Existing higher maxima remain. Each limit uses only its own policy instance and clock domain, and clamps to its storage maximum.
 - Supported internal engine and memory spread-spectrum percentages become zero. Decoded engine and memory spread-spectrum capability bits also become zero. Clock IDs 1 and 2 identify memory and engine. Display and DP assignments remain unchanged.
