@@ -42,6 +42,7 @@ _SIZE_64MB = re.compile(rb'\x03\x24\x41\x14\x00\x15[\x00\x05]\x41\x06\x01\x02\x0
 # each memory controller from a byte. There is one byte for each memory module, with one bit for each channel.
 _DISABLE = re.compile(rb'\x03\x08\x41\x01\x08\x1b[\x08\x0d]\x41\x0c\x3e[\x20\x25]\x41[\x02\x03]\x44..'
                       rb'\x66\xff\x2d\x0d\x42(..)\x56[\x00\x08]\x41\x03\x30\x41\xcd\x05\x2d\x0a\x42\x41', re.DOTALL)
+_SEQ_CNTL = bytes.fromhex('250a')  # Code that has this register but does not match _DISABLE is unknown.
 
 _FIELDS = re.compile(r'vram/(modules/\d+/(ChannelMapCfg1?/|EnableChannels|ChannelNum|MemorySize|BankMapCfg)'
                      r'|header/McPhyTileNum|channel_map/|two_channel_rows/)'
@@ -62,6 +63,18 @@ def _command(image: Image, index: int) -> tuple[int, bytes]:
     return (table['offset'], image.span(table['offset'], table['size'])) if table else (0, b'')
 
 
+def _data_offset(pattern: re.Pattern, code: bytes, size: int) -> int | None:
+    """Return where a command reads its own data. Return None if this is unclear or not in the data after its code."""
+    pointers = pattern.findall(code)
+    if len(pointers) != 1:
+        return None
+    at = int.from_bytes(pointers[0], 'little')
+    # The code ends with EOT and a data block that fills the rest of the command.
+    data = next((i + 4 for i in range(len(code) - 3)
+                 if code[i:i + 4] == b'\x5b\x7a' + (len(code) - i - 4).to_bytes(2, 'little')), len(code))
+    return at if data <= at <= len(code) - size else None
+
+
 def append_fields(image: Image, fields: Fields) -> None:
     """Add the channel settings outside the memory modules: Hawaii's second map and Tahiti's controller table."""
     start, code = _command(image, 5)
@@ -73,11 +86,8 @@ def append_fields(image: Image, fields: Fields) -> None:
         for channel in range(16):
             fields.add(f'vram/channel_map/chan{channel}', 'Memory channel map', f'chan{channel}',
                        vram['offset'] + pointer + channel // 8 * 4, 4, low=channel % 8 * 4, bits=4)
-    rows = _ROWS.search(code)
-    if rows:
-        at = int.from_bytes(rows[1], 'little')
-        if at + _ROW_COUNT * 6 > len(code):
-            raise BiosError('Memory controller table points outside its command')
+    at = _data_offset(_ROWS, code, _ROW_COUNT * 6)
+    if at is not None:
         for row in range(_ROW_COUNT):
             path, group = f'vram/two_channel_rows/{row}/', f'Two-channel controller row {row}'
             offset = start + at + row * 6
@@ -90,13 +100,10 @@ def append_legacy(data: bytes, schema: dict) -> dict:
     """Add the disabled channels of HD 5000 cards, next to the other fields of each memory module."""
     image = Image(data, strict=False)
     start, code = _command(image, 11)
-    table = _DISABLE.search(code)
-    if table and not image.invalid_tables:
-        at = int.from_bytes(table[1], 'little')
-        modules = sorted({field['function'].partition(' - ')[0] for field in schema['fields']
-                          if field['function'].startswith('Memory Information Block #')})
-        if at + len(modules) > len(code):
-            return schema
+    modules = {field['function'].partition(' - ')[0] for field in schema['fields']
+               if field['function'].startswith('Memory Information Block #')}
+    at = _data_offset(_DISABLE, code, len(modules))
+    if at is not None and not image.invalid_tables:
         schema['fields'] += [dict(
             path=[105, module, 0], tab='MemInfo', function=f'Memory Information Block #{module}',
             name='Disabled channels', offset=start + at + module, kind='u8', radix=16, length=0, low_bit=0, high_bit=0,
@@ -159,24 +166,28 @@ class MemoryChannels:
                 values[f'{path}ChannelMapCfg/chan{i}'] != values[f'{module}ChannelMapCfg/chan{i}']
                 for path in self.modules for i in range(min(8, len(self.map)))):
             raise BiosError(_UNKNOWN_MAP)
+        unit = 1 if self.family == 'Polaris' else 64
+        for path in self.modules:
+            self._check_size(self._size(path) // unit, self.total)
 
     def _read_early(self, data: bytes) -> None:
         """Read an HD 5000 or HD 6900 BIOS."""
         image, values = Image(data, strict=False), self.source
         code = _command(image, 5)[1]
-        rows = _COUNT_ROWS.search(code)
-        if not rows or not _SIZE_64MB.search(code):
+        rows = _data_offset(_COUNT_ROWS, code, 8)
+        if rows is None or not _SIZE_64MB.search(code):
             raise BiosError(_UNSUPPORTED)
         # The table ends with the row for all channels of the GPU. The top bits of MC_SHARED_CHMAP hold the count.
-        table = code[int.from_bytes(rows[1], 'little'):][:32]
+        table = code[rows:][:32]
         counts = [1 << number for number, high in enumerate(table[5::8]) if high >> 4 == number]
         self.family, self.total, self.pairs = 'TeraScale', max(counts, default=0), False
         self.modules = [key.removesuffix('number_of_channel') for key in values if key.startswith('memory/modules/')
                         and key.endswith('/number_of_channel')]
         if self.total not in COUNTS or not set(COUNTS[self.total]) <= set(counts):
             raise BiosError(_UNSUPPORTED)
-        if _DISABLE.search(_command(image, 11)[1]) and self.modules[0] + 'disabled_channels' not in values:
-            raise BiosError('Memory channels cannot be turned off because this BIOS has a damaged command table.')
+        if _SEQ_CNTL in _command(image, 11)[1] and self.modules[0] + 'disabled_channels' not in values:
+            raise BiosError('Memory channels cannot be turned off because the memory clock code of this BIOS is damaged '
+                            'or unknown.')
         # Some BIOSes keep a module from a larger GPU, whose channel count has no row here.
         if {1 << values[path + 'number_of_channel'] for path in self.modules} & set(counts) != {self.total}:
             raise BiosError(_REDUCED.format(self.total))
@@ -184,6 +195,13 @@ class MemoryChannels:
         self.map = tuple(min(maps) >> channel * 3 & 7 for channel in range(self.total))
         if len(maps) != 1 or sorted(self.map) != list(range(self.total)):
             raise BiosError(_UNKNOWN_MAP)
+        for path in self.modules:
+            self._check_size(values[path + 'memory_size'], 1 << values[path + 'number_of_channel'])
+
+    def _check_size(self, stored: int, channels: int) -> None:
+        """Reject a stored VRAM size that would be zero or rounded with fewer channels."""
+        if not stored or stored * min(COUNTS[self.total]) % channels:
+            raise BiosError('The VRAM size of this BIOS cannot be divided between its memory channels.')
 
     @property
     def groups(self) -> list[tuple[int, ...]]:

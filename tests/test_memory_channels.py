@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from radeation_cli import engine, gcn
 from radeation_cli.atom_decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.memory_channels import CODES, CONTROLLERS, NAMES, Layout, MemoryChannels
+from radeation_cli.memory_channels import (_DISABLE, _ROWS, CODES, CONTROLLERS, NAMES, Layout, MemoryChannels,
+                                          _command)
 from tools.gcn_oracle.execute_atom_ir import ExecutionStopped, Machine
 
 BIOS = ROOT / 'bios'
@@ -52,7 +53,6 @@ class MemoryChannelTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.roms = {family: (BIOS / name).read_bytes() for family, name in ROMS.items()}
         cls.exports = {family: gcn.export_document(data) for family, data in cls.roms.items()}
-        cls.programs = {family: decompile_rom(data).to_dict() for family, data in cls.roms.items()}
         cls.channels = {family: MemoryChannels(cls.roms[family], cls.values_of(export))
                         for family, export in cls.exports.items()}
 
@@ -77,7 +77,7 @@ class MemoryChannelTests(unittest.TestCase):
         return result
 
     def run_init(self, family: str, data: bytes, registers: dict[int, int] = {}) -> Registers:
-        machine = Registers(data, self.programs[family], registers)
+        machine = Registers(data, decompile_rom(data).to_dict(), registers)
         try:
             machine.call(5)
         except ExecutionStopped:
@@ -180,6 +180,20 @@ class MemoryChannelTests(unittest.TestCase):
             with self.assertRaisesRegex(BiosError, 'does not use all'):
                 MemoryChannels(data, self.values_of(gcn.export_document(data)))
 
+    def test_table_pointer_into_the_code_is_rejected(self) -> None:
+        data = bytearray(self.roms['Tahiti'])
+        start, code = _command(Image(data), 5)
+        at = start + _ROWS.search(code).start(1)
+        data[at:at + 2] = bytes((6, 0))
+        with self.assertRaisesRegex(BiosError, 'not supported'):
+            MemoryChannels(bytes(data), self.values_of(gcn.export_document(bytes(data))))
+
+    def test_uneven_size_is_rejected(self) -> None:
+        for size in (0, 3):
+            values = {**self.channels['Pitcairn'].source, 'vram/modules/0/MemorySize': size}
+            with self.subTest(size), self.assertRaisesRegex(BiosError, 'cannot be divided'):
+                MemoryChannels(self.roms['Pitcairn'], values)
+
 
 class ClockRoutine(Registers):
     """Runs one command table without the tables that it calls, and records CHANNEL_DISABLE of each controller."""
@@ -215,8 +229,7 @@ class EarlyMemoryChannelTests(unittest.TestCase):
             self.assertEqual((channels.total, channels.vram(1)), (total, f'{megabytes} MB'))
             self.assertEqual({len(chosen.channels) for chosen in channels.layouts},
                              {8: {4, 2}, 4: {2}, 2: {1}}[total])
-            program = decompile_rom(data).to_dict()
-            stock = Registers(data, program, {})
+            stock = Registers(data, decompile_rom(data).to_dict(), {})
             stock.call(5)
             for chosen in channels.layouts[::17 if total == 8 else 1]:
                 with self.subTest(name, layout=chosen.names):
@@ -225,13 +238,12 @@ class EarlyMemoryChannelTests(unittest.TestCase):
                     edited = engine.import_document(dict(export, fields=[
                         dict(field, value=edits.get(field['path'], field['value'])) for field in export['fields']]))
                     self.assertEqual(sum(edited[:edited[2] * 512]) & 255, 0)
-                    self.check_registers(edited, program, chosen, channels, stock.registers)
+                    self.check_registers(edited, chosen, channels, stock.registers)
                     with self.assertRaisesRegex(BiosError, 'does not use all'):
                         MemoryChannels(edited, {f['path']: f['value'] for f in engine.export_document(edited)['fields']})
 
-    def check_registers(self, data: bytes, program: dict, chosen: Layout, channels: MemoryChannels,
-                        stock: dict[int, int]) -> None:
-        count = len(chosen.channels)
+    def check_registers(self, data: bytes, chosen: Layout, channels: MemoryChannels, stock: dict[int, int]) -> None:
+        count, program = len(chosen.channels), decompile_rom(data).to_dict()
         machine = Registers(data, program, {})
         machine.call(5)
         registers = machine.registers
@@ -260,6 +272,24 @@ class EarlyMemoryChannelTests(unittest.TestCase):
         self.assertEqual(values['memory/modules/module_0/channel_map_configuration'], NAMES.index('A1'))
         with self.assertRaisesRegex(BiosError, 'does not use all 2'):
             MemoryChannels(data, values)
+
+    def test_unknown_clock_code_is_rejected(self) -> None:
+        data = (BIOS / EARLY[0]).read_bytes()
+        start, code = _command(Image(data), 11)
+        match = _DISABLE.search(code)
+        for name, at, value in (('pointer into the code', match.start(1), bytes((6, 0))),
+                                ('other instruction', match.start() + 3, b'\0')):
+            edited = bytearray(data)
+            edited[start + at:start + at + len(value)] = value
+            values = {field['path']: field['value'] for field in engine.export_document(bytes(edited))['fields']}
+            with self.subTest(name), self.assertRaisesRegex(BiosError, 'damaged or unknown'):
+                MemoryChannels(bytes(edited), values)
+
+    def test_uneven_size_is_rejected(self) -> None:
+        data, _, values = self.load(EARLY[0])
+        for size in (0, 3):
+            with self.subTest(size), self.assertRaisesRegex(BiosError, 'cannot be divided'):
+                MemoryChannels(data, {**values, 'memory/modules/module_0/memory_size': size})
 
     def test_hd_4000_is_not_supported(self) -> None:
         data, _, values = self.load('ATI Radeon HD 4870__RV770_sapphire.rom')

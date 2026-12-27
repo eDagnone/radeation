@@ -16,12 +16,14 @@ Each channel is one GDDR5 chip, or more if the chips are narrower or on both sid
 The GPU supports only a few channel counts, so other channels turn off too. VRAM and bandwidth fall accordingly.'''
 EVIDENCE = {
     'TeraScale': 'Untested: no published results exist for this GPU. Its BIOS already contains settings for fewer '
-                 'channels.',
+                 'channels. Memory training still uses every chip, so a chip that fails it can still stop the card from '
+                 'starting.',
     'Cape Verde': 'Untested: no published results exist for this GPU. Its initialization code matches the HD 7870.',
     'Bonaire': 'Untested: no published results exist for this GPU. Its initialization code is close to the HD 7870.',
     'Tahiti': 'Each column below is a memory controller. With 8 channels, one channel of each controller is off.',
     'Polaris': 'Windows drivers reject an edited BIOS on these cards (error 43) unless the driver is patched. '
-               'With only C and D channels, the memory stays at 300 MHz.',
+               'With only C and D channels, the memory stays at 300 MHz. Some boards use another channel map from the '
+               'BIOS, which this page does not change. The channels that stay on may then differ from the green ones.',
 }
 COLORS = {'on': '#185b38', 'off': '#3a4552', 'avoid': '#8c2f2f'}
 
