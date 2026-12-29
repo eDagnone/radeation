@@ -2,26 +2,86 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .atom_disasm import decode_instruction
 from .atom_ir import Source
+from .binary import BiosError
+
+
+def _stamp(raw: bytes) -> dict | None:
+    """Decode the nine-byte note that X700 to X1950 BIOS tools append to a table they patched."""
+    if len(raw) < 9 or raw[0] != 0xfd or not all(0x20 <= c < 0x7f for c in raw[1:5]):
+        return None
+    day, month, year = raw[5], raw[6], int.from_bytes(raw[7:9], 'little')
+    if not (1 <= day <= 31 and 1 <= month <= 12 and 1990 <= year < 2040):
+        return None
+    return dict(tag=raw[1:5].decode('ascii').rstrip(), date=f'{year}-{month:02}-{day:02}')
+
+
+def _dead_code(raw: bytes, start: int, end: int, resume: bool, *, partial: bool = False) -> list[dict]:
+    """Decode one straight run of instructions up to a return, a jump, or code at `end`.
+
+    A run that stops anywhere else counts only when `partial`.
+    """
+    instructions, cursor = [], start
+    while cursor < end:
+        try:
+            instruction = decode_instruction(raw[:end], cursor)
+        except BiosError:
+            return instructions if partial else []
+        if instruction['name'] == 'PROCESS_DS':
+            return instructions if partial else []
+        instructions.append(instruction)
+        cursor += instruction['size']
+        if instruction['name'] == 'EOT' or instruction.get('condition') == 'ALWAYS':
+            return instructions
+    return instructions if resume or partial else []
+
+
+def _resynchronize(raw: bytes, start: int, end: int, resume: bool) -> list[dict]:
+    """Decode the code after bytes that a damaged dump has zeroed or erased.
+
+    A wrong start can decode a few instructions before it falls into step, so the
+    result begins where the decodings from all nearby offsets agree.
+    """
+    def decode(cursor: int) -> list[dict]:
+        run = _dead_code(raw, cursor, end, resume, partial=True) if raw[cursor] not in (0, 0xff) else []
+        return run if len(run) >= 4 else []
+
+    first = next((cursor for cursor in range(start, end) if decode(cursor)), end)
+    runs = [run for cursor in range(first, min(first + 16, end)) if (run := decode(cursor))]
+    if not runs:
+        return []
+    last = max(run[-1]['offset'] for run in runs)
+    agreed = set.intersection(*({i['offset'] for i in run} for run in runs if run[-1]['offset'] == last))
+    return [i for i in next(run for run in runs if run[-1]['offset'] == last) if i['offset'] >= min(agreed)]
 
 
 def classify_spans(raw: bytes, table: dict, report: dict) -> tuple[list[dict], list[dict]]:
-    """Recognize bounded frames at known boundaries; leave arbitrary suffixes unknown."""
+    """Recognize bounded frames, patch stamps and dead code; leave arbitrary suffixes unknown."""
     classified, unknown = [], []
 
-    def container(start: int, size: int, reachable: bool) -> None:
-        payload = start + 3
-        classified.append(dict(
+    def span(start: int, size: int, classification: str, evidence: str, **details) -> dict:
+        record = dict(
             id=f"t{table['index']}+{start:#x}", table_index=table['index'],
             offset=start, rom_offset=table['offset'] + start, size=size,
-            raw=raw[start:start + size].hex(), classification='process_ds_container',
-            confidence='structural',
-            evidence='0x7a followed by a little-endian u16 payload length within the span',
-            reachable=reachable,
-            reachability_scope='decoded entry only; alternate entries are not excluded',
-            payload=dict(offset=payload, rom_offset=table['offset'] + payload,
-                         size=size - 3, raw=raw[payload:start + size].hex(),
-                         classification='unknown')))
+            raw=raw[start:start + size].hex(), classification=classification,
+            confidence='structural', evidence=evidence, reachable=False,
+            reachability_scope='decoded entry only; alternate entries are not excluded', **details)
+        classified.append(record)
+        return record
+
+    def container(start: int, size: int, reachable: bool = False, *, tail: bool = False) -> None:
+        payload = start + 3
+        span(start, size, 'process_ds_tail' if tail else 'process_ds_container',
+             '0x7a followed by the little-endian u16 table size; data runs to the end of the table' if tail else
+             '0x7a followed by a little-endian u16 payload length within the span',
+             payload=dict(offset=payload, rom_offset=table['offset'] + payload,
+                          size=size - 3, raw=raw[payload:start + size].hex(),
+                          classification='unknown'))['reachable'] = reachable
+
+    def unclaimed(start: int, end: int) -> None:
+        unknown.append(dict(offset=start, rom_offset=table['offset'] + start,
+                            size=end - start, raw=raw[start:end].hex(), classification='unknown'))
 
     for instruction in report['instructions']:
         if instruction['name'] == 'PROCESS_DS':
@@ -35,18 +95,57 @@ def classify_spans(raw: bytes, table: dict, report: dict) -> tuple[list[dict], l
             runs[-1][1] += 1
         else:
             runs.append([offset, offset + 1])
+    boundaries = {instruction['offset'] for instruction in report['instructions']}
+    failures = {error['offset'] for error in report.get('errors', [])}
+    islands, damaged = [], []
     for cursor, end in runs:
-        while cursor + 3 <= end and raw[cursor] == 0x7a:
-            size = 3 + int.from_bytes(raw[cursor + 1:cursor + 3], 'little')
-            if cursor + size > end:
+        broken = cursor in failures
+        while cursor < end:
+            size = 3 + int.from_bytes(raw[cursor + 1:cursor + 3], 'little') if raw[cursor] == 0x7a else 0
+            if size and cursor + 3 <= end and cursor + size <= end:
+                container(cursor, size)
+            elif size == len(raw) + 3 and cursor + 3 < end == len(raw):
+                size = end - cursor
+                container(cursor, size, tail=True)
+            elif stamp := _stamp(raw[cursor:end]):
+                size = 9
+                span(cursor, size, 'patch_stamp', '0xfd, a four-character tag, day, month and u16 year', stamp=stamp)
+            elif code := (_dead_code(raw, cursor, end, end in boundaries)
+                          or broken and _resynchronize(raw, cursor, end, end in boundaries)):
+                if code[0]['offset'] > cursor:
+                    unclaimed(cursor, code[0]['offset'])
+                size = code[-1]['offset'] + code[-1]['size'] - cursor
+                islands.append(code)
+                if broken:
+                    damaged.append(code)
+            else:
+                unclaimed(cursor, end)
                 break
-            container(cursor, size, False)
             cursor += size
-        if cursor < end:
-            unknown.append(dict(offset=cursor, rom_offset=table['offset'] + cursor,
-                                size=end - cursor, raw=raw[cursor:end].hex(),
-                                classification='unknown'))
-    return sorted(classified, key=lambda s: s['offset']), unknown
+    # Dead code may branch only to instructions. Dropping one island can invalidate another.
+    while True:
+        starts = boundaries | {i['offset'] for code in islands for i in code}
+        # Around damage, a target can also be a lost instruction, but never the middle of a decoded one.
+        lost = set(uncovered) - {offset for code in islands for i in code
+                                 for offset in range(i['offset'], i['offset'] + i['size'])}
+        sound = [code for code in islands if all(target in starts or code in damaged and target in lost
+                                                 for i in code for target in i['successors'])]
+        if len(sound) == len(islands):
+            break
+        for code in islands:
+            if code not in sound:
+                unclaimed(code[0]['offset'], code[-1]['offset'] + code[-1]['size'])
+        islands = sound
+    for code in islands:
+        start = code[0]['offset']
+        kind, evidence = (('resynchronized_code', 'first bytes that decode after damaged ones; branches only to instructions')
+                          if code in damaged else
+                          ('unreachable_code', 'follows a return or jump; decodes completely; branches only to instructions'))
+        span(start, code[-1]['offset'] + code[-1]['size'] - start, kind, evidence, instructions=code)
+    return sorted(classified, key=lambda s: s['offset']), sorted(unknown, key=lambda s: s['offset'])
+
+
+CODE_SPANS = 'unreachable_code', 'resynchronized_code'
 
 
 @dataclass(frozen=True)

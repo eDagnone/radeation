@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from typing import Any
 
-from radeation_cli.atom_decompile import decompile_rom, lift_table, render_program
+from radeation_cli.atom_decompile import decompile_rom, lift_table, render_function, render_program
 from radeation_cli.atom_ir import Function, Program
 from radeation_cli.atom_meaning import FunctionSummary, Meaning, ValueFact, analyze_meaning
 
@@ -56,6 +56,28 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(f.classified_spans, [])
         self.assertEqual(f.unknown_spans[0]['raw'], '7a0100')
         self.assertTrue(f.complete)
+
+    def test_patch_stamp(self) -> None:
+        _, f = table('5b fd 41535553 0c 05 d407')
+        span, = f.classified_spans
+        self.assertEqual((span['classification'], span['stamp']), ('patch_stamp', dict(tag='ASUS', date='2004-05-12')))
+        for wrong in ('fd 41535553 0c 0d d407', 'fd 41530053 0c 05 d407'):
+            self.assertEqual(table('5b ' + wrong)[1].classified_spans, [])
+
+    def test_frame_whose_length_is_the_table_size(self) -> None:
+        _, f = table('5b 7a 0c00 aabb')
+        span, = f.classified_spans
+        self.assertEqual((span['classification'], span['payload']['raw']), ('process_ds_tail', 'aabb'))
+
+    def test_unreachable_code_must_decode_and_branch_to_instructions(self) -> None:
+        _, f = table('5b 02050002000000 5b')
+        span, = f.classified_spans
+        self.assertEqual(span['classification'], 'unreachable_code')
+        self.assertEqual([i['name'] for i in span['instructions']], ['MOVE', 'EOT'])
+        self.assertEqual((f.coverage['unreachable_code_bytes'], f.coverage['classified_data_bytes']), (8, 0))
+        self.assertIn('unreachable', render_function(f))
+        _, f = table('5b 440800 5b')  # Jumps into itself.
+        self.assertEqual((f.classified_spans, f.unknown_spans[0]['raw']), ([], '4408005b'))
 
 
 class RomReadTests(unittest.TestCase):

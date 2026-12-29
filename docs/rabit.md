@@ -98,6 +98,18 @@ FirmwareInfo 1.3 does not define BootUpVDDC at offset 46. Reusing the newer lega
 
 On supported ATOM images, the [Qt editor](qt-editor.md#edit) lists decompiled commands with editable delay literals. COMBIOS images have no ATOM command directory. Their initialization scripts use a different bytecode format. The [COMBIOS disassembler and decompiler](combios.md) expose named script parameters and PLL operands.
 
+To decompile the command tables of an ATOM image or flash dump, run:
+
+```sh
+python -m radeation_cli.atom_decompile input.rom
+```
+
+The output ends with the share of command table bytes that are known code or data. Data embedded in a table is listed as typed arrays with the instructions that read each member. To find these, [`atom_payload.py`](../radeation_cli/atom_payload.py) executes the table and the tables it calls on every path.
+
+- **Extent inferred** means that the code bounds the array only by its inputs. The array then runs to the next one, or to the end of the data.
+- **No instruction reads** marks leftover data, such as unused record members. It does not count as known.
+- Code that no path reaches is listed separately. In damaged dumps, so is code that follows destroyed bytes. The exit status is 1 when any instruction is lost.
+
 ## Scope
 
 Hardware access, real-time register writes and flashing are outside this editor. Other early images require matching validated layouts.
