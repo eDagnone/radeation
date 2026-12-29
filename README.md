@@ -1,8 +1,8 @@
 # Radeation - Splitting the ATOMBIOS!
 
-Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). It also edits clocks, memory timings and CRT modes of [PCI and AGP Rage cards and laptop chips, from the 3D Rage to the Rage 128 and Rage Mobility](docs/rage.md), and of [older cards, from the EGA Wonder 800+ to the Mach64](docs/early.md). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
+An overkill VBIOS editor, covering the vast majority of ATI/AMD cards from the mid 90's to the 9070XT in 2025. On the best-suplorted cards (Radeon 7200 from 2000 to the RX 590 from 2018), you can generally edit clocks, memory timings, voltages, VESA modes, TV outputs, and sometimes more (ex. macOS support). Editable fields depend on the ROM.
 
-This is effectively a collection of the functionality of the following tools:
+This collects and extends the functionality of the following tools:
 
 - [Radedit](https://sourceforge.net/projects/radedit/)
 - [RaBiT 2.2.1](https://www.techpowerup.com/download/rabit-bios-editor/)
@@ -16,9 +16,7 @@ This is effectively a collection of the functionality of the following tools:
 - [YAABE](https://github.com/netblock/yaabe)
 - Zeus and the netkas.org scripts, which [make PC cards work in Macs](docs/mac.md)
 
-Plus some more added on, including the ability to edit more constants, and partial ATOMBIOS / COMBIOS decompilers.
-
-Keep the original ROM. Radeation cannot regenerate AMD signatures and does not flash hardware.
+Other fields here made available through the reasonably thorough ATOMBIOS / COMBIOS decompilers implemented here.
 
 ## Run
 
