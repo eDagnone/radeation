@@ -62,8 +62,9 @@ class DisplayPage(QWidget):
         layout.addWidget(heading)
         if document.source_path:
             layout.addWidget(QLabel(document.source_path.name))
-        if document.data.get('bios', {}).get('display_only'):
-            layout.addWidget(QLabel('Clocks and power settings are not decoded for this BIOS revision.'))
+        bios = document.data.get('bios', {})
+        if bios.get('display_only'):
+            layout.addWidget(QLabel(bios.get('display_note', 'Clocks and power settings are not decoded for this BIOS revision.')))
         self.output_defaults = []
         for key, binding in document.by_key.items():
             if '/DCE_Info/' not in key or not key.endswith('hardcode_mode_num'):
@@ -446,7 +447,8 @@ class DisplayPage(QWidget):
                 refresh += ' (i)'
             elif stored and pixels and abs(hz - stored) > 1:
                 refresh = f'{stored} / {hz:.1f} Hz'
-            self.fill(self.table, row, [f"0x{v['mode_num']:02X}", f"{v['h_active']} × {v['v_active']}",
+            number = f"{v['mode_num']:02X}" if 'mode_num' in v else record['h_total'].entry.get('mode')
+            self.fill(self.table, row, [f'0x{number}' if number else '—', f"{v['h_active']} × {v['v_active']}",
                             refresh,
                             f"{v['pixclk'] / 100:.2f} MHz",
                             span, sync,

@@ -1,6 +1,6 @@
 # Radeation - Splitting the ATOMBIOS!
 
-Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). It also edits clocks, memory timings and CRT modes of [PCI and AGP Rage cards and laptop chips, from the 3D Rage to the Rage 128 and Rage Mobility](docs/rage.md). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
+Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). It also edits clocks, memory timings and CRT modes of [PCI and AGP Rage cards and laptop chips, from the 3D Rage to the Rage 128 and Rage Mobility](docs/rage.md), and of [older cards, from the EGA Wonder 800+ to the Mach64](docs/early.md). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
 
 This is effectively a collection of the functionality of the following tools:
 
@@ -66,7 +66,7 @@ The default `lossless` mode preserves bytes outside edited fields and required r
 .venv/bin/python -m tests test_rabit   # Run one module, class or method
 ```
 
-Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation` also needs `pip install unicorn` and is skipped without it.
+Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation` and `test_early_emulation` also need `pip install unicorn` and are skipped without it.
 
 ## Subsystems
 
@@ -76,4 +76,4 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md) and [memory timing conversions](docs/memory-timing-conversions.md).
+See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md) and [memory timing conversions](docs/memory-timing-conversions.md).

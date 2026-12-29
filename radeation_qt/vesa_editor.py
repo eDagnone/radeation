@@ -1,7 +1,7 @@
 """Edit one existing standard VESA detailed timing descriptor."""
 from collections.abc import Mapping
 
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                QGridLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from .document import EditorDocument, FieldBinding
@@ -32,7 +32,8 @@ class ModeEditor(QDialog):
                  limit: float | None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.document, self.record, self.limit = document, record, limit
-        self.setWindowTitle(f"Edit VESA mode 0x{record['mode_num'].value:02X}")
+        self.setWindowTitle(f"Edit VESA mode 0x{record['mode_num'].value:02X}" if 'mode_num' in record else
+                            'Edit ' + record['h_total'].group)
         self.inputs = {}
         layout = QVBoxLayout(self)
         grid = QGridLayout()
@@ -56,6 +57,15 @@ class ModeEditor(QDialog):
             grid.addWidget(self.number(v), row, 2)
         grid.addWidget(QLabel('Pixel clock'), 7, 0)
         grid.addWidget(self.number('pixclk', ' MHz'), 7, 1)
+        if 'clock_select' in record:
+            self.clocks = clocks = QComboBox()
+            for choice in record['clock_select'].entry['choices']:
+                clocks.addItem(choice['label'], choice['value'])
+            clocks.setCurrentIndex(clocks.findData(record['clock_select'].value))
+            clocks.setEnabled(record['clock_select'].editable)
+            clocks.currentIndexChanged.connect(self.select_clock)
+            self.inputs['clock_select'] = clocks
+            grid.addWidget(clocks, 7, 2)
         self.calculate = QPushButton('Calculate clock')
         self.calculate.clicked.connect(self.calculate_clock)
         if 'refresh_rate' in record:
@@ -72,7 +82,9 @@ class ModeEditor(QDialog):
             box.setEnabled(record[key].editable)
             self.inputs[key] = box
             grid.addWidget(box, 9 + i // 3, i % 3)
-        layout.addWidget(QLabel('Stored refresh alone does not change the signal. Calculate the clock\n'
+        layout.addWidget(QLabel('The BIOS offers these pixel clocks. Choose one, then set the totals\n'
+                                'for the target refresh rate.' if 'clock_select' in record else
+                                'Stored refresh alone does not change the signal. Calculate the clock\n'
                                 'from the target Hz and totals, or enter the pixel clock directly.'))
         self.preview = QLabel()
         layout.addWidget(self.preview)
@@ -85,7 +97,8 @@ class ModeEditor(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         for widget in self.inputs.values():
-            signal = widget.toggled if isinstance(widget, QCheckBox) else widget.valueChanged
+            signal = (widget.toggled if isinstance(widget, QCheckBox) else widget.currentIndexChanged
+                      if isinstance(widget, QComboBox) else widget.valueChanged)
             signal.connect(self.update_preview)
         self.update_preview()
 
@@ -109,8 +122,12 @@ class ModeEditor(QDialog):
 
     def values(self) -> dict[str, int]:
         return {key: int(box.isChecked()) if isinstance(box, QCheckBox)
+                else box.currentData() if isinstance(box, QComboBox)
                 else round(box.value() * (100 if key == 'pixclk' else 1))
                 for key, box in self.inputs.items()}
+
+    def select_clock(self, index: int) -> None:
+        self.inputs['pixclk'].setValue(self.record['clock_select'].entry['choices'][index]['clock'] / 100)
 
     def update_preview(self) -> None:
         v = self.values()
@@ -154,7 +171,8 @@ class ModeEditor(QDialog):
         if self.limit and v['pixclk'] > self.limit * 100:
             self.error.setText(f'Pixel clock exceeds the firmware limit of {self.limit:g} MHz.')
             return
-        changes = {self.record[k].key: value for k, value in v.items() if value != self.record[k].value}
+        changes = {self.record[k].key: value for k, value in v.items()
+                   if value != self.record[k].value and self.record[k].editable}
         try:
             if changes:
                 self.document.set_values(changes, 'Edit VESA mode')

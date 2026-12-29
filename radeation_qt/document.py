@@ -191,15 +191,17 @@ class EditorDocument:
         Such an export needs no validation. Every other document is imported and checked.
         """
         self.source_path = Path(source_path).resolve() if source_path else None
+        self.halves = False  # Whether the ROM is split into chips with the even and the odd bytes
         if rom is not None:
             unchanged, baseline = True, document
             self._source = projects.FirmwareSource(rom)
         else:
             # The backend reconstructs authoritative permissions from the embedded ROM.
             rom = engine.import_document(document)
-            from radeation_cli import gcn, mach64, modern, rabit
+            from radeation_cli import early, gcn, mach64, modern, rabit
             decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
                        rabit.SCHEMA: rabit.source_bytes, mach64.SCHEMA: mach64.source_bytes,
+                       early.SCHEMA: early.source_bytes,
                        'atombios-json': engine.source_bytes}.get(document['format'])
             self._source = projects.FirmwareSource(decoder(document) if decoder else rom)
             unchanged = rom == self.original_rom
@@ -302,11 +304,14 @@ class EditorDocument:
 
     @classmethod
     def load(cls, path: str | Path) -> EditorDocument:
+        from radeation_cli import early
         path = Path(path)
-        raw = path.read_bytes()
-        if path.suffix.lower() != '.json':
-            return cls._from_rom(raw, path)
-        return cls.from_project(json.loads(raw), path)
+        if path.suffix.lower() == '.json':
+            return cls.from_project(json.loads(path.read_bytes()), path)
+        raw, halves = early.read(path)
+        document = cls._from_rom(raw, path)
+        document.halves = halves
+        return document
 
     @classmethod
     def _from_rom(cls, raw: bytes, path: str | Path | None = None) -> EditorDocument:
@@ -463,26 +468,42 @@ class EditorDocument:
     def changes(self) -> list[tuple[FieldBinding, object, object]]:
         return [(b, b.original, b.value) for b in self.bindings if self._values[b.key] != b.original]
 
-    def save(self, path: str | Path, rom: bool = False) -> None:
+    def save(self, path: str | Path, rom: bool = False) -> list[Path]:
+        """Write the project, the ROM, or the two halves of a ROM that was opened as such. Return the new files."""
         path = Path(path).resolve()
-        if path == self.source_path:
-            raise ValueError('Choose a new destination. The opened source is never overwritten.')
-        output = self.build()
+        outputs = {path: self.build()}
         if not rom:
-            output = self.project_bytes()
+            outputs = {path: self.project_bytes()}
+        elif self.halves:
+            from radeation_cli import early
+            outputs = {path.with_stem(f'{path.stem}-{name}'): half
+                       for name, half in zip(('even', 'odd'), early.split(outputs[path]))}
+        if self.source_path in outputs:
+            raise ValueError('Choose a new destination. The opened source is never overwritten.')
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix='.radeation-', dir=path.parent)
+        temporaries, published = [], []
         try:
-            with os.fdopen(fd, 'wb') as stream:
-                stream.write(output)
-                stream.flush()
-                os.fsync(stream.fileno())
-            # Hard-link creation publishes the complete file atomically and cannot clobber.
-            os.link(temporary, path)
+            for output in outputs.values():
+                fd, temporary = tempfile.mkstemp(prefix='.radeation-', dir=path.parent)
+                temporaries.append(temporary)
+                with os.fdopen(fd, 'wb') as stream:
+                    stream.write(output)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            for temporary, target in zip(temporaries, outputs):
+                # Hard-link creation publishes the complete file atomically and cannot clobber.
+                os.link(temporary, target)
+                published.append(target)
+        except BaseException:
+            for target in published:
+                os.unlink(target)
+            raise
         finally:
-            os.unlink(temporary)
+            for temporary in temporaries:
+                os.unlink(temporary)
         self.saved_values = self.values()
         self.notify()
+        return published
 
     @cached_property
     def _automatic_rules(self) -> list[tuple[str, FieldBinding, list[str]]]:
@@ -706,15 +727,16 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
 def curves(document: EditorDocument) -> list[RecordTable]:
     if document.data.get('bios', {}).get('display_only') and 'powerplay.0.sclk' not in document.by_key:
         return []
-    if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1'):
+    if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1', 'atombios-early-v1'):
         lookup = document.by_key
+        axes = (('sclk', 'Core frequency'), ('mclk', 'Memory frequency'))
         records = []
         index = 0
         while f'powerplay.{index}.sclk' in lookup:
             prefix = f'powerplay.{index}.'
             if prefix + 'maximum_temperature' in lookup and not lookup[prefix + 'maximum_temperature'].value:
                 break
-            records.append((lookup[prefix + 'sclk'], lookup[prefix + 'mclk']))
+            records.append([lookup[prefix + key] for key, _ in axes])
             index += 1
         if records:
             title, label = 'PowerPlay clock states', 'PowerPlay state index'
@@ -722,16 +744,26 @@ def curves(document: EditorDocument) -> list[RecordTable]:
                     'Voltage settings are available in the field tables.')
             sources = [binding for binding in document.bindings if binding.key.startswith('powerplay.')]
         else:
-            records = [(lookup['boot.sclk'], lookup['boot.mclk'])]
+            # The mach64 GX has one clock for each memory type.
+            axes += (('mclk_vram', 'Memory frequency with VRAM'), ('mclk_dram', 'Memory frequency with DRAM'))
+            axes = [(key, name) for key, name in axes if 'boot.' + key in lookup]
+            records = [[lookup['boot.' + key] for key, _ in axes]]
             title, label = 'Boot clocks', 'Boot clock'
             note = ('This BIOS has no active decoded PowerPlay states. Each point is a stored boot clock. '
                     'Clock edits automatically update the PLL initialization settings.')
             sources = [binding for binding in document.bindings if binding.key.startswith('boot.')]
         traces = [TableRow(name, [RecordCell(None, pair[axis], i)
                                           for i, pair in enumerate(records)], 100)
-                  for axis, name in ((0, 'Core frequency'), (1, 'Memory frequency'))]
+                  for axis, (_, name) in enumerate(axes)]
         result = [RecordTable(title, [], label, index_x=True,
-                              traces=traces, sources=sources, note=note)]
+                              traces=traces, sources=sources, note=note)] if records[0] else []
+        pixel_clocks = [binding for binding in document.bindings if binding.key.startswith('pll.source.')]
+        if pixel_clocks:
+            result.append(RecordTable(
+                'Pixel clock sources', [], 'Source', index_x=True, sources=pixel_clocks,
+                traces=[TableRow('Pixel clock', [RecordCell(None, binding, int(binding.key.rsplit('.', 1)[1]))
+                                                 for binding in pixel_clocks], 100)],
+                note='VGA modes select one of these clocks. Display Timings lists the modes.'))
         fan_points = [(lookup.get(f'features.fan.{index}.temperature'),
                        lookup.get(f'features.fan.{index}.duty')) for index in range(8)]
         if all(x is not None and y is not None for x, y in fan_points):

@@ -16,7 +16,7 @@ See [setup](../README.md#run). Run the launcher in a desktop terminal to see sta
 
 ## Edit
 
-**Overclocking** opens first unless only display settings are available. **Display Timings** shows supported refresh defaults, VESA timings, CRT modes of Rage and early Radeon cards and TV controls. **Tweaks** controls the [automatic adjustments](#automatic-edit-adjustments) and [Mac compatibility](mac.md).
+**Overclocking** opens first unless only display settings are available. **Display Timings** shows supported refresh defaults, VESA timings, CRT modes of Rage, older and early Radeon cards and TV controls. **Tweaks** controls the [automatic adjustments](#automatic-edit-adjustments) and [Mac compatibility](mac.md).
 
 On supported ATOM images, **Registers → Other fields** includes **Decompiled** groups. Delay literals in fully decoded routines are editable. Constants with unknown effects stay read-only.
 
@@ -72,7 +72,7 @@ The scope of spread-spectrum identifiers follows AMD's [ATOM BIOS definitions](h
 
 **Save JSON as…** stores the compressed ROM in `original`, its digest in `sha256` and changed values in `diffs`. Opening a project checks the digest and applies the stored edits without running new automatic adjustments. Older full-document exports and `export --fields` lists cannot be opened as projects.
 
-**Export ROM as…** writes a BIOS in `lossless` mode. The backend can round a requested value to a representable one. Reopen the ROM to check stored values. Both commands require a new filename.
+**Export ROM as…** writes a BIOS in `lossless` mode. For a BIOS [on two chips](early.md#bioses-on-two-chips), it writes two files. The backend can round a requested value to a representable one. Reopen the ROM to check stored values. Both commands require a new filename.
 
 Run the Qt checks with the [test ROMs](../README.md#tests) available. Set `RADEATION_CORPUS_REPORT` to a filename to save the decompiler test report.
 

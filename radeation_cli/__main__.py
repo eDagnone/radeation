@@ -73,12 +73,32 @@ def main(argv: Iterable[str] | None = None) -> int:
     replace.add_argument('output', type=Path)
     replace.add_argument('--timestamp', type=dt.datetime.fromisoformat)
     replace.add_argument('--force', action='store_true')
+    join = commands.add_parser('join', help='Join the even and odd halves of a 16-bit BIOS')
+    join.add_argument('halves', type=Path, nargs=2)
+    join.add_argument('output', type=Path)
+    split = commands.add_parser('split', help='Split a BIOS into its halves for cards with two BIOS chips')
+    split.add_argument('input', type=Path)
+    split.add_argument('even', type=Path)
+    split.add_argument('odd', type=Path)
+    for sub in (join, split):
+        sub.add_argument('--force', action='store_true')
     args = parser.parse_args(argv)
     try:
+        from . import early
+        if args.command in ('join', 'split'):
+            inputs = args.halves if args.command == 'join' else [args.input]
+            outputs = [args.output] if args.command == 'join' else [args.even, args.odd]
+            if len({path.resolve() for path in (*inputs, *outputs)}) < 3:
+                raise BiosError('Input and output must be different files')
+            data = [path.read_bytes() for path in inputs]
+            data = [early.join(*data)] if args.command == 'join' else early.split(*data)
+            for path, content in zip(outputs, data):
+                atomic_write(path, content, args.force)
+            return 0
         if args.command == 'inspect':
-            data = args.input.read_bytes()
+            data, _ = early.read(args.input)
             from . import mach64, rabit
-            for backend in (mach64, rabit):
+            for backend in (mach64, early, rabit):
                 if backend.supports(data):
                     print(json.dumps(dict(backend.inspect_layout(data), size=len(data),
                                           format=backend.SCHEMA), indent=2))
@@ -107,7 +127,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         from .engine import export_document
         from radeation_qt.document import EditorDocument
         if args.command == 'export':
-            doc = EditorDocument(export_document(args.input.read_bytes()))
+            doc = EditorDocument(export_document(early.read(args.input)[0]))
             if args.fields:
                 fields = {b.key: b.entry['value'] for b in doc.bindings if b.editable}
                 output = (json.dumps(fields, indent=2) + '\n').encode()
