@@ -9,7 +9,8 @@ try:
 except ModuleNotFoundError:
     raise unittest.SkipTest('Unicorn required')
 
-from radeation_cli import engine, mach64
+from radeation_cli import engine
+from radeation_cli.precombios import mach64
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 MCLK_FB_DIV, PLL_EXT_CNTL = 4, 11

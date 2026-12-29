@@ -4,10 +4,10 @@ from pathlib import Path
 import struct
 import unittest
 
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_descriptors import (assess_inputs, decode_descriptors, target_visited)
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.descriptors import (assess_inputs, decode_descriptors, target_visited)
 from radeation_cli.binary import Image
-from radeation_cli.atom_capabilities import supported
+from radeation_cli.atombios.capabilities import supported
 from tools.gcn_oracle.generate_atom_descriptor_cases import generate_cases
 from tools.gcn_oracle.verify_atom_decompile import execute
 

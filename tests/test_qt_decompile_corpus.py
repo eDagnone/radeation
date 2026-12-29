@@ -19,7 +19,9 @@ try:
 except ImportError:
     HAS_QT = False
 
-from radeation_cli import atom_command_fields, atom_decompile, combios_decompile, engine, modern
+from radeation_cli.atombios import command_fields as atom_command_fields, decompile as atom_decompile
+from radeation_cli.combios import decompile as combios_decompile
+from radeation_cli import engine, modern
 from radeation_qt.document import EditorDocument
 
 

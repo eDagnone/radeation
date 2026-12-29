@@ -2,16 +2,16 @@ from functools import lru_cache
 from pathlib import Path
 from unittest import TestCase
 
-from radeation_cli.atom_capabilities import supported
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_descriptors import decode_descriptors
-from radeation_cli.atom_disasm import disassemble_table
-from radeation_cli.atom_ir import Program
-from radeation_cli.atom_routine_summary import SummaryLimits, summarize_routine
+from radeation_cli.atombios.capabilities import supported
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.descriptors import decode_descriptors
+from radeation_cli.atombios.disasm import disassemble_table
+from radeation_cli.atombios.ir import Program
+from radeation_cli.atombios.routine_summary import SummaryLimits, summarize_routine
 from radeation_cli.binary import Image
 from tools.gcn_oracle.verify_atom_decompile import execute
 from tools.gcn_oracle.verify_ir_summaries import (compare_prediction, entry_bindings, predict,
-                                                raw_observations)
+                                                  raw_observations)
 
 
 ROOT = Path(__file__).resolve().parents[1]

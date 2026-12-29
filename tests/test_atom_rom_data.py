@@ -4,9 +4,9 @@ from pathlib import Path
 import unittest
 from typing import Any
 
-from radeation_cli.atom_decompile import decompile_rom, lift_table, render_program
-from radeation_cli.atom_ir import Function, Program
-from radeation_cli.atom_meaning import FunctionSummary, Meaning, ValueFact, analyze_meaning
+from radeation_cli.atombios.decompile import decompile_rom, lift_table, render_program
+from radeation_cli.atombios.ir import Function, Program
+from radeation_cli.atombios.meaning import FunctionSummary, Meaning, ValueFact, analyze_meaning
 
 
 ROM = Path(__file__).resolve().parents[1] / 'bios/R9290X.Asus.4096.140805.rom'

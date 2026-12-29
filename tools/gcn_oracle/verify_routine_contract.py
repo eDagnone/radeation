@@ -7,8 +7,8 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_routine_summary import SummaryLimits, expression_value, render_summary, summarize_routine
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.routine_summary import SummaryLimits, expression_value, render_summary, summarize_routine
 from tools.gcn_oracle.verify_atom_decompile import difference, execute, execution_difference, run_binary
 from tools.gcn_oracle.verify_ir_summaries import compare_prediction, entry_bindings, predict, raw_observations
 

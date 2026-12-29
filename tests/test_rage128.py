@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-from radeation_cli import crt_modes, engine, rage128
+from radeation_cli import crt_modes, engine
+from radeation_cli.precombios import rage128
 from radeation_cli.binary import BiosError
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'

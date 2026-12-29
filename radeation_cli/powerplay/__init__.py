@@ -569,7 +569,7 @@ def canonicalize_table(data: bytes) -> bytes:
 
 
 def constrain_powerplay(data, sections) -> None:
-    from ..atom_command_fields import constrain, gpio_voltage_domains
+    from ..atombios.command_fields import constrain, gpio_voltage_domains
 
     domains = gpio_voltage_domains(data)
     for section, shape in sections.items():

@@ -9,15 +9,15 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_descriptors import RawRange, decode_descriptors, target_visited
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.descriptors import RawRange, decode_descriptors, target_visited
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.atom_capabilities import capability, recognize, supported
-from radeation_cli.setting_expr import evaluate
-from radeation_cli.atom_clock_routines import routine_return, bind_reads, mode3_effects
-from radeation_cli.atom_setting_callers import caller_summaries
-from radeation_cli.atom_settings import (conditional_settings, explain_callers, explain_clock_callers,
-    observe_setting_writes, observe_clock_writes, render_settings, render_clock_callers, validate_profile, invocation_ancestry)
+from radeation_cli.atombios.capabilities import capability, recognize, supported
+from radeation_cli.atombios.setting_expr import evaluate
+from radeation_cli.atombios.clock_routines import routine_return, bind_reads, mode3_effects
+from radeation_cli.atombios.setting_callers import caller_summaries
+from radeation_cli.atombios.settings import (conditional_settings, explain_callers, explain_clock_callers,
+                                             observe_setting_writes, observe_clock_writes, render_settings, render_clock_callers, validate_profile, invocation_ancestry)
 from tools.gcn_oracle.generate_atom_descriptor_cases import generate_cases
 from tools.gcn_oracle.verify_clock_routines import check_mode3_static
 from tools.gcn_oracle.verify_atom_decompile import difference, execute, run_binary

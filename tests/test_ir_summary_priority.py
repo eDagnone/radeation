@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from radeation_cli.atom_routine_summary import SummaryLimits
+from radeation_cli.atombios.routine_summary import SummaryLimits
 from tests import test_ir_summary_contracts as contracts
 from tools.gcn_oracle.verify_ir_summaries import entry_bindings, predict, raw_observations
 

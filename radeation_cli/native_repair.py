@@ -4,7 +4,7 @@ The repair retains each command's sequential instruction prefix and packs
 commands in directory order when damaged commands force a rebuild.
 Unknown instructions other than the observed erased bytes are not repaired.
 """
-from .atom_disasm import decode_instruction
+from .atombios.disasm import decode_instruction
 from .binary import BiosError, Image
 
 

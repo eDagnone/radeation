@@ -126,7 +126,7 @@ def parse_features(data, *, atom, header, device_class, add, table):
 
 
 def _parse_fan(data, header, add, table) -> dict | None:
-    from .atom_disasm import decode_instruction
+    from .atombios.disasm import decode_instruction
 
     def word(offset):
         if offset < 0 or offset + 2 > data[2] * 512:
@@ -176,7 +176,7 @@ def _parse_fan(data, header, add, table) -> dict | None:
 
 
 def _parse_combios_fan(data, add, table) -> dict | None:
-    from .combios_power import fan_registers
+    from .combios.power import fan_registers
     fan = fan_registers(data)
     if fan is None:
         return None

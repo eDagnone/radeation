@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
     QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QScrollArea, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from radeation_cli.mach64 import memory_pll
+from radeation_cli.precombios.mach64 import memory_pll
 
 from .document import EditorDocument, FieldBinding, curves
 from .display import DisplayPage

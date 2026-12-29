@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from radeation_cli.atom_decompile import decompile_rom
+from radeation_cli.atombios.decompile import decompile_rom
 from tools.gcn_oracle.execute_atom_ir import Machine
 from tools.gcn_oracle.verify_atom_decompile import difference
 

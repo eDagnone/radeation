@@ -42,7 +42,8 @@ def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
 
 
 def export_document(data: bytes) -> dict:
-    from . import gcn_commands, gcn_tables, gcn_vram, atom_command_fields, memory_channels
+    from . import gcn_commands, gcn_tables, gcn_vram, memory_channels
+    from .atombios import command_fields as atom_command_fields
     if not supports(data):
         raise BiosError('Unsupported GCN PowerPlay/VRAM table revisions')
     image = Image(data)
@@ -227,7 +228,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     refreshed = export_document(output)
     from .gcn_tables import validate_edits
     validate_edits(baseline['fields'], refreshed['fields'])
-    from .atom_command_fields import constrain_fields
+    from .atombios.command_fields import constrain_fields
     changed = [pair for pair in zip(baseline['fields'], refreshed['fields']) if pair[0] != pair[1]]
     constraints = [dict(original) for original, _ in changed]
     constrain_fields(output, constraints)

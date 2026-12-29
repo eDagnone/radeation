@@ -153,7 +153,7 @@ def _schema_for(data: bytes, files: tuple[tuple, ...]) -> dict:
 # Exports, imports and edits revisit the same few images. Bytes cannot be modified by a caller.
 @lru_cache(maxsize=4)
 def _packed_schema(data: bytes, files: tuple[tuple, ...]) -> bytes:
-    from .atom_command_fields import append_legacy
+    from .atombios.command_fields import append_legacy
     from .identification import refresh_fields as refresh_identification
     from .memory_channels import append_legacy as append_channels
     from .vesa import append_fields
@@ -176,7 +176,8 @@ def _powerplay_document(data: bytes) -> dict | None:
 
 
 def export_document(data: bytes) -> dict:
-    from . import early, gcn, mach64, modern, rabit
+    from .precombios import early, mach64
+    from . import gcn, modern, rabit
     if mach64.supports(data):
         return mach64.export_document(data)
     if early.supports(data):
@@ -276,7 +277,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     baseline is export_document() of that ROM, for callers that already hold it.
     It decides what may change, so never take it from the document being imported.
     """
-    from . import early, gcn, mach64, modern, rabit
+    from .precombios import early, mach64
+    from . import gcn, modern, rabit
     if isinstance(document, dict) and document.get('format') == mach64.SCHEMA:
         return mach64.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
     if isinstance(document, dict) and document.get('format') == early.SCHEMA:

@@ -9,7 +9,8 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
-from radeation_cli import combios_startup, engine, mac, project as projects
+from radeation_cli.combios import startup as combios_startup
+from radeation_cli import engine, mac, project as projects
 from radeation_cli.memory_channels import is_channel_field
 
 
@@ -204,7 +205,8 @@ class EditorDocument:
         else:
             # The backend reconstructs authoritative permissions from the embedded ROM.
             rom = engine.import_document(document)
-            from radeation_cli import early, gcn, mach64, modern, rabit
+            from radeation_cli.precombios import early, mach64
+            from radeation_cli import gcn, modern, rabit
             decoder = {gcn.SCHEMA: gcn.source_bytes, modern.SCHEMA: modern.source_bytes,
                        rabit.SCHEMA: rabit.source_bytes, mach64.SCHEMA: mach64.source_bytes,
                        early.SCHEMA: early.source_bytes,
@@ -316,7 +318,7 @@ class EditorDocument:
 
     @classmethod
     def load(cls, path: str | Path) -> EditorDocument:
-        from radeation_cli import early
+        from radeation_cli.precombios import early
         path = Path(path)
         if path.suffix.lower() == '.json':
             return cls.from_project(json.loads(path.read_bytes()), path)
@@ -487,7 +489,7 @@ class EditorDocument:
         if not rom:
             outputs = {path: self.project_bytes()}
         elif self.halves:
-            from radeation_cli import early
+            from radeation_cli.precombios import early
             outputs = {path.with_stem(f'{path.stem}-{name}'): half
                        for name, half in zip(('even', 'odd'), early.split(outputs[path]))}
         if self.source_path in outputs:

@@ -6,9 +6,9 @@ import sys
 import unittest
 from typing import Any
 
-from radeation_cli.atom_decompile import decompile_rom, lift_table, render_program
-from radeation_cli.atom_ir import Function, Operation, Program
-from radeation_cli.atom_meaning import AccessFact, FunctionSummary, Meaning, analyze_meaning
+from radeation_cli.atombios.decompile import decompile_rom, lift_table, render_program
+from radeation_cli.atombios.ir import Function, Operation, Program
+from radeation_cli.atombios.meaning import AccessFact, FunctionSummary, Meaning, analyze_meaning
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,7 +108,7 @@ class MeaningTests(unittest.TestCase):
         self.assertEqual(len(explained.meaning.functions), 1)
         self.assertIn('Static meaning', render_program(explained))
         self.assertEqual(json.loads(json.dumps(explained.to_dict()))['meaning']['kind'], 'conditional-static-explanation')
-        result = subprocess.run([sys.executable, '-m', 'radeation_cli.atom_decompile', str(ROM),
+        result = subprocess.run([sys.executable, '-m', 'radeation_cli.atombios.decompile', str(ROM),
             '--table', '57', '--explain', '--format', 'json'], cwd=ROOT, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNotNone(json.loads(result.stdout)['meaning'])

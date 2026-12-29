@@ -9,7 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from radeation_cli.atom_decompile import decompile_rom
+from radeation_cli.atombios.decompile import decompile_rom
 
 
 def check_frame(summary: dict, frame: dict) -> tuple[list[dict], list[dict]]:

@@ -4,7 +4,8 @@ The driver is a PCI ROM image after the PC BIOS: Open Firmware code for PowerPC 
 """
 from pathlib import Path
 
-from . import mach64, rabit
+from .precombios import mach64
+from . import rabit
 from .binary import BiosError
 from .gcn import pci_images
 from .project import firmware_codec

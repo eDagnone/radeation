@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-from radeation_cli import combios, engine
+from radeation_cli.combios import scripts as combios
+from radeation_cli import engine
 from radeation_cli.binary import BiosError
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'

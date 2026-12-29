@@ -14,9 +14,9 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_ir import intrinsic, constant, variable
-from radeation_cli.atom_routine_summary import expression_value, summarize_routine
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.ir import intrinsic, constant, variable
+from radeation_cli.atombios.routine_summary import expression_value, summarize_routine
 from tools.gcn_oracle.verify_atom_decompile import difference, execute, run_binary
 
 

@@ -7,7 +7,8 @@ import struct
 import tempfile
 import unittest
 
-from radeation_cli import combios, combios_decompile, combios_power, engine
+from radeation_cli.combios import decompile as combios_decompile, power as combios_power, scripts as combios
+from radeation_cli import engine
 from radeation_cli.binary import BiosError
 from radeation_cli.gcn_fields import Fields
 from radeation_cli.rabit_integrity import normalize
@@ -15,7 +16,7 @@ from radeation_qt.document import EditorDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
-PROFILE_FILE = ROOT / 'radeation_cli/combios_profiles.json'
+PROFILE_FILE = ROOT / 'radeation_cli/combios/profiles.json'
 SAMPLES = ('R9700.R300.021024.rom', 'X550.RV370.256.050809.rom')
 RADEDIT_CLOCKS = ('ATI Radeon 9600 Pro__9600PRO_Sapphire_392-446mhz.VBI', 'ATI Radeon 9800 Pro__RAD9800.VBI')
 R300_CARD = re.compile(r'ATI (?:FireGL [XZ]1|Radeon 9[5-8]00)')

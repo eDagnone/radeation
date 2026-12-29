@@ -6,7 +6,7 @@ import unittest
 from collections.abc import Mapping
 from typing import Any
 
-from radeation_cli.atom_symbolic import analyze_rom
+from radeation_cli.atombios.symbolic import analyze_rom
 
 
 def command(body: str | bytes, ws: int = 8, ps: int = 0) -> bytes:

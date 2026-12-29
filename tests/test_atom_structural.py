@@ -3,11 +3,11 @@ from pathlib import Path
 import struct
 import unittest
 
-from radeation_cli.atom_capabilities import capability, supported
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_descriptors import DescriptorReport, decode_descriptors
-from radeation_cli.atom_settings import (conditional_settings, explain_callers, explain_clock_callers,
-    observe_setting_writes, observe_clock_writes, predict_settings)
+from radeation_cli.atombios.capabilities import capability, supported
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.descriptors import DescriptorReport, decode_descriptors
+from radeation_cli.atombios.settings import (conditional_settings, explain_callers, explain_clock_callers,
+                                             observe_setting_writes, observe_clock_writes, predict_settings)
 from radeation_cli.binary import Image
 from tools.gcn_oracle.generate_atom_descriptor_cases import generate_cases
 from tools.gcn_oracle.verify_atom_decompile import execute

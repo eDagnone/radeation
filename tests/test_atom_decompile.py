@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 import unittest
 
-from radeation_cli.atom_decompile import (decompile_rom, lift_table,
-    render_function, render_program, structure_function, validate_function, validate_render_plan)
-from radeation_cli.atom_ir import Expr, Function
+from radeation_cli.atombios.decompile import (decompile_rom, lift_table,
+                                              render_function, render_program, structure_function, validate_function, validate_render_plan)
+from radeation_cli.atombios.ir import Expr, Function
 from radeation_cli.binary import BiosError
 
 
