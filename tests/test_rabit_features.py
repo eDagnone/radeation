@@ -224,6 +224,18 @@ class FanCorpusTests(unittest.TestCase):
                 after = {field['path']: field['value'] for field in export_document(output)['fields']}
                 self.assertEqual(after, before | edits)
 
+    def test_fan_program_must_end_inside_the_pci_image(self) -> None:
+        from radeation_cli.engine import export_document
+        path = ROOT / 'bios/ATI Radeon X800 GTO__R480_sapphire_gto2limitededition.rom'
+        if not path.exists():
+            self.skipTest('ROM fixture absent')
+        data = bytearray(path.read_bytes())  # The checksum covers padding after the PCI image.
+        self.assertIn('features.fan.0.duty', {field['path'] for field in export_document(bytes(data))['fields']})
+        data[0xd935:0xd937] = b'\xcc\x08'
+        end = data[2] * 512
+        data[end - 1] = (data[end - 1] - sum(data[:end])) % 256
+        self.assertNotIn('features.fan.0.duty', {field['path'] for field in export_document(bytes(data))['fields']})
+
     def test_unknown_fan_programs_have_no_fan_fields(self) -> None:
         from radeation_cli.engine import export_document
         lm63, lm64 = 'ATI Radeon X1950 GT__sapphire_X1950GT.VBI', 'ATI Radeon X1950 XT__X1950XT_sapphire.VBI'

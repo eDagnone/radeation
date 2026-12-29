@@ -78,6 +78,10 @@ class ReaderTests(unittest.TestCase):
         function = resolve('66ff 08050003000000 2d094200 0224001c00 5b 7a0500 10203040 ff')
         self.assertEqual([s['classification'] for s in function.unread_spans], ['unknown'])
 
+    def test_a_read_past_the_end_leaves_the_data_unknown(self) -> None:
+        function = resolve('66ff 0204001100 5b 7a0200 7856')  # MOVE PS0, ID[0x11], a dword.
+        self.assertEqual([(s['raw'], s['classification']) for s in function.unread_spans], [('7856', 'unknown')])
+
 
 @unittest.skipUnless(all((BIOS / name).exists() for name in CORPUS), 'ROM fixtures absent')
 class CorpusTests(unittest.TestCase):

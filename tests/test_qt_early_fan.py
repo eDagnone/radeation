@@ -86,6 +86,8 @@ class EarlyFanQtTests(unittest.TestCase):
         document = EditorDocument.load(ROOT / 'bios/ATI Radeon X700__Sapphire_X700_398-500mhz_256mb.VBI')
         document.set_values({'features.fan.6.duty': 80})
         self.assertFalse(fan_curve_falls(document))
+        document.set_values({'features.fan.7.temperature': 1})
+        self.assertTrue(fan_curve_falls(document))
 
 
 if __name__ == '__main__':

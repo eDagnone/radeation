@@ -141,7 +141,7 @@ def _parse(data) -> tuple:
                         if max(offset, item['offset']) < min(offset + width, item['offset'] + item['size']):
                             raise BiosError('Display or integrity table overlaps another ATOM table')
             from .rabit_features import parse_fan
-            fan = parse_fan(data, header, add, table)
+            fan = parse_fan(data[:size], header, add, table)
             if fan:
                 features['fan'] = fan
         else:

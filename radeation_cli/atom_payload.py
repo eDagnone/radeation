@@ -135,7 +135,7 @@ class _Explorer:
         self.spans = tuple((origin + start, origin + end) for start, end in spans)
         self.reads: set[Read] = set()
         self.open: set[int] = set()  # Bases of walks that only the extent of the data stopped.
-        self.lost = False  # Whether a pointer to this table's data became unknown.
+        self.lost = False  # Whether some reads of the data could not be recorded.
         self.bases = {origin + i['operands'][1]['value'] for i in self.code[root].values()
                       if i['name'] == 'ADD' and _is_pointer(i['operands'][0]) and i['operands'][1]['space'] == 'IMM'
                       and self.end(origin + i['operands'][1]['value'])}
@@ -216,6 +216,8 @@ class _Explorer:
             if start + size <= self.end(start):
                 self.reads.add(Read(start - self.origin, size, stack[-1][0], instruction['offset'],
                                     state.base - self.origin, state.bounded))
+            elif self.end(start):
+                self.lost = True  # The read ends past the data.
         return self.full(state, stack, operand).extract(operand['low'], operand['bits'])
 
     def store(self, state: State, stack: tuple, operand: dict, value: Value) -> State:

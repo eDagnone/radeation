@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from radeation_cli import gcn
 from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.binary import BiosError
+from radeation_cli.binary import BiosError, Image
+from radeation_cli.memory_channels import _command
 from radeation_cli.shader_limits import DOUBLE, ENGINES, UNITS, limits, shaders
 from tools.gcn_oracle.execute_atom_ir import Machine
 
@@ -27,7 +28,7 @@ class Shaders(Machine):
         self.fuses, self.user, self.registers = fuses, [0] * ENGINES, {}
 
     def call(self, index: int, *args) -> None:
-        if index in (0, 32):  # The others wait for the hardware, and do not use these registers.
+        if index in (0, 20, 32, 35):  # The others wait for the hardware, and do not use these registers.
             super().call(index, *args)
 
     def engines(self) -> list[int]:
@@ -113,6 +114,11 @@ class ShaderLimitTests(unittest.TestCase):
                 at = data.index(start) + offset
                 data[at:at + len(value)] = value
                 self.assertEqual(limits(entries(bytes(data))), [])
+        for path in (TONGA, HAWAII):  # Table 35 leaves register block 1 selected.
+            data = bytearray(path.read_bytes())
+            offset, code = _command(Image(bytes(data)), 35)
+            data[offset + len(code) - 3] = 1
+            self.assertEqual(limits(entries(bytes(data))), [])
         for path in (TONGA, HAWAII):  # The delay is editable, and must not hide the limit.
             data = bytearray(path.read_bytes())
             data[data.index(start) + 4] += 1

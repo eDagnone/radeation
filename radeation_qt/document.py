@@ -725,10 +725,10 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
 
 
 def fan_curve_falls(document: EditorDocument) -> bool:
-    """Whether edits make the temperature or duty fall from one point of an early fan curve to the next."""
+    """Whether edits make the temperature or duty of an early fan curve fall, or fall further, from one point to the next."""
     for name in ('temperature', 'duty'):
         points = [b for index in range(8) if (b := document.by_key.get(f'features.fan.{index}.{name}'))]
-        if any(a.value > b.value and a.original <= b.original for a, b in zip(points, points[1:])):
+        if any(a.value - b.value > max(0, a.original - b.original) for a, b in zip(points, points[1:])):
             return True
     return False
 

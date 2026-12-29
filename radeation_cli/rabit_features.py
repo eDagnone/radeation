@@ -137,7 +137,7 @@ _FAN_WRITE = re.compile(_FAN_WRITE, re.DOTALL)
 
 def parse_fan(data, header, add, table) -> dict | None:
     """Add the LM63 or LM64 fan curve that SpeedFanControl of X700 to X1950 cards writes over I2C."""
-    size = data[2] * 512
+    size = min(data[2] * 512, len(data))
 
     def word(offset):
         return int.from_bytes(data[offset:offset + 2], 'little') if offset + 2 <= size else 0

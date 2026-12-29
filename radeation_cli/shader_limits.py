@@ -35,6 +35,9 @@ _DOUBLE = re.compile(_START + re.escape(bytes.fromhex(
 def append_fields(image: Image, fields: Fields) -> None:
     start, code = _command(image, 0)
     group = 'Shader limits (experimental)'
+    # Table 35 runs just before the limit. It must end by selecting register block 0, which holds the registers below.
+    if not _command(image, 35)[1].endswith(b'\x3a\x00\x00\x5b'):
+        return
     match = _HARVEST_CALL.match(code, 4)
     if match and hashlib.sha256(_command(image, 32)[1]).hexdigest() == _HARVEST:
         field = fields.add(UNITS, group, 'Compute units per shader engine', start + match.start(1), 1,
