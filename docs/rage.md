@@ -16,7 +16,7 @@ These BIOSes predate the COMBIOS tables of Radeon cards. Radeation edits their d
 | Rage II+DVD 113-40109, Rage II 109-37900 and 113-38500 | One shared clock, shown as the memory clock | All except tCL |
 | Rage II ARS2D | Memory. The core runs at 3/4 of the memory clock | All except tCL |
 | Original 3D Rage, 264VT | One shared clock, shown as the memory clock | tRP, tRCD, tRAS, tRFC, tREFI |
-| 264CT | Read-only | None |
+| 264CT | One shared clock, shown as the memory clock, and the pixel clock sources of VGA modes | tRC, tREFI |
 
 tCL is read-only on Rage II, IIC, XL and Mobility because the location of the matching memory mode register setting is unknown. On Rage Pro and Rage 128, an edit changes both.
 
@@ -27,7 +27,7 @@ All of them also have:
 - **VGA fonts**, 8x8 and 8x16.
 - **Subsystem IDs**, except on Rage II 109-37900 and 113-38500 and older chips, whose header has none. Some BIOSes write these to the card if the board does not set its own.
 
-The mach64 GX and CX, which predate the Rage, are not supported. Neither are VLB and ISA cards. In the test set, the Rage 128 Pro GL, All-in-Wonder 128, Mobility M3 and Mobility M4 BIOSes have TV output settings. No mach64 BIOS in the set has TV settings that its code uses.
+For the mach64 GX and CX and for older cards, see [ATI cards from before the Rage](early.md). In the test set, the Rage 128 Pro GL, All-in-Wonder 128, Mobility M3 and Mobility M4 BIOSes have TV output settings. No mach64 BIOS in the set has TV settings that its code uses.
 
 ### Tested chips
 
@@ -76,6 +76,8 @@ The extended range reproduces the "118MHzFix" BIOS in the [Rage Pro overclocking
 The ARS2D BIOS runs the core at 1/4 and the memory at 1/3 of one PLL output. At power-on it sets 62 and 83 MHz. After a power-state change it passes the memory clock to a routine that expects the core clock, which raises them to 83 and 110 MHz. Editing the memory clock also corrects this, so the BIOS keeps the requested clocks.
 
 The Rage XL BIOS lists a core clock of 80 MHz but sets 84 MHz, which is 4/3 of its 63 MHz memory clock. A memory clock edit updates the listed core clock to that ratio.
+
+The 264CT BIOS limits its clock to 40.74 to 81.46 MHz. In one of the two tested BIOSes, the frequency table for drivers lists 50.5 MHz, but the power-on code sets 54.1 MHz. Edits change the clock that the code sets. They leave reduced clocks for some modes and chip revisions unchanged.
 
 The Rage Mobility BIOS lists a core clock of 83 MHz and sets 2/3 of the memory clock, which is 83.3 MHz at 125 MHz. An edit updates the listed core clock.
 

@@ -176,9 +176,13 @@ def _powerplay_document(data: bytes) -> dict | None:
 
 
 def export_document(data: bytes) -> dict:
-    from . import gcn, mach64, modern, rabit
+    from . import early, gcn, mach64, modern, rabit
     if mach64.supports(data):
         return mach64.export_document(data)
+    if early.supports(data):
+        return early.export_document(data)
+    if early.half(data):
+        raise BiosError(f'This is the {early.half(data)} half of a 16-bit BIOS. Join it with the other half')
     if rabit.supports(data):
         return rabit.export_document(data)
     if modern.supports(data):
@@ -272,9 +276,11 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     baseline is export_document() of that ROM, for callers that already hold it.
     It decides what may change, so never take it from the document being imported.
     """
-    from . import gcn, mach64, modern, rabit
+    from . import early, gcn, mach64, modern, rabit
     if isinstance(document, dict) and document.get('format') == mach64.SCHEMA:
         return mach64.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
+    if isinstance(document, dict) and document.get('format') == early.SCHEMA:
+        return early.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
     if isinstance(document, dict) and document.get('format') == rabit.SCHEMA:
         return rabit.import_document(document, save_mode=save_mode, timestamp=timestamp, baseline=baseline)
     if isinstance(document, dict) and document.get('format') == modern.SCHEMA:

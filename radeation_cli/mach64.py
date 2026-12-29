@@ -4,7 +4,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 
-from . import combios_controls, crt_modes
+from . import combios_controls, crt_modes, vga_modes
 from .binary import BiosError
 from .gcn import encode_field
 from .gcn_fields import Fields
@@ -50,6 +50,13 @@ MOBILITY_FIFO = re.compile(rb'\xf6\xe4\xba(..)\x2e\x80\x3e..\0\x74(?:\x03\xba(..
 MOBILITY_RESUME = re.compile(rb'\xbb(..)\x2e\x8a\x0e..\x80\xe1\x07\xe8(?P<entry>..)', re.DOTALL)
 # 3D Rage and 264VT: one PLL, whose routine selects the output divider.
 SINGLE_CLOCK = re.compile(rb'\xb8\0\x2c\xe8..\xbb(?P<mclk>..)\xe8(?P<memory>..)\xb8\x0b\x14\xe8', re.DOTALL)
+# 264CT: a routine sets the only PLL. Mode sets call it again if bit 0 of AL allows the full clock.
+CT_CLOCK = re.compile(rb'\x53(?:\xbb..)?\xbb(?P<mclk>..)\xe8(?P<memory>..)\x5b', re.DOTALL)
+CT_LATER = re.compile(rb'\xbb(?P<mclk>..)(?:[\xe8\xeb]|\xa8\x01[\x74\x75])', re.DOTALL)
+# Pixel clocks of the 264CT: the 4 entries that the BIOS loads at power-on, and their limits. The 16 for VGA modes follow.
+CT_SOURCES = re.compile(rb'\xbb(?P<table>..)\xb9\x04\0\x53\x51\x2e\x8b\x1f\xe8', re.DOTALL)
+CT_SOURCE_LIMITS = re.compile(rb'\x81\xfb(?P<minimum>\xfa\x03)\x77.{1,20}?\x81\xfb(?P<maximum>..)\x72\x03\xbb(?P=maximum)', re.DOTALL)
+CT_REGISTERS = re.compile(rb'\xec\x52(?P<b0>..)\xec\x66', re.DOTALL)
 # Start of the routines that set one PLL: limit BX to the PLL range, then call the feedback calculation.
 # Some halve BX first, always or if PLL_EXT_CNTL selects a feedback multiplier of 4. Some first reset the PLL.
 SET_PLL = re.compile(rb'(?:\xb0\x2c\xe8..\xa8\x08\x74\x02\xd1\xeb|(?P<half>(?:\x2e\xf6\x06..\x08\x74\x02)?\xd1\xeb))?'
@@ -109,6 +116,12 @@ VT_TIMINGS = (
      'On EDO and DRAM cards, bit 1 of the value selects 2 instead of 3 RAS cycles and bit 0 2 instead of 3 CAS cycles.'),
     ('trcd', 'tRCD', 'b0', 7, 2, ('4 cycles', '3 cycles', '2 cycles', '1 cycle'), 'Used by SDRAM cards.'),
     ('tras', 'tRAS', 'b0', 14, 2, ('4 cycles', '3 cycles', '6 cycles', '5 cycles'), 'Used by SDRAM cards.'),
+)
+# ATI's guide for the 264CT. The BIOS sets the low byte from the detected memory.
+CT_TIMINGS = (
+    ('trc', 'tRC', 'b0', 9, 2, ('7 cycles', '6 cycles, faster CAS', '6 cycles, faster RAS', '5 cycles'),
+     'Length of a memory cycle outside page mode.'),
+    ('trefi', 'tREFI', 'b0', 11, 2, (), 'Refresh rate. A higher value refreshes the memory more often.'),
 )
 
 
@@ -223,6 +236,24 @@ def _find_single_clock(image, table: int) -> dict | None:
                 extendable=False)
 
 
+def _find_ct_clock(image, table: int) -> dict | None:
+    found = [match for match in CT_CLOCK.finditer(image) if SET_PLL.match(image, _target(image, match.start('memory') - 1))]
+    if len(found) != 1:
+        return None
+    code = SET_PLL.match(image, _target(image, found[0].start('memory') - 1))
+    if code['half'] or not _calculates_feedback(image, table, _target(image, code.start('feedback') - 1)):
+        return None
+    clock = found[0]['mclk']
+    # The frequency table for drivers can have other clocks. Lower clocks for some chips and modes stay unchanged.
+    # The routine itself contains its limits, which can equal the clock.
+    first = found[0].start('mclk')
+    mclk = [first] + [match.start('mclk') for match in CT_LATER.finditer(image) if match['mclk'] == clock
+                      and match.start('mclk') != first and not code.start() <= match.start() < code.end()]
+    mclk += [offset for offset in (table + 16, table + 18) if image[offset:offset + 2] == clock]
+    return dict(sclk=[], mclk=mclk, core=[], core_ratio=[1, 1], minimum=_u16(code['minimum'], 0) + 1, sclk_maximum=0,
+                mclk_maximum=_u16(code['limit'], 0), extendable=False)
+
+
 def _find_mobility_clock(image, table: int) -> dict | None:
     match, fifo = (list(pattern.finditer(image)) for pattern in (MOBILITY_CLOCK, MOBILITY_FIFO))
     restore = [found for pattern in (MOBILITY_RESTORE, MOBILITY_RESTORE_VARIABLE) for found in pattern.finditer(image)]
@@ -266,7 +297,8 @@ def _find_clocks(image, table: int) -> dict | None:
     """Find every copy of the engine and memory clocks. Return None for unknown clock code."""
     found = [*CLOCKS.finditer(image), *XL_SCRIPT_CLOCK.finditer(image)]
     if len(found) != 1:
-        return None if found else _find_single_clock(image, table) or _find_mobility_clock(image, table)
+        return None if found else (_find_single_clock(image, table) or _find_mobility_clock(image, table)
+                                      or _find_ct_clock(image, table))
     match = found[0]
     shared = match.re is XL_SCRIPT_CLOCK or match['sclk'] is None
     # One PLL can also run the core at 1/4 and the memory at 1/3 of its output. BX is then the core clock.
@@ -353,6 +385,9 @@ def _find_timings(image, device: int) -> dict | None:
     if len(lists) == 1 and device in RAGE_II | {MACH64_VT}:
         found = lists[0]
         return layout('vt', [(found.start(), len(found[0]))], registers(found, '' if found['b0'] else 'vt_', ('b0', 'b2')))
+    lists = list(CT_REGISTERS.finditer(image))
+    if len(lists) == 1 and device == MACH64_CT:
+        return layout('ct', [(lists[0].start(), len(lists[0][0]))], registers(lists[0], names=('b0',)))
     # Offsets of MEM_CNTL, EXT_MEM_CNTL and the memory type of each memory configuration
     entries = []
     if device in RAGE_XL:
@@ -410,7 +445,8 @@ def _parse(data) -> tuple[dict, list[dict]]:
         offsets = clocks[key] if clocks else []
         reason = (unknown if not clocks else 'The core runs at {}/{} of the memory clock'.format(*clocks['core_ratio']) if clocks['core']
                   else 'The core uses the memory clock')
-        item = add('boot.' + key, 'Boot clocks', name, offsets or [table + column], unit='10 kHz',
+        shown = clocks['mclk'][:1] if clocks and not clocks['core'] else [table + column]
+        item = add('boot.' + key, 'Boot clocks', name, offsets or shown, unit='10 kHz',
                    editable=bool(offsets), **({} if offsets else dict(reason=reason)),
                    description='Clock set at power-on. The PLL rounds it to steps of about 0.5 MHz.' if offsets else None)
         if offsets:
@@ -423,7 +459,7 @@ def _parse(data) -> tuple[dict, list[dict]]:
                                'Use it for memory clocks above 118 MHz: below that, the PLL runs under the '
                                'frequency range that this BIOS uses for its pixel clocks.')
         item['allowed_values'] = [0, 1]
-    definitions = dict(ii=TIMINGS, pro=TIMINGS + PRO_TIMINGS, vt=VT_TIMINGS, xl=XL_TIMINGS)[timings['kind']] if timings else ()
+    definitions = dict(ii=TIMINGS, pro=TIMINGS + PRO_TIMINGS, vt=VT_TIMINGS, xl=XL_TIMINGS, ct=CT_TIMINGS)[timings['kind']] if timings else ()
     for registers in timings['sets'] if timings else ():
         prefix, group = 'memory', 'Memory timings'
         if 'type' in registers:
@@ -454,6 +490,16 @@ def _parse(data) -> tuple[dict, list[dict]]:
                 description='Some BIOSes write this ID to the card at power-on if the board does not set one.')
     maximum = _u16(image, table + 4)
     add('pll.maximum_pixel_clock', 'PLL', 'Maximum pixel clock', [table + 4], unit='10 kHz', editable=False)
+    sources, limits = vga_modes.find_sources(image, CT_SOURCES, 32), list(CT_SOURCE_LIMITS.finditer(image))
+    if device == MACH64_CT and sources and len(limits) == 1:
+        # The power-on entries are the first ones of the table.
+        early = {f'pll.source.{index}': sources['table'] - 32 + 2 * index for index in range(4)}
+
+        def add_source(path, group, name, offset, size, **kwargs) -> dict:
+            copy = [early[path]] if path in early and _u16(image, early[path]) == _u16(image, offset) else []
+            return add(path, group, name, [offset] + copy, size, **kwargs)
+
+        vga_modes.add_sources(sources, add_source, _u16(limits[0]['minimum'], 0) + 1, _u16(limits[0]['maximum'], 0))
     modes = crt_modes.find_mach64(image)
     controls = combios_controls.discover_display(image, size)
 
@@ -545,7 +591,9 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     if 'boot.mclk_divider' in changed:
         _set_range(result, clocks, extended=not result[clocks['divider']])
     result[-1] = (result[-1] - sum(result)) & 255
-    output = bytes(result) + data[size:]
+    # Some dumps of larger chips hold the BIOS twice.
+    copies = 2 if data[size:2 * size] == data[:size] else 1
+    output = bytes(result) * copies + data[copies * size:]
     refreshed = export_document(output)
     for field in refreshed['fields']:
         # The memory clock range decides the maximum clock, so check the clocks against the new BIOS.

@@ -9,7 +9,7 @@ from radeation_cli.binary import BiosError
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 RAGE_PRO = 'video__mach64__ragepro_agp_113-49801-101_1998.bin'
 CLOCKS = {  # Core and memory clocks, and whether each can be edited.
-    'ATI Mach64 (PCI) (113-32103-102) (1995-08-03) (MX27C512).bin': (5650, 5650, False, False),
+    'ATI Mach64 (PCI) (113-32103-102) (1995-08-03) (MX27C512).bin': (5650, 5650, False, True),
     'video__mach64__3d_rage.bin': (5800, 5800, False, True),
     'video__mach64__atimach64vt2pci.bin': (6300, 6300, False, True),
     'ATI 3D Rage II (PCI) (109-37900-00) (1996-11-06) (ST M27C512).BIN': (6700, 6700, False, True),
@@ -94,9 +94,10 @@ class Mach64Tests(unittest.TestCase):
                                  (sclk_editable, mclk_editable))
                 self.assertEqual(engine.import_document(engine.export_document(data)), data)
                 if mclk_editable:
-                    output = edit(data, mclk=11000)
+                    clock = min(11000, found['boot.mclk']['maximum'])  # The 264CT stops at 81.46 MHz.
+                    output = edit(data, mclk=clock)
                     self.assertEqual(sum(output[:output[2] * 512]) % 256, 0)
-                    self.assertEqual(fields(output)['boot.mclk']['value'], 11000)
+                    self.assertEqual(fields(output)['boot.mclk']['value'], clock)
                     # No constant that sets the old clock may remain.
                     old = mclk.to_bytes(2, 'little')
                     for code in (*(b'\xbb' + old + jump for jump in (b'\xb1', b'\xe9', b'\xeb')), b'\xba' + old + b'\xf7\xe2'):
@@ -104,6 +105,20 @@ class Mach64Tests(unittest.TestCase):
                     if name.startswith('video__mach64__ragexl'):
                         continue  # An edit also corrects the listed core clock.
                     self.assertEqual(edit(output, mclk=mclk), data)
+
+    def test_264ct(self) -> None:
+        data = (BIOS / 'video__mach64__mach64-68b110b8cddfd546595673.bin').read_bytes()
+        found = {path: field['value'] for path, field in fields(data).items()}
+        # The clocks in the frequency table for drivers (50.50 MHz) are not those that this BIOS sets.
+        self.assertEqual((found['boot.sclk'], found['boot.mclk'], found['memory.timings.trc'], found['pll.source.1']),
+                         (5410, 5410, 2, 2832))
+        values = {'boot.mclk': 6000, 'memory.timings.trc': 3, 'pll.source.1': 3000}
+        output = edit_paths(data, values)
+        found = fields(output)
+        self.assertEqual({path: found[path]['value'] for path in values}, values)
+        self.assertEqual(found['boot.sclk']['value'], 6000)
+        self.assertEqual(output[0x8000:], output[:0x8000])  # This dump holds the BIOS twice.
+        self.assertEqual(edit_paths(output, {'boot.mclk': 5410, 'memory.timings.trc': 2, 'pll.source.1': 2832}), data)
 
     def test_rage_mobility_clock(self) -> None:
         for name in MOBILITY:

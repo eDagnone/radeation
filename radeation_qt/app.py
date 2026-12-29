@@ -67,7 +67,7 @@ class MainWindow(QMainWindow):
     def open_dialog(self) -> None:
         if not self.confirm_discard():
             return
-        path, _ = QFileDialog.getOpenFileName(self, 'Open BIOS / JSON', str(Path.cwd() / 'bios'), 'BIOS and JSON (*.rom *.bin *.json);;All files (*)')
+        path, _ = QFileDialog.getOpenFileName(self, 'Open BIOS / JSON', str(Path.cwd() / 'bios'), 'BIOS and JSON (*.rom *.bin *.vbi *.json);;All files (*)')
         if path:
             self.open_path(path)
 
@@ -223,8 +223,8 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            self.document.save(path, rom)
-            self.statusBar().showMessage(f'Saved {path}')
+            files = self.document.save(path, rom)
+            self.statusBar().showMessage('Saved ' + ' and '.join(map(str, files)))
         except Exception as error:
             QMessageBox.critical(self, 'Save failed', str(error))
 
