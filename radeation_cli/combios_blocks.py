@@ -514,7 +514,7 @@ def extra_scripts(native: Native, scripts: Iterable[Script], tables: Iterable[di
         limit = next((at for at in range(start, min(start + 128, end or len(data))) if at in used), 0)
         found = []
         while limit - start >= 6 and start not in native.references:
-            for kind in dict.fromkeys((script.kind, 'mmio', 'pll', 'ram')):
+            for kind in sorted(('mmio', 'pll', 'ram'), key=lambda kind: kind != script.kind):
                 candidate = decode_script(data, start, kind, end=limit, name=f'{kind}_unused_{start:04x}',
                                           delay_size=mmio_delay_size(data) or 4)
                 if candidate.terminated and len(candidate.instructions) > 1 and (

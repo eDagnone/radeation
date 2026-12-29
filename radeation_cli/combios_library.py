@@ -78,6 +78,8 @@ def _install(native: Native, record: bytes, how: _Copy) -> bytes:
     if how.relocation:
         scripts, size, pointer, base = how.relocation
         table = scripts + _word(result, size)
+        if table > 0xffff:
+            raise BiosError(f'The memory clock table of a script set would be at {table:#x}')
         result[pointer:pointer + 2] = table.to_bytes(2, 'little')
         while table + 5 < len(result) and result[table] != 0xff:
             if result[table] == 1:

@@ -166,6 +166,17 @@ class CorpusTests(unittest.TestCase):
             self.assertTrue(all(script['terminated'] for script in entry['scripts']))
         self.assertIsNone(combios_decompile.decompile(self.image(X550))['library'])
 
+    def test_damaged_script_set(self) -> None:
+        data = bytearray(self.image(T2))
+        copied = combios_library._find_copy(Native(data))
+        entry = combios_library.START + 0x32c4 + 2  # Set 1
+        start = combios_library.START + int.from_bytes(data[entry:entry + 2], 'little')
+        at = start + copied.relocation[1] - copied.target
+        data[at:at + 2] = b'\xff\xff'
+        result = combios_decompile.decompile(data)
+        self.assertNotIn(1, [item['id'] for item in result['library']['script_sets']])
+        self.assertTrue(any('memory clock table' in message for message in result['diagnostics']))
+
     @unittest.skipIf(Uc is None, 'Unicorn required')
     def test_script_sets_are_installed_like_the_bios_does_it(self) -> None:
         checked = 0
