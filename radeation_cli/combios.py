@@ -295,8 +295,12 @@ def discover(data: bytes) -> tuple[list[Script], list[str]]:
     return scripts, diagnostics
 
 
-def disassemble(data: bytes) -> dict:
+def disassemble(data: bytes, *, native_code: bool = False) -> dict:
+    from .combios_lift import Lifter
+    from .combios_native import Native
     scripts, diagnostics = discover(data)
+    native = Native(data)
+    scripts += native.scripts(scripts)
     decoded = []
     for script in scripts:
         record = asdict(script)
@@ -304,11 +308,14 @@ def disassemble(data: bytes) -> dict:
             start = instruction['offset']
             instruction['raw'] = data[start:start + instruction['size']].hex()
         decoded.append(record)
-    return dict(format='atombios-combios-disassembly-v1',
-                source_sha256=hashlib.sha256(data).hexdigest(),
-                native_profile=native_profile(data),
-                semantics='COMBIOS stream encodings; native effects depend on the interpreter profile. Hardware execution is not simulated',
-                scripts=decoded, diagnostics=diagnostics)
+    result = dict(format='atombios-combios-disassembly-v1',
+                  source_sha256=hashlib.sha256(data).hexdigest(),
+                  native_profile=native_profile(data),
+                  semantics='COMBIOS stream encodings; native effects depend on the interpreter. Hardware execution is not simulated',
+                  scripts=decoded, diagnostics=diagnostics)
+    if native_code:
+        result['native'] = Lifter(native, scripts).routines()
+    return result
 
 
 def cli(argv: Sequence[str] | None = None) -> int:
@@ -316,15 +323,16 @@ def cli(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('operation', choices=('disasm', 'decompile'))
     parser.add_argument('input', type=Path)
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--native', action='store_true', help='also list the x86 code of the BIOS')
     args = parser.parse_args(argv)
     try:
         data = args.input.read_bytes()
         from .combios_decompile import decompile, format_disassembly, format_decompilation
         if args.operation == 'decompile':
-            result = decompile(data)
+            result = decompile(data, native_code=args.native)
             rendered = format_decompilation(result)
         else:
-            result = disassemble(data)
+            result = disassemble(data, native_code=args.native)
             rendered = format_disassembly(result)
         print(json.dumps(result, indent=2) if args.json else rendered)
         return 0

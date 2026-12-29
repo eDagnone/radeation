@@ -1,6 +1,6 @@
 # COMBIOS analysis and editing
 
-The COMBIOS decoder reads the initialization streams in supported early Radeon BIOS images. The decompiler lifts their operations into ordered register assignments, masked updates, delays and waits. Every operation retains its ROM offset.
+The COMBIOS decompiler reads early Radeon BIOS images, from the Radeon 7200 to the X600. It turns the initialization scripts into register assignments, delays and waits, shows the order in which the BIOS runs them, decodes the data tables, and can list the x86 code as pseudocode. Every line keeps its ROM offset.
 
 ## Run the analysis
 
@@ -10,11 +10,27 @@ Run these commands from the repository root with your own COMBIOS image.
 python -m radeation_cli combios disasm input.rom
 python -m radeation_cli combios decompile input.rom
 python -m radeation_cli combios decompile input.rom --json
+python -m radeation_cli combios decompile input.rom --native
 ```
+
+`--native` also lists the x86 code. It works with `disasm` too, which then shows the instructions instead of pseudocode.
 
 Disassembly includes raw instruction bytes, operand addresses and separate MMIO, I/O and PLL spaces. JSON includes the source SHA-256 and matched native interpreter profile.
 
-Decompilation includes source-mapped pseudocode, per-script known register bits and recovered literal parameters. For example, the R9700 PLL initialization contains:
+`decompile` prints these parts:
+
+| Part | Contents |
+| --- | --- |
+| Startup | The scripts in the order in which the BIOS code runs them |
+| Scripts | Register writes with register names, delays in microseconds, and waits |
+| x86 code | With `--native`, one function for each routine |
+| Tables | Every table that the header or the code points to |
+| Panel library | On ThinkPads, the settings of each panel and the alternative scripts |
+| Power | [Voltage and power tables](#voltage-and-power-tables) |
+| Parameters | Values that the editor can change |
+| Coverage | How many bytes of the file are code, scripts, tables and so on |
+
+JSON has the same parts, the known bits of each register after each script, and the location of every region. For example, the R9700 PLL initialization contains:
 
 ```c
 /* ROM 0x0521 */ pll[MCLK_MISC] = 0x00003000;
@@ -87,25 +103,74 @@ These fields are editable in **Registers → PowerPlay**, unless noted:
 
 The PowerPlay, thermal controller and pin polarity layouts follow Linux's `radeon_combios.c`. The memory clock layout comes from comparing its values with the registers that the initialization scripts of the same images write. None of these edits have been checked on a real card.
 
+## Startup order
+
+The output starts with a list like this one from the X550:
+
+```c
+void startup_scripts() {  /* The order in which the BIOS code runs scripts. */
+  asic_init_1();  /* called at 0x083d */
+  pll_init();  /* called at 0x0851 */
+  asic_init_2();  /* called at 0x088e */
+```
+
+The order comes from following the x86 code from the entry point. `on some branches only` marks a script that the code can skip, and `in a loop` one that it can run again. The BIOS of some cards runs the RAM reset once for each memory size that it tries.
+
+Scripts named `mmio_native_...` or `ram_native_...` have no directory entry. Only the code points to them. `mmio_header_56` is a script that only the header points to, for drivers.
+
+Three images in the test set were read from memory after startup. Their code had already removed calls that run once, so scripts are missing from the list. A message says so.
+
+## Tables
+
+The decompiler decodes every table that the header points to, such as connectors, monitor timings, PLL limits, TV and panel data. It also decodes tables that only the code points to: the VBE information blocks, TV encoder modes, GPIO lines for monitor detection, and the INT 10h state tables. Bytes with no known meaning are listed as `unknown`.
+
+Most layouts come from Linux's `radeon_combios.c`. The others come from the instructions that read the table.
+
+## Panel library of ThinkPads
+
+ThinkPad images continue after 64 KB with a panel library. The BIOS code uses it in two ways:
+
+- It asks the system BIOS for the number of the panel, and copies the settings of that panel over its own LCD table.
+- It picks one of up to 16 script sets. Strap pins of the chip, the system BIOS or both decide which one. It then copies the set over its own clocks and initialization scripts.
+
+So the scripts at the start of these images are not always the ones that run. The decompiler shows each set with its core and memory clock, and lists only the scripts that differ from earlier ones. The editor does not change the library.
+
 ## Supported analysis
 
-The decoder follows directory pointers and bounds every stream by the next known table or the PCI image end. It decodes ASIC initialization streams 1 through 4, PLL initialization, dynamic-clock stream 1, RAM reset streams and memory clock scripts. Missing streams are omitted. Truncation produces an explicit incomplete result.
+The decoder follows directory pointers and bounds every stream by the next known table or the PCI image end. Missing streams are omitted. Truncation produces an explicit incomplete result.
 
 The expression pass propagates known bits through full and masked writes. It discards facts when unknown effects or register-bank changes invalidate them. Parameter recovery requires a complete stream and one literal that determines the entire field. It excludes existing field overlaps and opaque scripts.
 
-The native interpreters differ from their Linux reimplementations. The decoder preserves direct I/O operations and native PLL selector behavior. Delay operands remain PIT counts; they are not labeled microseconds. Uncertain specials remain opaque. The PLL interpreter's 999-command limit is enforced.
+The meaning of delays and special commands comes from the interpreter code of each image. `pit_delay` counts ticks of the PC timer, and `clock_delay` counts ticks of a test clock on the card. The times in the comments assume 27 MHz for the test clock, which makes both kinds of delay agree. The PLL interpreter's 999-command limit is enforced.
 
-Named parameters and raw operands require a [recognized native interpreter](../radeation_cli/combios_profiles.json), including its helper routines. There are two: `R300`, in Radeon 9500, 9600, 9700 and 9800 images, and `RV370`, in X300, X550 and X600 images. Every such desktop image in the test set has one of them, as do the FireGL X1 and Z1. Images with other interpreters, such as Radeon 7200, 8500, 9000 and Mobility images, are decompiled too, but have no recovered parameters or operand rows. Their delays have no known unit.
+Named parameters and raw operands require a [recognized native interpreter](../radeation_cli/combios_profiles.json), including its helper routines. There are two: `R300`, in Radeon 9500, 9600, 9700 and 9800 images, and `RV370`, in X300, X550 and X600 images. Every such desktop image in the test set has one of them, as do the FireGL X1 and Z1. Images with other interpreters, such as Radeon 7200, 8500, 9000 and Mobility images, are decompiled too, but have no recovered parameters or operand rows.
 
 Early MMIO interpreters use six bytes for a delay and later ones four. The decoder reads this size from the interpreter's code, because the header revision does not determine it. If it cannot find the code, the MMIO streams stay undecoded. Incomplete streams and streams with opaque special effects have no editable additions. The editor also checks the device class before exposing these fields.
 
 ## Limits and evidence
 
-This is a COMBIOS initialization-script decompiler, not a general decompiler for the whole x86 option ROM. It does not reconstruct all BIOS routines, caller conditions, or cross-script final hardware state. The native RAM caller also executes setup and post-stream operations outside the returned stream.
+The test set has 108 COMBIOS images. In all of them, every script decodes completely and every script command has a known effect. Averaged over the images, the bytes of a file are:
 
-In emulation, all 15 recognized images made every MMIO and PLL script register write as decoded, before and after changing every editable value. The older interpreters were checked the same way without edits, on 57 images with header revisions 4, 5, 7 and 8. Edits have not been checked on real cards.
+| Kind | Share |
+| --- | --- |
+| x86 code that the decompiler follows | 57.2% |
+| x86 code that nothing in the image calls | 2.1% |
+| Tables, palettes and timings | 17.5% |
+| Fonts | 11.9% |
+| Padding and text | 7.3% |
+| Scripts | 2.7% |
+| Data that code reads, with an unknown layout | 0.8% |
+| Unknown | 0.4%, and at most 2.5% in one file |
 
-Run `python -m unittest tests.test_combios -v` with the R9700 and X550 test ROMs to check operand edits, integrity updates and read-only restrictions. The tests do not flash hardware.
+- The pseudocode translates instructions one by one. It has register, routine and BIOS data names where they are known, but no variables or loops. Most routines are named after their address.
+- Code that nothing in the image calls is counted, but not listed.
+- Seven registers that scripts or code use have no public name. They appear as numbers.
+- The startup order ignores the values that conditions depend on.
+- One Radeon VE image has a script call outside startup whose address the caller calculates. That script is not listed.
+
+In emulation, all 15 recognized images made every MMIO and PLL script register write as decoded, before and after changing every editable value. The older interpreters were checked the same way without edits, on 57 images with header revisions 4, 5, 7 and 8. In emulated startup, 12 images ran the scripts in the listed order, some only until the emulator's instruction limit. Three of them repeated the RAM reset, which the list marks as a loop. Emulating the copy of each of the 112 script sets on ThinkPads gave the same bytes as the decompiler. Edits have not been checked on real cards.
+
+Run `python -m tests test_combios test_combios_code` with the test ROMs to check edits and decompilation. The tests do not flash hardware.
 
 ## Controls recovered from RadEdit
 
