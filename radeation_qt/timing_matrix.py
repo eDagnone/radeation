@@ -145,7 +145,7 @@ class TimingModel(QAbstractTableModel):
             return
         fields = self.targets(index)
         if role == TOOLTIP_ROLE and fields:
-            return '\n'.join(f'{f.group} · {f.key} = {f.value}' for f in fields) + '\n' + fields[0].entry.get('description', '')
+            return '\n'.join(f'{f.group} · {f.key} = {f.value}' for f in fields) + '\n' + fields[0].description
         if role in (DISPLAY_ROLE, EDIT_ROLE):
             if not fields:
                 return '—'

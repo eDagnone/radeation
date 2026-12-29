@@ -547,14 +547,6 @@ class Native:
         return result
 
     @cached_property
-    def removed_calls(self) -> list[int]:
-        """Return the calls that the code replaces with NOPs after the first run, if this copy already has the NOPs."""
-        return sorted({code.operands[0].offset for code in self.code.values()
-                       if code.name == 'mov' and code.operands[1] == 0x9090 and isinstance(code.operands[0], Memory)
-                       and code.operands[0].segment == 'cs' and not code.operands[0].base
-                       and self.data[code.operands[0].offset:code.operands[0].offset + 3] == b'\x90' * 3})
-
-    @cached_property
     def references(self) -> dict[int, list[int]]:
         """Return the numbers and addresses in the code that can point into the image, with their users."""
         found: dict[int, list[int]] = {}

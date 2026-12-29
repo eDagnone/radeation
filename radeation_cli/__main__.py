@@ -98,6 +98,9 @@ def main(argv: Iterable[str] | None = None) -> int:
         if args.command == 'inspect':
             data, _ = early.read(args.input)
             from . import mach64, rabit
+            from .combios_startup import dump_warning
+            for warning in dump_warning(data):
+                print(f'radeation: {warning}', file=sys.stderr)
             for backend in (mach64, early, rabit):
                 if backend.supports(data):
                     print(json.dumps(dict(backend.inspect_layout(data), size=len(data),
@@ -137,6 +140,8 @@ def main(argv: Iterable[str] | None = None) -> int:
             doc = EditorDocument.from_project(json.loads(args.input.read_bytes()))
             output = doc.build(save_mode=args.save_mode, timestamp=args.timestamp)
         atomic_write(args.output, output, args.force)
+        for warning in doc.warnings + [f'{b.key}: {b.note}' for b, _, _ in doc.changes() if b.note]:
+            print(f'radeation: {warning}', file=sys.stderr)
         return 0
     except (BiosError, ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError, StopIteration, struct.error, subprocess.SubprocessError) as exc:
         print(f'radeation: {exc}', file=sys.stderr)
