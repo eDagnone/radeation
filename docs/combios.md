@@ -122,9 +122,15 @@ Three images in the test set were read from memory after startup. Their code had
 
 ## Tables
 
-The decompiler decodes every table that the header points to, such as connectors, monitor timings, PLL limits, TV and panel data. It also decodes tables that only the code points to: the VBE information blocks, TV encoder modes, GPIO lines for monitor detection, and the INT 10h state tables. Bytes with no known meaning are listed as `unknown`.
+The decompiler decodes every table that the header points to, such as connectors, monitor timings, PLL limits, TV and panel data. It also decodes tables that only the code points to: the VBE information blocks, TV encoder modes, GPIO lines for monitor detection, and the INT 10h state tables.
 
-Most layouts come from Linux's `radeon_combios.c`. The others come from the instructions that read the table.
+Small tables lie between the routines of the code, and only the code that reads them says what they are. The decompiler finds more than 50 kinds by their first bytes or by the code that uses them. Examples are the palettes, the save area pointers, lists of registers to save or clear, DPMS settings, monitors that need special handling, and the signal delays of the TV encoder in picoseconds. The code also keeps variables and a stack inside the image. The `stack` table of an image that was read from memory shows what was left on it.
+
+Some tables have fields that no instruction reads. Examples are the TV picture scale and the line ratios of a panel, which have the layout of the `VERT_STRETCHING` register of the older Rage LCD chips. Their names come from their values, which match the formula in all images or nearly all. A few small tables have no reader at all, and their names are inferred the same way. This includes the block that Gigabyte adds to its images.
+
+A field is called `unknown` if its meaning is not known, and `zeros` if it is not decoded and only holds zeros.
+
+Most layouts of the tables in the header come from Linux's `radeon_combios.c`. The others come from the instructions that read the table.
 
 ## Panel library of ThinkPads
 
@@ -133,7 +139,7 @@ ThinkPad images continue after 64 KB with a panel library. The BIOS code uses it
 - It asks the system BIOS for the number of the panel, and copies the settings of that panel over its own LCD table.
 - It picks one of up to 16 script sets. Strap pins of the chip, the system BIOS or both decide which one. It then copies the set over its own clocks and initialization scripts.
 
-So the scripts at the start of these images are not always the ones that run. The decompiler shows each set with its core and memory clock, and lists only the scripts that differ from earlier ones. The editor does not change the library.
+So the scripts at the start of these images are not always the ones that run. The decompiler shows each set with its core and memory clock, and lists only the scripts that differ from earlier ones. The editor does not change the library. One Mobility Radeon 9000 image keeps its two script sets in the first 64 KB instead.
 
 ## Supported analysis
 
@@ -153,14 +159,14 @@ The test set has 108 COMBIOS images. In all of them, every script decodes comple
 
 | Kind | Share |
 | --- | --- |
-| x86 code that the decompiler follows | 57.2% |
-| x86 code that nothing in the image calls | 2.1% |
-| Tables, palettes and timings | 17.5% |
+| x86 code that the decompiler follows | 56.5% |
+| x86 code that nothing in the image calls | 2.3% |
+| Tables, palettes, timings and variables | 19.9% |
 | Fonts | 11.9% |
-| Padding and text | 7.3% |
-| Scripts | 2.7% |
-| Data that code reads, with an unknown layout | 0.8% |
-| Unknown | 0.4%, and at most 2.5% in one file |
+| Padding and text | 6.6% |
+| Scripts | 2.8% |
+
+What is left is 72 bytes in all 108 images together, at most 10 in one file. The decoded tables have another 1,834 bytes in `unknown` fields. The largest groups are three bytes at the end of `hw_config`, two at the start of `pll_info`, and one in each row of the panel color depths. No instruction was found that reads them, neither in the code nor in emulated startup and INT 10h calls, which covered only part of the code.
 
 - The pseudocode translates instructions one by one. It has register, routine and BIOS data names where they are known, but no variables or loops. Most routines are named after their address.
 - Code that nothing in the image calls is counted, but not listed.
@@ -168,7 +174,7 @@ The test set has 108 COMBIOS images. In all of them, every script decodes comple
 - The startup order ignores the values that conditions depend on.
 - One Radeon VE image has a script call outside startup whose address the caller calculates. That script is not listed.
 
-In emulation, all 15 recognized images made every MMIO and PLL script register write as decoded, before and after changing every editable value. The older interpreters were checked the same way without edits, on 57 images with header revisions 4, 5, 7 and 8. In emulated startup, 12 images ran the scripts in the listed order, some only until the emulator's instruction limit. Three of them repeated the RAM reset, which the list marks as a loop. Emulating the copy of each of the 112 script sets on ThinkPads gave the same bytes as the decompiler. Edits have not been checked on real cards.
+In emulation, all 15 recognized images made every MMIO and PLL script register write as decoded, before and after changing every editable value. The older interpreters were checked the same way without edits, on 57 images with header revisions 4, 5, 7 and 8. In emulated startup, 12 images ran the scripts in the listed order, some only until the emulator's instruction limit. Three of them repeated the RAM reset, which the list marks as a loop. Emulating the copy of each of the 114 script sets on ThinkPads gave the same bytes as the decompiler. Edits have not been checked on real cards.
 
 Run `python -m tests test_combios test_combios_code` with the test ROMs to check edits and decompilation. The tests do not flash hardware.
 

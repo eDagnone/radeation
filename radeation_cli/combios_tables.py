@@ -1,7 +1,7 @@
 """Decode the data tables that a COMBIOS header points to. All offsets are ROM file offsets.
 
 Layouts come from Linux v6.12 radeon_combios.c, from the xf86-video-ati multimedia table, and from the BIOS code that
-reads the table. Bytes without a known meaning are listed as `unknown`.
+reads the table. Bytes without a known meaning are listed as `unknown`, or as `zeros` if all of them are zero.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from .combios_power import I2C_LINES, _Reader
 # Header words that are not directory pointers.
 HEADER_WORDS = {
     0x08: 'int10_entry', 0x0a: 'protected_mode_info', 0x0c: 'asic_init_1', 0x0e: 'integrity', 0x10: 'config_filename',
-    0x12: 'boot_message', 0x18: 'code_segment', 0x1a: 'system_bios_segment', 0x1c: 'subsystem_vendor',
-    0x1e: 'subsystem_device', 0x20: 'pci_device',
+    0x12: 'boot_message', 0x16: 'pci_address', 0x18: 'code_segment', 0x1a: 'system_bios_segment', 0x1c: 'subsystem_vendor',
+    0x1e: 'subsystem_device', 0x20: 'pci_device', 0x56: 'mmio_script',
 }
 CONNECTORS = {1: 'proprietary', 2: 'VGA', 3: 'DVI-I', 4: 'DVI-D', 5: 'composite TV', 6: 'S-Video'}
 TV_STANDARDS = {1: 'NTSC', 2: 'PAL', 3: 'PAL-M', 4: 'PAL-60', 5: 'NTSC-J', 6: 'SCART PAL'}
@@ -68,9 +68,9 @@ class _Table:
             start = at
             while at < self.end and at not in used:
                 at += 1
-            if at > start:
-                self.fields.append(dict(offset=start, size=at - start, name='unknown',
-                                        value=bytes(self.rom.data[start:at]).hex(), text=''))
+            for part in re.finditer(rb'\0{4,}|(?:(?!\0{4}).)+', bytes(self.rom.data[start:at]), re.DOTALL):
+                self.fields.append(dict(offset=start + part.start(), size=len(part[0]), value=part[0].hex(), text='',
+                                        name='unknown' if any(part[0]) else 'zeros'))
             at += 1
         return dict(name=self.name, offset=self.offset, end=self.end,
                     fields=sorted(self.fields, key=lambda field: (field['offset'], field['size'])))
@@ -93,11 +93,23 @@ def _rom_header(t: _Table) -> None:
     t.add('size', 2, 1, lambda blocks: f'{blocks * 512} bytes')
     t.bytes('entry_jump', 3, 3)
     t.add('pci_data', 0x18, 2, _pointer)
+    t.string('bios_signature', 0x1e, 3)  # `IBM`, which old system BIOSes look for.
+    t.add('checksum', 0x21, 1, 'the bytes of the image add up to zero')
     t.string('signature_string', 0x30, 10)
+    if t.rom.span(0x40, 2) == b'??':  # The marker `1INI??` in front of some code has the same two characters.
+        t.string('placeholder', 0x40, 2)
     t.add('combios_header', 0x48, 2, _pointer)
+    if re.fullmatch(rb'\d{4}/\d\d/\d\d \d\d:\d\d', t.rom.span(0x50, 16)):
+        t.string('build_time', 0x50, 16)
     for at in (0x64, 0x68):
         t.bytes('entry_jump', at, 3)
-    t.upto(0x50)
+    # The chip loads its straps and the subsystem ID from here at reset. R300 and later have two more bytes of straps.
+    ids = t.rom.span(t.rom.header + 0x1c, 4)
+    size = 6 if any(t.rom.span(0x76 + at, 2) == ids[at:at + 2] for at in (0, 2)) else 4
+    t.bytes('straps', 0x70, size)
+    t.add('subsystem_vendor', 0x70 + size, 2)
+    t.add('subsystem_device', 0x72 + size, 2)
+    t.upto(0x80)
 
 
 def _pci_data(t: _Table) -> None:
@@ -119,7 +131,7 @@ def _header(t: _Table) -> None:
         if at == 0x3a:
             t.string('tv_signature', at, 4)
         elif at in names:
-            t.add(names[at], at, 2, _pointer if at not in range(0x18, 0x22) else '')
+            t.add(names[at], at, 2, _pointer if at not in range(0x16, 0x22) else '')
     t.upto(size)
 
 
@@ -199,6 +211,29 @@ def _panel_depth(t: _Table) -> None:
     t.add('end', at, 2)
 
 
+def _crtc_row(t: _Table, at: int, size: int, rate: str = '') -> None:
+    """Decode a mode. The code copies the row to the stack and writes these values to the CRTC registers."""
+    from . import crt_modes
+    high = t.rom.byte(t.offset + at + 17)
+    t.add('mode', at, 1, lambda value: crt_modes.MODES.get(value, f'mode {value:#04x}'))
+    t.add('refresh_mask', at + 2, 1, rate)
+    t.add('flags', at + 4, 1, lambda value: ', '.join(filter(None, (
+        'double scan' if value & 1 else '', 'interlaced' if value & 2 else ''))))
+    for name, relative, shift, mask in (('h_total', 6, 0, 15), ('h_active', 7, 4, 3), ('h_sync_start', 8, 6, 3)):
+        t.add(name, at + relative, 1, lambda value: f'{((high >> shift & mask) * 256 + value + 1) * 8} pixels')
+    t.add('h_sync_width', at + 9, 1)
+    for name, relative in (('v_total', 10), ('v_active', 12), ('v_sync_start', 14)):
+        t.add(name, at + relative, 2, lambda value: f'{value + 1} lines')
+    t.add('v_sync_width', at + 16, 1)
+    t.add('h_high_bits', at + 17, 1)
+    t.add('pixel_clock', at + 18, 2, _mhz)
+    if size >= 28:
+        for index, name in enumerate(('left', 'right', 'top', 'bottom')):
+            t.add(name + '_border', at + 20 + index, 1)
+        t.add('border_color', at + 24, 3)
+        t.add('v_borders_high', at + 27, 1)
+
+
 def _crtc(t: _Table) -> None:
     from . import crt_modes
     table = crt_modes.find_combios(t.rom.data[:t.rom.size], t.rom.header)
@@ -208,18 +243,8 @@ def _crtc(t: _Table) -> None:
         t.add('revision', -2, 1)
         t.add('row_size', -1, 1)
     for index in range(table['count']):
-        at = index * table['stride']
-        t.add('mode', at, 1, lambda value: crt_modes.MODES.get(value, f'mode {value:#04x}'))
-        rate = crt_modes._rate(t.rom.data, table, t.offset + at)
-        t.add('refresh_mask', at + 2, 1, f'{rate} Hz' if rate else '')
-        t.add('flags', at + 4, 1)
-        for name, relative in (('h_total', 6), ('h_active', 7), ('h_sync_start', 8)):
-            t.add(name, at + relative, 1, lambda value: f'{(value + 1) * 8} pixels')
-        t.add('h_sync_width', at + 9, 1)
-        for name, relative in (('v_total', 10), ('v_active', 12), ('v_sync_start', 14)):
-            t.add(name, at + relative, 2, lambda value: f'{value + 1} lines')
-        t.add('v_sync_width', at + 16, 1)
-        t.add('pixel_clock', at + 18, 2, _mhz)
+        rate = crt_modes._rate(t.rom.data, table, t.offset + index * table['stride'])
+        _crtc_row(t, index * table['stride'], table['stride'], f'{rate} Hz' if rate else '')
     t.upto(table['count'] * table['stride'])
     t.offset = t.fields[0]['offset']
 
@@ -236,6 +261,8 @@ def _pll_info(t: _Table) -> None:
     t.add('vga_clocks_2', 6, 2, _pointer)
     t.add('memory_clock', 8, 2, _mhz)
     t.add('core_clock', 10, 2, _mhz)
+    t.add('pll_count', 0x0c, 1)
+    t.add('pll_size', 0x0d, 1, 'bytes per PLL')
     for name, at in (('pixel_pll', 0x0e), ('core_pll', 0x1a), ('memory_pll', 0x26)):
         t.add(name + '_reference', at, 2, _mhz)
         t.add(name + '_reference_divider', at + 2, 2)
@@ -250,6 +277,10 @@ def _pll_info(t: _Table) -> None:
     t.upto(size)
 
 
+def _standards(value: int) -> str:
+    return ', '.join(name for index, name in TV_STANDARDS.items() if value >> index - 1 & 1)
+
+
 def _tv(t: _Table) -> None:
     t.string('signature', 0, 3)
     revision = t.add('revision', 3, 1)
@@ -257,6 +288,8 @@ def _tv(t: _Table) -> None:
     t.add('output', 6, 1, lambda value: {0x54: 'TV-out present', 0x4e: 'no TV-out'}.get(value, ''))
     t.add('standard', 7, 1, lambda value: TV_STANDARDS.get(value & 15, ''))
     t.add('capabilities', 9, 1, lambda value: 'reference clock ' + TV_CLOCKS[value >> 2 & 3])
+    t.add('reported_standards', 10, 1, _standards)
+    t.add('standards', 11, 1, _standards)
     if revision > 4:
         for index, name in enumerate(('ps2', 'pal', 'ntsc')):
             t.add(name + '_band_gap', 12 + index * 2, 1)
@@ -277,12 +310,18 @@ def _tv_patch(t: _Table) -> None:
     _sized(t)
     if t.end - t.offset >= 12 and t.rom.byte(t.offset + 9) == 0xe9:
         t.bytes('patch_jump', 9, 3, _pointer(t.offset + 12 + t.rom.word(t.offset + 10) & 0xffff))
+    elif t.end - t.offset >= 12 and t.rom.byte(t.offset + 9) == 0xe8:
+        t.bytes('patch_call', 9, 3, _pointer(t.offset + 12 + t.rom.word(t.offset + 10) & 0xffff))
+    elif t.end - t.offset >= 11 and t.rom.byte(t.offset + 9) == 0xeb:
+        t.bytes('patch_jump', 9, 2, _pointer(t.offset + 11 + t.rom.byte(t.offset + 10)))
 
 
 def _dfp(t: _Table) -> None:
     """The code uses the first PLL value whose maximum clock is not below the pixel clock."""
     revision = t.add('revision', 0, 1)
     size = t.add('size', 1, 1)
+    if (revision, size) == (2, 4):
+        t.add('panel_timing_buffer', 2, 2, _pointer)
     if revision not in (3, 4) or size < 16:
         t.upto(max(size, 2))
         return
@@ -314,7 +353,9 @@ def _hw_config(t: _Table) -> None:
     if t.string('signature', 0, 4) != '$ATI':
         raise BiosError('hw_config: missing signature')
     t.add('revision', 4, 1)
-    t.upto(6 + t.add('size', 5, 1))
+    size = t.add('size', 5, 1)
+    t.add('outputs', 6, 1)  # The laptop code sets it to 0Fh if there is no panel.
+    t.upto(size)
 
 
 def _connector(t: _Table) -> None:
@@ -347,7 +388,10 @@ def _multimedia(t: _Table) -> None:
 def _lcd(t: _Table) -> None:
     t.add('revision', 0, 1)
     t.string('panel', 1, 24)
-    for name, at, size in (('width', 0x19, 2), ('height', 0x1b, 2), ('flags', 0x23, 1), ('power_delay', 0x24, 1)):
+    # The first values have the order of the VBE/FP panel information.
+    for name, at, size in (('width', 0x19, 2), ('height', 0x1b, 2), ('panel_type', 0x1d, 2), ('red_bits', 0x1f, 1),
+                           ('green_bits', 0x20, 1), ('blue_bits', 0x21, 1), ('reserved_bits', 0x22, 1),
+                           ('flags', 0x23, 1), ('power_delay', 0x24, 1), ('system_settings', 0x25, 1)):
         t.add(name, at, size)
     t.add('options', 0x26, 2)
     for name, at, size in (('vcc_delay', 0x2c, 2), ('reference_divider', 0x2e, 2), ('post_divider', 0x30, 1),
@@ -358,6 +402,8 @@ def _lcd(t: _Table) -> None:
     t.add('sequence_delays', 0x38, 1, lambda value: f'DIGON {value & 15}, backlight {value >> 4}')
     t.add('panel_setup', 0x39, 4, lambda value: ', '.join(
         [f'{24 if value & 16 else 18}-bit', 'dual channel' if value & 1 else 'single channel']))
+    t.add('refresh_rate', 0x3d, 1, lambda value: f'number {value >> 3}')
+    t.add('refresh_rate_mask', 0x3e, 2)
     modes = _lcd_modes(t.rom, t.offset)
     for index, _ in enumerate(modes):
         t.add(f'mode[{index}]', 0x40 + index * 2, 2)
@@ -407,9 +453,14 @@ def _lcd_mode(t: _Table, base: int) -> None:
             _lcd_timing(t, at, name)
             t.add(name + 'h_stretch_ratio', at + 22, 2, lambda value: f'{value / 4096:.3f}')
             t.add(name + 'v_stretch_ratio', at + 28, 2, lambda value: f'{value / 4096:.3f}')
+            # The layout of VERT_STRETCHING and EXT_VERT_STRETCH in the Rage LCD chips. The code here does not read them.
+            t.add(name + 'line_ratios', at + 24, 4, lambda value: 'share of the panel height: ' + ', '.join(
+                f'{(value >> shift & 0x3ff) / 1024:.3f} for {lines} lines' for shift, lines in ((0, 350), (10, 400), (20, 480))))
+            t.add(name + 'line_ratio_600', at + 30, 2, lambda value: f'{(value & 0x3ff) / 1024:.3f} for 600 lines')
             t.upto(at + 32)
 
 
+MODE_RECORD = 63  # Bytes with one scaled timing.
 MOBILE = {0x11: 'powerplay', 0x13: 'gpio', 0x15: 'lcd_ddc', 0x17: 'tmds_power'}
 
 
@@ -425,6 +476,7 @@ def _mobile(t: _Table) -> None:
 def _powerplay(t: _Table) -> None:
     revision = t.add('revision', 0, 1)
     size = t.add('size', 1, 1)
+    t.add('ram_script', 3, 2, _pointer)
     stride = 17 if revision > 6 else 16
     for index in range(t.add('count', 2, 1)):
         at = 5 + index * stride
@@ -444,10 +496,16 @@ def _powerplay(t: _Table) -> None:
     t.upto(size)
 
 
+# Desktop images have the pin defaults of the mobile images too, but no pointer to them.
+DESKTOP_GPIO = re.compile(rb'\x01[\x0d-\xfd][\x01-\x19]\x60\0{7}\x03\0\x64\0{7}\x03\0', re.DOTALL)
+
+
 def _gpio(t: _Table) -> None:
     t.add('revision', 0, 1)
     t.add('size', 1, 1)
-    for index in range(t.add('count', 2, 1)):
+    count = t.add('count', 2, 1)
+    # Some desktop images have more records than this number, which agree with the size.
+    for index in range(max(count, (t.rom.byte(t.offset + 1) - 3) // 10)):
         t.add(f'register[{index}]', 3 + index * 10, 2)
         t.add(f'and_mask[{index}]', 5 + index * 10, 4)
         t.add(f'or_value[{index}]', 9 + index * 10, 4)
@@ -472,6 +530,8 @@ def _tmds_power(t: _Table) -> None:
 
 def _mem_config(t: _Table) -> None:
     """Memory sizes to try, up to a zero. The RAM reset streams follow."""
+    t.add('table_size', -3, 1, 'outdated in many images')
+    t.add('unknown', -2, 1)
     revision = t.add('revision', -1, 1)
     at = 0
     while t.rom.byte(t.offset + at):
@@ -479,8 +539,14 @@ def _mem_config(t: _Table) -> None:
         t.add('address_mapping', at + 1, 1)
         at += 2
     t.add('end', at, 1)
-    t.bytes('unknown', at + 1, 2)
-    t.offset -= 1
+    _ram_settings(t, at + 1)
+    t.offset -= 3
+
+
+def _ram_settings(t: _Table, at: int = 0) -> None:
+    """The two values in front of a RAM script. The code has the same values as constants and does not read these."""
+    t.add('mode_register_mask', at, 1)
+    t.add('script_count', at + 1, 1)
 
 
 def _save_mask(t: _Table) -> None:
@@ -510,6 +576,7 @@ def _reserved_mem(t: _Table) -> None:
 
 def _misc(t: _Table) -> None:
     revision = t.add('revision', 0, 1)
+    t.add('format', 1, 1)
     size = t.add('size', 2, 1)
     for name, at in (('asic_init_3', 3), ('asic_init_4', 5), ('detected_mem', 7), ('asic_init_5', 9)):
         if at < 2 + size and (at < 9 or revision == 2):
@@ -532,6 +599,18 @@ def _crt(t: _Table) -> None:
     else:
         for index, name in enumerate(('crt_dac_band_gap', 'crt_dac', 'tv_dac_band_gap', 'tv_dac')):
             t.add(name, 2 + index, 1)
+    if size == 7:
+        t.add('pin', 5, 2, _pointer)
+    t.upto(size)
+
+
+def _pin(t: _Table) -> None:
+    """One pin of the chip: the register that drives it, by offset or by number, and the bit."""
+    from .combios_decompile import register_name
+    t.add('revision', 0, 1)
+    size = t.add('size', 1, 1)
+    t.add('register', 2, 2, lambda value: register_name('mmio', value if value >= 0x100 else value * 4))
+    t.add('bit', 4, 1, lambda value: f'{value & 31}')
     t.upto(size)
 
 
@@ -543,14 +622,18 @@ def _overdrive(t: _Table) -> None:
     t.add('i2c_line', at + 1, 1, lambda value: I2C_LINES.get(value & 0x3f, ''))
     t.add('i2c_address', at + 2, 1, lambda value: f'7-bit address {value >> 1:#x}')
     if not revision:
+        t.add('states', 8, 1)
         for index, row in enumerate(range(9, size - 5, 6)):
             if not (record := t.rom.word(t.offset + row + 4)):
                 break
             t.add(f'state[{index}].minimum_temperature', row, 1, '')
             t.add(f'state[{index}].maximum_temperature', row + 1, 1, '')
+            for name, relative in (('state_when_cooler', 2), ('state_when_hotter', 3)):
+                t.add(f'state[{index}].{name}', row + relative, 1, lambda value: 'none' if value == 0xff else '')
             t.add(f'state[{index}].record', row + 4, 2, _pointer)
-            for name, relative in (('memory_clock', 2), ('core_clock', 6)):
-                if record + relative + 4 <= t.offset + size:
+            if record >= t.offset + 9:
+                t.add(f'state[{index}].flags', record - t.offset, 2)
+                for name, relative in (('memory_clock', 2), ('core_clock', 6)):
                     t.add(f'state[{index}].{name}', record + relative - t.offset, 4, _mhz)
     t.upto(size)
 
@@ -559,6 +642,7 @@ def _fan(t: _Table) -> None:
     t.add('revision', 0, 1)
     size = t.add('size', 1, 1)
     t.add('i2c_address', 2, 1, lambda value: f'7-bit address {value >> 1:#x}')
+    t.add('kind', 3, 1, 'the code runs the list only if this is 5')
     for at in range(4, size - 2, 3):
         t.add('register', at, 1)
         t.add('operation', at + 1, 1)
@@ -671,9 +755,17 @@ class Decoder:
             base = offset if _is_relative(self.rom, offset, modes) else 0
             for index, mode in enumerate(modes):
                 self.decode(f'{name}_mode_{index}', mode, lambda t: _lcd_mode(t, base))
+            # Some records between these are not in the list.
+            ends = [self.tables[index - len(modes)]['end'] for index in range(len(modes))]
+            for index, (at, following) in enumerate(zip(ends, modes[1:])):
+                while 0 < following - at <= MODE_RECORD * 8 and (following - at) % MODE_RECORD == 0:
+                    self.decode(f'{name}_mode_{index}_unused_{at:04x}', at, lambda t: _lcd_mode(t, base))
+                    at += MODE_RECORD
             if options := values.get('options'):
                 self.decode(name + '_options', base + options,
                             lambda t: (t.add('revision', 0, 1), t.upto(max(3, end - t.offset))))
+            elif modes and self.rom.byte(ends[-1]) == 1 and self.rom.byte(ends[-1] + 2) == 0:
+                self.decode(name + '_options', ends[-1], lambda t: (t.add('revision', 0, 1), t.upto(3)))
         return values
 
 
@@ -712,26 +804,26 @@ def discover(data: bytes | bytearray) -> tuple[list[dict], list[str]]:
         elif name == 'dfp' and values.get('panel_timing_buffer'):
             decode('panel_timing_buffer', values['panel_timing_buffer'],
                    lambda t: t.bytes('edid_detailed_timing', 0, 18, 'filled in at startup'))
-        if name == 'dfp' and values and 'gpio' not in {table['name'] for table in tables} and not header.get('mobile'):
-            # Desktop images have the pin defaults of the mobile images behind this table, but no pointer to them.
-            at = tables[[table['name'] for table in tables].index('dfp')]['end']
-            revision, size, count = rom.span(at, 3)
-            if (revision, size) == (1, 3 + count * 10) and count:
-                decode('gpio', at, _gpio)
-        elif name == 'mem_clk':
+        if name == 'mem_clk':
             scripts = [field['value'] for field in tables[-1]['fields']
                        if field['name'] in ('pll_script', 'mmio_script', 'mc_script') and field['value'] >= 0x50]
             if scripts and rom.word(min(scripts) - 2) == header[name] - min(scripts):
                 decode('mem_clk_script_size', min(scripts) - 2, lambda t: t.add('size', 0, 2))
+        elif name == 'crt' and values.get('pin') and rom.word(values['pin']) == 0x500:
+            decode('crt_pin', values['pin'], _pin)
         elif name == 'misc' and values.get('detected_mem'):
             decode('detected_mem', values['detected_mem'], _detected_mem)
 
+    if rom.word(rom.header - 2) == rom.byte(rom.header + 6):
+        decode('combios_header_size', rom.header - 2, lambda t: t.add('size', 0, 2))
     for name, layout in DECODERS.items():
         if header.get(name):
             try:
                 follow(name, layout)
             except BiosError as error:
                 decoder.diagnostics.append(str(error))
+    if 'gpio' not in {table['name'] for table in tables} and (match := DESKTOP_GPIO.search(data[:rom.size])):
+        decode('gpio', match.start(), _gpio)
     return tables, decoder.diagnostics
 
 

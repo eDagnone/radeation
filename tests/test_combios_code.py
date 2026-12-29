@@ -12,7 +12,7 @@ try:
 except ModuleNotFoundError:
     Uc = None
 
-from radeation_cli import combios, combios_decompile, combios_library, x86
+from radeation_cli import combios, combios_blocks, combios_decompile, combios_library, x86
 from radeation_cli.binary import BiosError
 from radeation_cli.combios_native import Native
 
@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
 R9700, X550 = 'R9700.R300.021024.rom', 'X550.RV370.256.050809.rom'
 T2 = 'ATI Mobility FireGL T2__ThinkPad_1RUJ31US.bin'
+M9000 = 'ATI Mobility Radeon 9000__ThinkPad_1OUJ16US.bin'
+R8500 = 'ATI All-in-Wonder 8500__8500aiw.rom'
 
 
 class X86Tests(unittest.TestCase):
@@ -35,6 +37,13 @@ class X86Tests(unittest.TestCase):
     def test_truncated_and_unknown_instructions(self) -> None:
         for raw in ('', 'b8', '66b87856', '0fff', '2e'):
             self.assertIsNone(x86.decode(bytes.fromhex(raw), 0), raw)
+
+
+class PatternTests(unittest.TestCase):
+    def test_block_patterns(self) -> None:
+        found = combios_blocks.pattern('01/02 .. 00*3').search(b'\3\2\xff\0\0\0')
+        self.assertEqual(found.start(), 1)
+        self.assertIsNone(combios_blocks.pattern('01/02 .. 00*3').search(b'\3\xff\0\0\0\0'))
 
 
 class CorpusTests(unittest.TestCase):
@@ -79,7 +88,10 @@ class CorpusTests(unittest.TestCase):
                     at = region['end']
                     sizes[region['kind']] += region['end'] - region['offset']
                 self.assertEqual(at, len(data))
-                self.assertLess(sizes['unknown'] / len(data), 0.03)
+                self.assertLess(sizes['unknown'] + sizes['data'], 64)
+                tables = [*result['tables'], *(result['library'] or {}).get('tables', [])]
+                self.assertLess(sum(field['size'] for table in tables for field in table['fields']
+                                    if field['name'] == 'unknown'), 160)
 
     def test_startup_order(self) -> None:
         result = combios_decompile.decompile(self.image(R9700))
@@ -107,6 +119,40 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual((tables['vbe_mode_info']['width'], tables['vbe_mode_info']['height']), (1024, 768))
         self.assertLessEqual({'tv_modes_0', 'tv_modes_1', 'tv_timing_0', 'i2c_lines', 'dos_mode_state'}, set(tables))
 
+    def tables(self, name: str) -> dict[str, dict]:
+        return {table['name']: {field['name']: field['value'] for field in table['fields']}
+                for table in combios_decompile.decompile(self.image(name))['tables']}
+
+    def test_blocks_between_routines(self) -> None:
+        tables = self.tables(X550)
+        self.assertEqual([tables['palette_256'][f'{color}[255]'] for color in ('red', 'green', 'blue')], [0] * 3)
+        self.assertEqual(tables['stack']['test_value'], 0x3412)
+        self.assertEqual(tables['startup_options'], {'option[0]': 1})
+        self.assertEqual(tables['font_pointers']['font[4]'] - tables['font_pointers']['font[3]'], 128 * 8)
+        tables = self.tables(R8500)
+        self.assertEqual((tables['tv_clock_delays']['path_delay[0]'], tables['tv_clock_delays']['delay_step']), (8489, 166))
+        self.assertEqual(tables['descriptors']['data_descriptor'], 'ffff00000092cf00')
+
+    def test_line_ratios_of_panels(self) -> None:
+        tables = self.tables(M9000)
+        height, checked = tables['lcd']['height'], 0
+        for name, table in tables.items():
+            for field, value in table.items():
+                if name.startswith('lcd_mode') and field.endswith('line_ratios'):
+                    for shift, lines in ((0, 350), (10, 400), (20, 480)):
+                        self.assertAlmostEqual(value >> shift & 0x3ff, min(1023, 1024 * lines / height), delta=1)
+                    checked += 1
+        self.assertGreater(checked, 5)
+
+    def test_script_sets_in_the_main_image(self) -> None:
+        library = combios_decompile.decompile(self.image(M9000))['library']
+        self.assertEqual([(entry['id'], entry['offset'], entry['core_clock'], entry['memory_clock'])
+                          for entry in library['script_sets']], [(1, 0xec93, 25000, 20000), (2, 0xf057, 25000, 20000)])
+        for entry in library['script_sets']:
+            names = {script['name'] for script in entry['scripts']}
+            self.assertLessEqual({'asic_init_1', 'pll_init', 'ram_reset'}, names)
+            self.assertIn('script_set_header', {table['name'] for table in entry['tables']})
+
     def test_panel_library(self) -> None:
         library = combios_decompile.decompile(self.image(T2))['library']
         panels = [table['fields'][1]['value'].strip() for table in library['tables'] if table['name'][6:].isdigit()]
@@ -125,10 +171,14 @@ class CorpusTests(unittest.TestCase):
         checked = 0
         for name, data in self.images.items():
             native = Native(data)
-            if data[0x10000:0x10004] != combios_library.SIGNATURE or not (how := combios_library._find_copy(native)):
+            if not (how := combios_library._find_copy(native)):
                 continue
-            check = native.data.find(b'\x66\x81\x3c8ATI')
-            start = native.data.rfind(b'\xb8\x00\xd0', 0, check)  # mov ax, D000h
+            if how.local_list:
+                check = combios_library.LOCAL_LIST.search(native.data).start()
+                start = native.data.rfind(b'\x8c\xc8\x8e\xd8', 0, check)  # mov ax, cs and mov ds, ax
+            else:
+                check = native.data.find(b'\x66\x81\x3c8ATI')
+                start = native.data.rfind(b'\xb8\x00\xd0', 0, check)  # mov ax, D000h
             stop = combios_library.COPIED_SET.search(native.data, check).end()
             if call := combios_library.RELOCATED.match(native.data, stop):
                 stop = call.end()

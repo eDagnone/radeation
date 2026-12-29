@@ -6,11 +6,12 @@ Nothing is optimized away: each instruction gives at least one statement.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 import re
 
 from . import x86
 from .combios import Script
+from .combios_library import gaps as free_ranges
 from .combios_native import IO, Native, get
 from .x86 import Code, Memory
 
@@ -56,7 +57,8 @@ KINDS = {
     'code': 'x86 code', 'script': 'scripts', 'table': 'tables', 'jump_table': 'jump tables', 'font': 'fonts',
     'vga_parameters': 'VGA mode parameters', 'palette': 'palettes', 'timing': 'EDID timings',
     'mode_list': 'VBE mode lists', 'vbe_interface': 'VBE protected mode interface', 'text': 'text', 'padding': 'padding',
-    'unused_code': 'x86 code that nothing in the image calls', 'data': 'data that code reads, layout unknown',
+    'unused_code': 'x86 code that nothing in the image calls', 'variable': 'variables of the code',
+    'data': 'data that code reads, layout unknown',
     'unknown': 'unknown',
 }
 
@@ -74,16 +76,14 @@ def routine_names(native: Native) -> dict[int, str]:
     entry = native.word(native.word(0x48) + 8)
     names[entry] = 'int10'
 
-    def table(at: int) -> list[int]:
-        return [native.word(at + 2 * index) for index in range(native.jump_tables.get(at, 0))]
+    def table(at: int) -> list[tuple[int, int]]:
+        return [(index, native.word(word)) for index, word in native.jump_tables.get(at, {}).items()]
 
     def first_table(start: int) -> int | None:
         """Return the jump table that a dispatcher uses, if its code reaches one without a call."""
         for at in sorted(native.body(start)):
-            code = native.code[at]
-            if code.name == 'jmp' and code.operands and isinstance(code.operands[0], Memory) \
-                    and code.operands[0].offset & 0xffff in native.jump_tables:
-                return code.operands[0].offset & 0xffff
+            if native.code[at].name == 'jmp' and native.dispatches.get(at) in native.jump_tables:
+                return native.dispatches[at]
         return None
 
     def name(entries: Iterable[tuple[int, str]]) -> None:
@@ -107,13 +107,12 @@ def routine_names(native: Native) -> dict[int, str]:
             name([(dispatchers[ah], label)])
             if found := first_table(dispatchers[ah]):
                 name((target, f'{label}_{functions.get(index, f"function_{index:02x}")}')
-                     for index, target in enumerate(table(found)))
-    main = next((code.operands[0].offset & 0xffff for at in sorted(native.body(entry)) if at >= entry
-                 and (code := native.code[at]).name == 'jmp' and code.operands
-                 and isinstance(code.operands[0], Memory) and code.operands[0].offset & 0xffff in native.jump_tables
-                 and code.operands[0].offset & 0xffff not in others), None)
+                     for index, target in table(found))
+    main = next((native.dispatches[at] for at in sorted(native.body(entry))
+                 if at >= entry and native.code[at].name == 'jmp' and native.dispatches.get(at) in native.jump_tables
+                 and native.dispatches[at] not in others), None)
     if main:
-        name((target, 'int10_' + VGA_FUNCTIONS[index]) for index, target in enumerate(table(main))
+        name((target, 'int10_' + VGA_FUNCTIONS[index]) for index, target in table(main)
              if index < len(VGA_FUNCTIONS))
     return names
 
@@ -150,8 +149,8 @@ class Lifter:
                     self.callers[code.target].append(at)
                 else:
                     self.labels.add(code.target)
-        for table, count in native.jump_tables.items():
-            self.labels.update(native.word(table + 2 * index) for index in range(count))
+        for targets in native.jump_tables.values():
+            self.labels.update(native.word(word) for word in targets.values())
 
     def where(self, target: int) -> str:
         return self.names[target] if target in self.native.routines and target not in self.labels else f'L_{target:04x}'
@@ -323,33 +322,32 @@ def _shape(code: Code) -> tuple:
         for value in code.operands)
 
 
-def _unused_code(native: Native, shapes: set[tuple], start: int, end: int, unused: set[int] = frozenset()) -> int:
-    """Return the end of the code at an address that nothing calls, or the address itself if it is not code.
+def _unused_code(native: Native, shapes: set[tuple], free: Callable[[int, int], bool], start: int,
+                 follows: bool = False) -> dict[int, Code]:
+    """Return the code that is reachable from an address that nothing uses, or nothing if it is not code.
 
-    Such code decodes up to an unconditional jump or return, and all of its branches lead to instructions. Data can
-    look like a few instructions, so the code must also use a known routine, have at least eight instructions, or fill
-    the whole space between two known routines. The known code must use nearly all of its forms of instructions, or
-    more than half of them if the code calls several known routines. `unused` holds instructions of earlier blocks.
+    All branches must lead to instructions in unidentified bytes or in the known code. Data can look like a few
+    instructions, so the code must also call a known routine, have at least eight instructions, or follow other code.
+    The known code must use nearly all of its forms of instructions, unless the new code calls known routines at least
+    twice.
     """
-    at, best, found, targets, calls, strange = start, start, set(), set(), 0, 0
-    while at < end:
-        code = x86.decode(native.data, at)
-        if code is None or code.end > end or native.data[at:at + 2] in (b'\0\0', b'\xff\xff'):
-            break
-        found.add(at)
-        strange += _shape(code) not in shapes
-        if strange * 10 > max(len(found), 10) and (calls < 2 or strange * 2 > len(found)):
-            break
-        if code.target is not None:
-            targets.add(code.target)
-            calls += code.target in native.code
-        at = code.end
-        whole = at == end and any(
-            before in native.code and native.code[before].end == start for before in range(start - 8, start))
-        if (not code.falls_through or at in native.code) and (calls or len(found) >= 8 or whole and len(found) > 1) \
-                and all(target in found or target in native.code or target in unused for target in targets):
-            best = at
-    return best
+    found, todo, calls, strange, at = {}, [start], 0, 0, start
+    while todo:
+        at = todo.pop()
+        while at not in found and at not in native.code:
+            code = x86.decode(native.data, at)
+            if code is None or not free(at, code.end) or native.data[at:at + 2] in (b'\0\0', b'\xff\xff'):
+                return {}
+            found[at] = code
+            strange += _shape(code) not in shapes
+            if code.target is not None:
+                todo.append(code.target)
+                calls += code.name == 'call' and code.target in native.routines
+            if not code.falls_through:
+                break
+            at = code.end
+    enough = calls or len(found) >= 8 or follows and (at in native.code or not code.falls_through)
+    return found if enough and (calls > 1 or strange * 10 <= max(len(found), 10) * (3 if follows else 1)) else {}
 
 
 def _fonts(data: bytes) -> Iterator[tuple[int, int, str]]:
@@ -369,7 +367,8 @@ def _fonts(data: bytes) -> Iterator[tuple[int, int, str]]:
             yield start, at + 4, f'9x{height}'  # A word follows the end: the height or the address of the next font.
 
 
-def coverage(native: Native, scripts: Iterable[Script], tables: Iterable[dict]) -> list[dict]:
+def coverage(native: Native, scripts: Iterable[Script], tables: Iterable[dict],
+             spans: Iterable[tuple[int, int, str, str]] = ()) -> list[dict]:
     """Divide the image into regions, each with what is known about it."""
     data, size = native.data, len(native.data)
     kinds: list[tuple[str, str] | None] = [None] * size
@@ -386,8 +385,21 @@ def coverage(native: Native, scripts: Iterable[Script], tables: Iterable[dict]) 
     for table in tables:
         for field in table['fields']:
             mark(field['offset'], field['offset'] + field['size'], 'table', table['name'])
-    for table, count in native.jump_tables.items():
-        mark(table, table + 2 * count, 'jump_table')
+    for span in spans:
+        mark(*span)
+    starts = {script.offset for script in scripts}
+    for script in scripts:
+        if data[script.end:script.end + 1] == b'\0' and script.end + 1 in starts:
+            mark(script.end, script.end + 1, 'padding')
+        for at in range(script.offset - 1, script.offset - 5, -1):
+            if script.name != 'asic_init_1' or kinds[at] or data[at]:
+                break
+            mark(at, at + 1, 'padding')
+    for table, targets in native.jump_tables.items():
+        last = max(targets.values())
+        mark(table, last + 2 + (table not in targets.values()), 'jump_table')  # FFh ends a list with numbers.
+    for word in native.pointers:
+        mark(word, word + 2, 'jump_table')
     if native.semantics['ram_trailer']:
         for script in scripts:
             if script.kind == 'ram':
@@ -395,54 +407,84 @@ def coverage(native: Native, scripts: Iterable[Script], tables: Iterable[dict]) 
     for start, end, name in _fonts(data):
         mark(start, end, 'font', name)
 
+    fonts = {start: name for start, _, name in _fonts(data)}
+    for at in native.references:
+        if at + 1 < size and (name := fonts.get(native.word(at))) and kinds[at] is None is kinds[at + 1]:
+            mark(at, at + 2, 'font', name)
+
     if match := re.search(rb'\xbf(..)\xb9(..)\xb8\x4f\0\xc3', data, re.DOTALL):
         start, length = (int.from_bytes(match[group], 'little') for group in (1, 2))
         mark(start, start + length, 'vbe_interface')
-    references, unused = native.references, set()
+    references = native.references
     shapes = {_shape(code) for code in native.code.values()}
 
     def gaps() -> list[tuple[int, int]]:
-        found, at = [], 0
-        while at < size:
-            start = at
-            while at < size and kinds[at] is None:
-                at += 1
-            if at > start:
-                found.append((start, at))
-            at += 1
-        return found
+        return free_ranges(kinds)
 
     for start, end in gaps():
         at = data.find(VGA_PARAMETERS, start, end)
         if at >= 0:
             mark(at, at + (end - at) // 64 * 64, 'vga_parameters')
     for start, end in gaps():
+        for at in (start, *sorted(other for other in references if start < other < end)):
+            count = _timings(data[at:end])
+            behind = kinds[at - 1] == ('timing', '')
+            if kinds[at] is None and count and (behind or data[at + 17] and (at in references or count > 1 or at == start)):
+                mark(at, at + count * 18, 'timing')
+    for start, end in gaps():
         at = start
         while at < end:
             limit = min((other for other in references if at < other < end), default=end)
             block = data[at:limit]
-            if limit - at >= 18 and _is_timing(block):
-                mark(at, at + len(block) // 18 * 18, 'timing')
-            elif at in references and len(block) >= 192 and max(block) < 64 and len(set(block)) > 8:
+            if at in references and len(block) >= 192 and max(block) < 64 and len(set(block)) > 8:
                 mark(at, limit, 'palette')
             at = limit
         # Mode numbers of VBE start at 100h. The BIOS also reports mode 6Ah.
         for match in re.finditer(rb'(?:[\0-\xff]\x01|\x6a\0){12,}(?:\xff\xff)?', data[start:end], re.DOTALL):
-            mark(start + match.start(), start + match.end(), 'mode_list')
+            if len(set(zip(match[0][::2], match[0][1::2]))) > 6:
+                mark(start + match.start(), start + match.end(), 'mode_list')
+    for at, width in native.stores.items():
+        if at < size and kinds[at] is None:
+            mark(at, at + width, 'variable')
     for start, end in gaps():
-        for match in re.finditer(rb'\0{32,}|\xff{32,}', data[start:end]):
-            mark(start + match.start(), start + match.end(), 'padding')
+        for match in re.finditer(rb'\0{8,}|\xff{32,}|\xbb{16,}', data[start:end]):
+            if (kinds[start - 1] != ('variable', '') or match.start()) and not any(
+                    at in references for at in range(start + match.start(), start + match.end())):
+                mark(start + match.start(), start + match.end(), 'padding')
+
+    def free(start: int, end: int) -> bool:
+        return end <= size and (all(kind is None for kind in kinds[start:end])
+                                or start in unused and unused[start].end == end)
+
+    def mark_unused(at: int) -> bool:
+        follows = at > 0 and at not in references and (kinds[at - 1] or ('',))[0] in ('code', 'unused_code')
+        found = _unused_code(native, shapes, free, at, follows)
+        for start, code in found.items():
+            mark(start, code.end, 'unused_code')
+        unused.update(found)
+        return bool(found)
+
+    unused: dict[int, Code] = {}
     for start, end in gaps():
         at = start
         while at < end:
-            block = data[at:end]
+            if kinds[at]:
+                at += 1
+                continue
+            block = data[at:next((other for other in range(at, end) if kinds[other]), end)]
             following = min((other for other in references if at < other < end), default=end)
-            if set(block) <= {0, 0x90, 0xff} and (at not in references or len(block) > 16):
-                mark(at, end, 'padding')
-                break
+            if block == b'\xc3':  # A routine that does nothing.
+                mark(at, at + 1, 'unused_code')
+                continue
+            if at and kinds[at - 1] == ('variable', '') and not any(block[:following - at]) and following - at < 128:
+                mark(at, following, 'variable')  # An array. The code writes to its first element.
+                continue
+            if block == b'\x90' or set(block) <= {0, 0x90, 0xff} and (at not in references or len(block) > 16):
+                mark(at, at + len(block), 'padding')
+                continue
             if at not in references and block[0] in (0, 0x90, 0xff):  # Alignment.
                 skip = len(block) - len(block.lstrip(block[:1]))
-                if skip > 16 or at == start and _unused_code(native, shapes, at + skip, end) > at + skip:
+                if skip > 16 or at == start and mark_unused(at + skip):
                     mark(at, at + skip, 'padding')
                     at += skip
                     continue
@@ -450,27 +492,28 @@ def coverage(native: Native, scripts: Iterable[Script], tables: Iterable[dict]) 
                 mark(at, following, 'data')
                 at = following
                 continue
-            if (after := _unused_code(native, shapes, at, end, unused)) > at:
-                mark(at, after, 'unused_code')
-                while at < after:
-                    unused.add(at)
-                    at = x86.decode(data, at).end
-                at = after
+            if mark_unused(at):
                 continue
             text = re.match(rb'[ -~\r\n]{6,}\0?', block)
-            if text and re.search(rb'[A-Za-z]{3}', text[0]):
+            if text and re.search(rb'[A-Za-z0-9]{3}', text[0]):
                 mark(at, at + len(text[0]), 'text')
                 at += len(text[0])
+                continue
+            if at in references and not any(data[at:following]) or at and kinds[at - 1] == ('variable', ''):
+                mark(at, following, 'variable')
+                at = following
                 continue
             if at in references or at and kinds[at - 1] == ('data', ''):  # The same block goes on.
                 mark(at, following, 'data')
                 at = following
                 continue
             stop = at + 1
-            while stop < following and _unused_code(native, shapes, stop, end) == stop:
+            while stop < following and not kinds[stop] and not _unused_code(native, shapes, free, stop):
                 stop += 1
             mark(at, stop, 'unknown')
             at = stop
+    if kinds[-1] in (('unknown', ''), ('data', '')) and kinds[-2] != kinds[-1] and sum(data) % 256 == 0:
+        kinds[-1] = 'table', 'checksum'
     regions, start = [], 0
     for at in range(1, size + 1):
         if at == size or kinds[at] != kinds[start]:
@@ -483,10 +526,20 @@ def coverage(native: Native, scripts: Iterable[Script], tables: Iterable[dict]) 
     return regions
 
 
-def _is_timing(block: bytes) -> bool:
-    """Check for EDID detailed timings: a pixel clock, sizes, and flags with bits 3 and 4 set."""
-    return all(500 <= int.from_bytes(block[at:at + 2], 'little') < 30000 and block[at + 17] & 0x18 == 0x18
-               and (block[at + 2] or block[at + 4] >> 4) and (block[at + 5] or block[at + 7] >> 4) for at in range(0, len(block) - 17, 18))
+def _timings(block: bytes) -> int:
+    """Count the EDID detailed timings at the start: a pixel clock, sizes, borders, and flags for separate syncs."""
+    count = 0
+    for at in range(0, len(block) - 17, 18):
+        clock, width, blank = int.from_bytes(block[at:at + 2], 'little'), block[at + 2], block[at + 3]
+        width, blank = width + (block[at + 4] >> 4) * 256, blank + (block[at + 4] & 15) * 256
+        height = block[at + 5] + (block[at + 7] >> 4) * 256
+        if not (2000 <= clock < 30000 and width >= 320 and height >= 200 and blank and block[at + 17] in TIMING_FLAGS):
+            break
+        count += 1
+    return count
+
+
+TIMING_FLAGS = (0, 0x18, 0x1a, 0x1c, 0x1e)
 
 
 def format_coverage(regions: Sequence[dict]) -> list[str]:

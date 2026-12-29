@@ -9,24 +9,15 @@ from collections.abc import Callable
 from functools import partial
 import re
 
+from . import combios_blocks
 from .binary import BiosError
+from .combios_blocks import CRTC_INDICES, DEPTH_NAMES, _registers
 from .combios_native import Native
 from .combios_power import _Reader
 from .combios_tables import Decoder, _pointer, _Table
 
 # `mov cx, stride`, `xor ah, ah` and `mul cx`, or the same with dx: the distance between the tables of the TV standards.
 TV_STRIDE = re.compile(rb'\xb9(..)\x32\xe4\xf7\xe1\x5b|\xba(..)\x32\xe4\xf7\xe2\x5a', re.DOTALL)
-CRTC_INDICES = (0, 1, 2, 3, 4, 5, 6, 7, 9, 0x10, 0x11, 0x12, 0x15, 0x16)
-
-
-def _registers(t: _Table, at: int, name: str = 'register', end: int = 0) -> int:
-    """Decode a list of MMIO offsets up to an end marker. Return the position after it."""
-    from .combios_decompile import register_name
-    while t.rom.word(t.offset + at) != end:
-        t.add(name, at, 2, lambda value: register_name('mmio', value & ~3) + ('' if value & 3 == 0 else f' byte {value & 3}'))
-        at += 2
-    t.add('end', at, 2)
-    return at + 2
 
 
 def _size(t: _Table, at: int) -> None:
@@ -56,6 +47,8 @@ def _tv_mode(t: _Table, at: int, size: int) -> None:
     t.add('feedback_divider', here + 1, 2)
     t.add('post_divider', here + 3, 1)
     here += size == 0x33
+    # About 420 (NTSC) or 492 (PAL) lines divided by the height. The code does not read it.
+    t.add('vertical_scale', here + 4, 2, lambda value: f'{value / 64:g}')
     t.add('vscaler_increment', here + 6, 2)
     t.add('pixel_doubling', here + 8, 1)
     if size == 0x32:
@@ -252,9 +245,8 @@ def _tv_standards(t: _Table) -> None:
 
 def _cleared(t: _Table) -> None:
     _registers(t, 0, end=0xffff)
-    for index, depth in enumerate(('4 bpp', '4 bpp', '8 bpp', '15 bpp', '16 bpp', '24 bpp', '32 bpp')):
-        t.add('pixels_per_384_bits', 10 + index, 1, depth if index > 1 else '')
-    t.upto(19)
+    for index, depth in enumerate(DEPTH_NAMES):
+        t.add('pixels_per_384_bits', 10 + index, 1, depth)
 
 
 def _i2c_lines(t: _Table, count: int) -> None:
@@ -321,6 +313,13 @@ def discover(native: Native) -> tuple[list[dict], list[str]]:
             t.add(f'panel[{index}]', 4 + index * 2, 2, _pointer) for index in range(len(panels) + 2)]))
         for index, panel in enumerate(panels[1:], 2):  # The first one is also the current panel of the header.
             decoder.panel(f'panel_{index}', panel)
+    at = next((at for at in native.references if native.references.get(at + 0x48)
+               and not any(table['offset'] <= at < table['end'] for table in decoder.tables)
+               and data.startswith(b'\x11\0\x07\0\x3f\0', at)), 0)
+    if at:  # The code uses these instead of the ones above if a variable is 1.
+        decoder.decode('tv_timing_other', at, partial(_timings, vertical=0x26, size=0x48))
+        decoder.decode('tv_mode_other', at + 0x48, lambda t: _tv_mode(t, 0, 0x33))
+    combios_blocks.discover(native, decoder)
     return decoder.tables, decoder.diagnostics
 
 

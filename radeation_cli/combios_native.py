@@ -17,6 +17,7 @@ PARTS = {name: (name,) for name in x86.REG8}
 PARTS.update({name + 'x': (name + 'l', name + 'h') for name in 'abcd'})
 PARTS.update({name: (name + '.l', name + '.h') for name in ('si', 'di', 'bp', 'sp')})
 PARTS.update({'e' + name: (*PARTS[name], name + '+') for name in x86.REG16})
+SECTION = re.compile(rb'1COD|1INI(?:\?\?)?')  # Marks of the parts of the code that the BIOS checks and can discard.
 IO = 'io'  # Value of DH while DX points to the I/O registers of the card.
 FLAG_SETTERS = frozenset((*x86.ARITHMETIC, *x86.SHIFTS, 'test', 'neg', 'inc', 'dec', 'mul', 'imul', 'popf', 'clc',
                           'stc', 'cmc', 'cmpsb', 'cmpsw', 'scasb', 'scasw', 'bsf', 'bsr', 'bt', 'daa', 'das', 'aaa',
@@ -204,7 +205,9 @@ class Native:
         self.data = bytes(data[:min(int.from_bytes(data[pcir + 16:pcir + 18], 'little') * 512, 0x10000)])
         self.code: dict[int, Code] = {}
         self.routines: dict[int, Routine] = {}
-        self.jump_tables: dict[int, int] = {}
+        self.jump_tables: dict[int, dict[int, int]] = {}  # The targets of each table, with the position of their word.
+        self.dispatches: dict[int, int] = {}  # The table that each indirect jump uses.
+        self.pointers: set[int] = set()  # Words with the address of an instruction.
         self._walk()
         self.predecessors: dict[int, list[int]] = {}
         for code in self.code.values():
@@ -248,6 +251,19 @@ class Native:
         for at in (0x64, 0x68):
             if self.data[at] == 0xe9:
                 self._add(at, 'fixed entry point')
+        self._follow_pointers()
+        for match in SECTION.finditer(self.data):
+            starts = range(match.end(), match.end() + 4)  # Up to three other bytes come before the code.
+            if not self.code.keys() & {*range(match.start() - 8, match.start()), *starts}:
+                if start := next(filter(self._is_routine, starts), None):
+                    self._add(start, f'section {match[0][:4].decode()}')
+        self._follow_pointers()
+        for code in self.code.values():
+            if code.name == 'call' and code.target is not None:
+                self.routines.setdefault(code.target, Routine(code.target, 'call'))
+
+    def _follow_pointers(self) -> None:
+        """Add the code that jump tables, stored addresses and interrupt vectors lead to."""
         done = set()
         while todo := [code for at, code in sorted(self.code.items()) if at not in done]:
             for code in todo:
@@ -255,28 +271,86 @@ class Native:
                 target = code.operands[0] if code.operands else None
                 if not isinstance(target, Memory):
                     continue
-                if code.name in ('jmp', 'call') and target.segment == 'cs' and target.base and target.offset & 0xffff:
-                    self._jump_table(target.offset & 0xffff)
+                if code.name in ('jmp', 'call', 'push') and target.segment == 'cs' and not target.base:
+                    if self._add(self.word(target.offset), f'pointer {target.offset:#06x}'):
+                        self.pointers.add(target.offset)
+                elif code.name in ('jmp', 'call') and target.segment == 'cs' and target.base:
+                    if table := target.offset & 0xffff or self._loaded(code, target.base):
+                        self.dispatches[code.offset] = table
+                        self._jump_table(table)
                 elif (code.name == 'mov' and target.segment in ('ds', 'es') and not target.base and target.size == 2
                       and target.offset < 0x400 and not target.offset & 3 and isinstance(code.operands[1], int)
                       and 0x50 <= code.operands[1] < len(self.data) and code.operands[1] & 0xff00 != 0xf000):
                     self._add(code.operands[1], f'INT {target.offset // 4:02x}h handler')
-        for code in self.code.values():
-            if code.name == 'call' and code.target is not None:
-                self.routines.setdefault(code.target, Routine(code.target, 'call'))
+            if len(done) == len(self.code):
+                self._follow_registers()
+
+    def _follow_registers(self) -> None:
+        """Add the routines whose address the code passes in a register to a routine that calls it."""
+        users = {register: {start for start in {code.target for code in self.code.values()} - {None}
+                            if any(self.code[at].name == 'call' and self.code[at].operands == (register,)
+                                   for at in self.body(start))}
+                 for register in {code.operands[0] for code in self.code.values()
+                                  if code.name == 'call' and code.operands and isinstance(code.operands[0], str)}}
+        for at, code in list(self.code.items()):
+            if code.name == 'mov' and code.operands[0] in users and isinstance(code.operands[1], int):
+                following = code
+                for _ in range(8):
+                    following = self.code.get(following.end)
+                    if following is None or following.name == 'mov' and following.operands[0] == code.operands[0]:
+                        break
+                    if following.target in users[code.operands[0]]:
+                        if self._is_routine(code.operands[1]):
+                            self._add(code.operands[1], f'address loaded at {at:#06x}')
+                        break
+
+    def _is_routine(self, start: int) -> bool:
+        """Check for code up to a return, with calls only to addresses in the image."""
+        at = start
+        for _ in range(200):
+            code = x86.decode(self.data, at)
+            if code is None or self.data[at:at + 2] in (b'\0\0', b'\xff\xff') \
+                    or code.target is not None and x86.decode(self.data, code.target) is None:
+                return False
+            if not code.falls_through:
+                return at > start
+            at = code.end
+        return False
+
+    def _loaded(self, jump: Code, register: str) -> int:
+        """Return the table address that the instructions before a jump load into its register."""
+        for at in range(jump.offset - 1, jump.offset - 40, -1):
+            code = self.code.get(at)
+            if code and code.name in ('mov', 'add') and code.operands[0] == register \
+                    and isinstance(code.operands[1], int) and code.operands[1] >= 0x50:
+                return code.operands[1]
+        return 0
 
     def _jump_table(self, table: int) -> None:
-        """Read entries up to the first one that is not code, or up to code that is known."""
-        count, end = 0, len(self.data)
-        while (at := table + 2 * count) + 2 <= end and at not in self.code and at + 1 not in self.code:
-            entry = self.word(at)
-            if not self._add(entry, f'jump table {table:#06x}'):
-                break
-            if entry > table:
-                end = min(end, entry)
-            count += 1
-        if count:
-            self.jump_tables[table] = max(count, self.jump_tables.get(table, 0))
+        """Read a list of addresses up to the first one that is not code, or up to code that is known.
+
+        A dispatcher can also search a list of numbers, each followed by an address. FFh ends that list.
+        """
+        data, targets = self.data, {}
+        end = table
+        while end < len(data) and data[end] != 0xff and table < self.word(end + 1) < table + 0x800:
+            end += 3
+        if end - table >= 9 and data[end] == 0xff:
+            for at in range(table, end, 3):
+                if self._add(self.word(at + 1), f'jump table {table:#06x}'):
+                    targets[data[at]] = at + 1
+        else:
+            at, end = table, len(data)
+            while at + 2 <= end and at not in self.code and at + 1 not in self.code:
+                entry = self.word(at)
+                if not self._add(entry, f'jump table {table:#06x}'):
+                    break
+                if entry > table:
+                    end = min(end, entry)
+                targets[len(targets)] = at
+                at += 2
+        if len(targets) >= len(self.jump_tables.get(table, ())) and targets:
+            self.jump_tables[table] = targets
 
     def body(self, start: int) -> set[int]:
         """Return the instructions that a routine runs, without the routines that it calls."""
@@ -487,9 +561,41 @@ class Native:
         for at, code in self.code.items():
             for operand in code.operands:
                 value = operand.offset & 0xffff if isinstance(operand, Memory) and operand.segment == 'cs' else (
-                    operand if isinstance(operand, int) and code.name in ('mov', 'add', 'lea', 'push') else None)
+                    operand if isinstance(operand, int) and code.name in ('mov', 'add', 'lea', 'push')
+                    and code.operands[0] not in ('cx', 'dx', 'ecx', 'edx')
+                    and not (code.name == 'mov' and code.width == 4) else None)
                 if value is not None and 0x50 <= value < len(self.data):
                     found.setdefault(value, []).append(at)
+        return found
+
+    @cached_property
+    def stores(self) -> dict[int, int]:
+        """Return the addresses in the image that the code writes to, with the size of the value.
+
+        This includes the first elements of arrays: `mov cs:[di+array], ax`, or `mov bx, array` and `mov cs:[bx], ax`, or
+        `push cs`, `pop es` and `mov di, array`.
+        """
+        found, order = {}, sorted(self.code)
+        for index, at in enumerate(order):
+            code = self.code[at]
+            if not code.operands or code.name in ('cmp', 'test', 'push', 'jmp', 'call', 'bt'):
+                continue
+            target = code.operands[0]
+            if isinstance(target, Memory) and target.segment == 'cs' and (not target.base or target.offset & 0xffff >= 0x200):
+                found[target.offset & 0xffff] = code.width
+            elif code.name == 'mov' and target == 'di' and isinstance(code.operands[1], int) and \
+                    b'\x0e\x07' in self.data[max(at - 8, 0):at]:
+                found.setdefault(code.operands[1], 1)
+            elif code.name == 'mov' and target in ('bx', 'si', 'di') and isinstance(code.operands[1], int):
+                for following in order[index + 1:index + 16]:
+                    other = self.code[following]
+                    if not other.operands or other.name in ('cmp', 'test', 'push'):
+                        continue
+                    if other.operands[0] == target and other.name == 'mov':
+                        break
+                    if isinstance(other.operands[0], Memory) and other.operands[0].segment == 'cs' and \
+                            other.operands[0].base == target and not other.operands[0].offset:
+                        found.setdefault(code.operands[1], other.width)
         return found
 
     @cached_property

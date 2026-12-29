@@ -2,7 +2,8 @@
 
 The BIOS of these laptops sees it at segment D000h. Its code selects a panel with the system BIOS call INT 15h/5F08h and
 copies the panel's settings over its own LCD table. It also selects a script set, with strap pins of the chip, a system
-BIOS call or both, and copies it over its own clocks and initialization scripts.
+BIOS call or both, and copies it over its own clocks and initialization scripts. One image has its script sets in the
+first 64 KB instead.
 """
 from __future__ import annotations
 
@@ -11,12 +12,13 @@ from copy import copy
 from dataclasses import dataclass, replace
 import re
 
+from . import combios_blocks
 from .binary import BiosError
 from .combios import Script, discover as discover_scripts
 from .combios_decompile import lift_script
 from .combios_native import Native
 from .combios_power import _Reader
-from .combios_tables import Decoder, discover as discover_tables, format_tables
+from .combios_tables import Decoder, _mhz, _pointer, _Table, discover as discover_tables, format_tables
 
 START, SIGNATURE, ENTRIES = 0x10000, b'8ATI', 32
 # `mov ax, [si+field]` and `mov cs:[address], ax`
@@ -25,6 +27,8 @@ COPIED_WORD = re.compile(rb'\x8b\x44(.)\x2e\xa3(..)', re.DOTALL)
 COPIED_SET = re.compile(rb'\xbf(..)\x2e\x8b\x0e(..)(?:\x2e)?\xf3\xa4', re.DOTALL)
 
 # `cmp word cs:[pointer], 0`, `je` and `call relocate`
+# `mov si, list`, and later `mov si, [si]`: the script sets inside the main image
+LOCAL_LIST = re.compile(rb'\xbe(..).{4,12}?\x8b\x34', re.DOTALL)
 RELOCATED = re.compile(rb'\x2e\x83\x3e..\0\x74.\xe8(..)', re.DOTALL)
 # `mov bx, scripts`, `add bx, cs:[size]` and `mov cs:[pointer], bx`, then `add word cs:[bx+1], base` in a loop
 RELOCATION = re.compile(rb'\xbb(..)\x2e\x03\x1e(..)\x2e\x89\x1e(..).{0,24}?\x2e\x81\x47\x01(..)', re.DOTALL)
@@ -39,14 +43,21 @@ class _Copy:
     """How the code installs a script set."""
     target: int
     size: int
+    size_word: int  # The address of the size, which is in the set or just in front of it.
     words: dict[int, int]  # Addresses that also receive a word of the set, and the position of the word.
     relocation: tuple[int, int, int, int] | None  # Clock scripts, address of their size, table pointer, added base.
+    local_list: int  # The list of the sets if they are in the main image.
 
 
 def _find_copy(native: Native) -> _Copy | None:
     data = native.data
-    at = data.find(b'\x66\x81\x3c' + SIGNATURE)
-    if at not in native.code or not (match := COPIED_SET.search(data, at, at + 128)):
+    at, local = data.find(b'\x66\x81\x3c' + SIGNATURE), 0
+    if at not in native.code:
+        found = next((found for found in LOCAL_LIST.finditer(data) if found.start() in native.code), None)
+        if found is None:
+            return None
+        at, local = found.start(), int.from_bytes(found[1], 'little')
+    if not (match := COPIED_SET.search(data, at, at + 128)):
         return None
     target, size = (int.from_bytes(match[group], 'little') for group in (1, 2))
     words = {int.from_bytes(found[2], 'little'): found[1][0] for found in COPIED_WORD.finditer(data, at, match.start())}
@@ -55,7 +66,7 @@ def _find_copy(native: Native) -> _Copy | None:
         routine = call.end() + int.from_bytes(call[1], 'little') & 0xffff
         if found := RELOCATION.match(data, routine):
             relocation = tuple(int.from_bytes(value, 'little') for value in found.groups())
-    return _Copy(target, _word(data, size), words, relocation)
+    return _Copy(target, _word(data, size), size, words, relocation, local)
 
 
 def _install(native: Native, record: bytes, how: _Copy) -> bytes:
@@ -97,13 +108,14 @@ def _script_set(native: Native, family: str, number: int, start: int, how: _Copy
     found += after.scripts(found)
     distance = start - target
     tables = []
-    for table in discover_tables(changed)[0]:
-        if target < table['offset'] < target + size:
+    decoded = discover_tables(changed)[0]
+    found += combios_blocks.extra_scripts(after, found, decoded, target + size)
+    decoded += set_tables(after, found, decoded, how, clocks)
+    for table in decoded:
+        if target <= table['offset'] < target + size:
             tables.append({**table, 'offset': table['offset'] + distance, 'end': table['end'] + distance, 'fields': [
                 {**field, 'offset': field['offset'] + distance} for field in table['fields']]})
-    first = min((script.offset for script in found if target <= script.offset < target + size), default=target)
     return dict(id=number, offset=start, end=start + size, image_offset=target,
-                header_size=min(first - target, max(how.words.values(), default=0) + 2),
                 **{name: _word(record, how.words[address]) for address, name in clocks.items() if address in how.words},
                 other_words={address: _word(record, field) for address, field in how.words.items() if address not in clocks},
                 scripts=[{**lift_script(_moved(script, distance), native.semantics, family), 'end': script.end + distance}
@@ -111,10 +123,83 @@ def _script_set(native: Native, family: str, number: int, start: int, how: _Copy
                 tables=tables)
 
 
+def set_tables(native: Native, scripts: list[Script], tables: Iterable[dict], how: _Copy | None,
+               clocks: dict[int, str]) -> list[dict]:
+    """Decode what is between the scripts of an installed set, and its first and last bytes."""
+    decoder = Decoder(_Reader(native.data))
+    combios_blocks.between_scripts(native, scripts, tables, decoder)
+    if how is None:
+        return decoder.tables
+
+    def header(t: _Table) -> None:
+        t.add('number', 0, 1)
+        if how.size_word > how.target:
+            t.add('size', how.size_word - how.target, 2)
+        for address, field in how.words.items():
+            t.add(clocks.get(address, 'word_after_1COD'), field, 2, _mhz if address in clocks else '')
+        t.upto(min((script.offset for script in scripts if script.offset > how.target), default=how.target) - how.target)
+
+    def end(t: _Table) -> None:
+        t.add('memory_clock', 0, 4, lambda value: f'{_mhz(value)}, for state 1 of PowerPlay')
+        t.add('core_clock', 4, 4, lambda value: f'{_mhz(value)}, for state 1 of PowerPlay')
+        if rest:
+            t.add('misc_17', 8, 1, 'for byte 17 of the misc table')
+
+    decoder.decode('script_set_header', how.target, header)
+    if how.size_word < how.target:
+        decoder.decode('script_set_size', how.size_word, lambda t: t.add('size', 0, 2))
+    used = combios_blocks.covered(scripts, tables)
+    if how.relocation and used.isdisjoint((how.relocation[1], how.relocation[1] + 1)):
+        decoder.decode('mem_clk_script_size', how.relocation[1], lambda t: t.add('size', 0, 2))
+    last = how.target + how.size
+    for rest in (0, 1):
+        at = last - 8 - rest
+        if used.isdisjoint(range(at, last)) and at - 1 in used and native.references.get(at):
+            decoder.decode('script_set_end', at, end)
+    return decoder.tables
+
+
+def _set_clocks(tables: Iterable[dict]) -> dict[int, str]:
+    return {field['offset']: field['name'] for table in tables if table['name'] == 'pll_info'
+            for field in table['fields'] if field['name'] in ('core_clock', 'memory_clock')}
+
+
+def installed(native: Native, scripts: list[Script], tables: list[dict]) -> list[dict]:
+    """Decode the same parts of the set that the image comes with."""
+    return set_tables(native, scripts, tables, _find_copy(native), _set_clocks(tables))
+
+
+def _local(native: Native, family: str, tables: Iterable[dict]) -> tuple[dict | None, list[str]]:
+    how = _find_copy(native)
+    if how is None or not how.local_list:
+        return None, []
+    decoder = Decoder(_Reader(native.data))
+    clocks, result = _set_clocks(tables), []
+    limit = len(native.data)
+    entries = []
+    while (at := how.local_list + len(entries) * 2) + 2 <= limit and len(entries) < ENTRIES and (
+            (start := native.word(at)) or len(entries) < 2):
+        entries.append(start)
+    decoder.decode('script_sets', how.local_list, lambda t: [
+        t.add(f'script_set[{index}]', index * 2, 2, _pointer) for index in range(len(entries) + 1)])
+    for number, start in enumerate(entries):
+        if start and _word(native.data, start + how.size_word - how.target) == how.size:
+            result.append(_script_set(native, family, number, start, how, clocks))
+    return dict(offset=how.local_list, tables=decoder.tables, script_sets=result), decoder.diagnostics
+
+
 def discover(native: Native, family: str, tables: Iterable[dict]) -> tuple[dict | None, list[str]]:
     image = native.image
     if image[START:START + 4] != SIGNATURE:
-        return None, []
+        library, diagnostics = _local(native, family, tables)
+        if library is None and (at := image.find(b'$GV', len(native.data))) >= 0:  # Gigabyte puts its data there.
+            decoder = Decoder(_Reader(image))
+            decoder.rom.size = len(image)
+            values = decoder.decode('gigabyte', at, combios_blocks.gigabyte)
+            if len(native.data) < (settings := values.get('settings', 0)) < len(image) - 12:
+                decoder.decode('gigabyte_settings', settings, combios_blocks.gigabyte_settings)
+            library = dict(offset=len(native.data), tables=decoder.tables, script_sets=[])
+        return library, diagnostics
     rom = _Reader(image)
     rom.size = len(image)
     decoder = Decoder(rom)
@@ -142,8 +227,7 @@ def discover(native: Native, family: str, tables: Iterable[dict]) -> tuple[dict 
     if any(entries) and copied is None:
         decoder.diagnostics.append('The code that copies the script sets of the panel library was not found')
     elif copied:
-        clocks = {field['offset']: field['name'] for table in tables if table['name'] == 'pll_info'
-                  for field in table['fields'] if field['name'] in ('core_clock', 'memory_clock')}
+        clocks = _set_clocks(tables)
         for number, offset in enumerate(entries):
             if offset:
                 try:
@@ -151,6 +235,39 @@ def discover(native: Native, family: str, tables: Iterable[dict]) -> tuple[dict 
                 except BiosError as error:
                     decoder.diagnostics.append(str(error))
     return dict(offset=START, tables=decoder.tables, script_sets=result), decoder.diagnostics
+
+
+def spans(native: Native, library: dict | None) -> list[tuple[int, int, str, str]]:
+    """List what is known about the bytes of a library: start, end, kind and name."""
+    if library is None:
+        return []
+    result = []
+    owners = [('', library['tables'], ())]
+    owners += [(f'script_set_{entry["id"]}.', entry['tables'], entry['scripts']) for entry in library['script_sets']]
+    for prefix, tables, scripts in owners:
+        starts = {script['offset'] for script in scripts}
+        result += [(field['offset'], field['offset'] + field['size'], 'table', prefix + table['name'])
+                   for table in tables for field in table['fields']]
+        for script in scripts:
+            trailer = script['kind'] == 'ram' and native.semantics['ram_trailer'] is not None
+            result.append((script['offset'], script['end'], 'script', prefix + script['name']))
+            result.append((script['end'], script['end'] + trailer, 'script', prefix + script['name']))
+            if native.image[script['end']] == 0 and script['end'] + 1 in starts:
+                result.append((script['end'], script['end'] + 1, 'padding', ''))
+    return result
+
+
+def gaps(kinds: list) -> list[tuple[int, int]]:
+    """Return the ranges of bytes without a kind."""
+    found, at = [], 0
+    while at < len(kinds):
+        start = at
+        while at < len(kinds) and kinds[at] is None:
+            at += 1
+        if at > start:
+            found.append((start, at))
+        at += 1
+    return found
 
 
 def coverage(native: Native, library: dict | None) -> list[dict]:
@@ -163,22 +280,14 @@ def coverage(native: Native, library: dict | None) -> list[dict]:
             if kinds[index] is None:
                 kinds[index] = kind, name
 
-    if library:
-        owners = [('', library['tables'], ())]
-        owners += [(f'script_set_{entry["id"]}.', entry['tables'], entry['scripts']) for entry in library['script_sets']]
-        for prefix, tables, scripts in owners:
-            for script in scripts:
-                trailer = script['kind'] == 'ram' and native.semantics['ram_trailer'] is not None
-                mark(script['offset'], script['end'] + trailer, 'script', prefix + script['name'])
-            for table in tables:
-                for field in table['fields']:
-                    mark(field['offset'], field['offset'] + field['size'], 'table', prefix + table['name'])
-        for entry in library['script_sets']:
-            mark(entry['offset'], entry['offset'] + entry['header_size'], 'table', f'script_set_{entry["id"]}')
-    for pattern, kind in ((rb'\0{8,}|\xff{8,}', 'padding'), (rb'[ -~]{6,}\0?', 'text'), (rb'(?:\0+|\xff+)\Z', 'padding')):
-        for match in re.finditer(pattern, image[start:]):
-            if not any(kinds[match.start():match.end()]):
-                mark(start + match.start(), start + match.end(), kind)
+    for span in spans(native, library):
+        mark(*span)
+    for pattern, kind in ((rb'\0{8,}|\xff{8,}|\xbb{8,}', 'padding'), (rb'[ -~]{6,}\0?', 'text'), (rb'(?:\0+|\xff+)\Z', 'padding')):
+        for at, end in gaps(kinds):
+            for match in re.finditer(pattern, image[start + at:start + end]):
+                mark(start + at + match.start(), start + at + match.end(), kind)
+    if kinds and kinds[-1] is None and sum(image) % 256 == 0:
+        kinds[-1] = 'table', 'checksum'
     regions, at = [], 0
     for index in range(1, len(kinds) + 1):
         if index == len(kinds) or kinds[index] != kinds[at]:
@@ -195,8 +304,14 @@ def _content(script: dict) -> tuple:
 def format_library(library: dict | None, scripts: Iterable[dict]) -> list[str]:
     if library is None:
         return []
-    lines = [f'\nPanel library at ROM {library["offset"]:#x}. The code sees it at segment D000h, and it copies one script '
-             'set over the main image. Pointers in a set are addresses after that copy.',
+    where = f'Panel library at ROM {library["offset"]:#x}. The code sees it at segment D000h, and it copies one script set ' \
+            'over the main image.' if library['offset'] == START else \
+            'Script sets in the main image. The code copies one over its own scripts.'
+    if library['script_sets']:
+        where += ' Pointers in a set are addresses after that copy.'
+    elif library['offset'] != START:
+        where = f'Data behind the main image at ROM {library["offset"]:#x}'
+    lines = [f'\n{where}',
              *format_tables(library['tables'])]
     seen = {(script['name'], _content(script)): 'the main image' for script in scripts}
     for entry in library['script_sets']:

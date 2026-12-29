@@ -398,7 +398,7 @@ def _startup(native: Native, scripts: Iterable[Script]) -> list[dict]:
 def decompile(data: bytes | bytearray, *, native_code: bool = False) -> dict:
     data = bytes(data)
     scripts, diagnostics = discover(data)
-    from . import combios_code_tables, combios_library
+    from . import combios_blocks, combios_code_tables, combios_library
     from .combios_lift import Lifter, coverage
     from .combios_native import Native
     from .combios_tables import discover as discover_tables
@@ -429,6 +429,8 @@ def decompile(data: bytes | bytearray, *, native_code: bool = False) -> dict:
         diagnostics.append(f'The code replaces the calls at {", ".join(f"{at:#x}" for at in native.removed_calls)} with '
                            'NOPs after it runs them once, and this file already has the NOPs. It was probably read from '
                            'memory after startup, so scripts can be missing from the startup order')
+    scripts += combios_blocks.extra_scripts(native, scripts, tables)
+    tables += combios_library.installed(native, scripts, tables)
     lifter = Lifter(native, scripts)
     lifted = [lift_script(script, native.semantics, lifter.family) for script in scripts]
     library, library_diagnostics = combios_library.discover(native, lifter.family, tables)
@@ -444,7 +446,8 @@ def decompile(data: bytes | bytearray, *, native_code: bool = False) -> dict:
                             'the PC timer. clock_delay counts are ticks of a test clock, and their times assume 27 MHz.',
                   scripts=lifted, startup=_startup(native, scripts), power=power, tables=tables,
                   library=library,
-                  coverage=coverage(native, scripts, tables) + combios_library.coverage(native, library),
+                  coverage=coverage(native, scripts, tables, combios_library.spans(native, library)) +
+                  combios_library.coverage(native, library),
                   parameters=parameters, operands=operands, controls=controls, diagnostics=diagnostics)
     if native_code:
         result['native'] = lifter.routines()
