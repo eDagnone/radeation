@@ -119,13 +119,14 @@ def parse_features(data, *, atom, header, device_class, add, table):
              value=bool(pointer) and available, editable=editable,
              reason=None if editable else 'No reversible VIVO configuration is present')
         metadata['vivo'] = dict(location=vivo_location, registry=registry)
-    fan = _parse_fan(data, header, add, table) if atom else _parse_combios_fan(data, add, table)
+    fan = parse_fan(data, header, add, table) if atom else _parse_combios_fan(data, add, table)
     if fan:
         metadata['fan'] = fan
     return metadata
 
 
-def _parse_fan(data, header, add, table) -> dict | None:
+def parse_fan(data, header, add, table) -> dict | None:
+    """Add the LM63 or LM64 fan curve that SpeedFanControl of X700 to X1950 cards writes over I2C."""
     from .atom_disasm import decode_instruction
 
     def word(offset):
@@ -153,11 +154,12 @@ def _parse_fan(data, header, add, table) -> dict | None:
         position += instruction['size']
         if instruction['name'] == 'EOT':
             break
-        if instruction['name'] not in ('MOVE', 'CLEAR', 'CALL_TABLE'):
+        if instruction['name'] not in ('MOVE', 'CLEAR', 'CALL_TABLE', 'DELAY_MS'):
             return None
-    if position != width or instructions[-1]['name'] != 'EOT':
+    if instructions[-1]['name'] != 'EOT':
         return None
-    if not any(item['raw'] == '02e50192' for item in instructions):
+    # The I2C address: 0x98 is an LM63 and 0x30 is an LM64, which has the same fan registers.
+    if not any(item['raw'] in ('02a50198', '02a50130') for item in instructions):
         return None
     registers = {}
     for index, instruction in enumerate(instructions):

@@ -9,7 +9,7 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 | Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
 | Radeon 9600 XT, 9800 XT and X600 | R300 and RV370 COMBIOS | [Overdrive states](combios.md#voltage-and-power-tables), plus the fan curve on the 9800 XT |
 | Mobility Radeon | COMBIOS | [PowerPlay states](combios.md#voltage-and-power-tables), including the voltage switch |
-| X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings; other fields depend on the FirmwareInfo revision |
+| X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings, [fan curve](qt-editor.md#early-fan-controllers); other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
 

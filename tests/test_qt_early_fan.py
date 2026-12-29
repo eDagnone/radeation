@@ -65,6 +65,14 @@ class EarlyFanQtTests(unittest.TestCase):
         finally:
             window.close()
 
+    def test_cards_without_decoded_clocks_show_the_fan_curve(self) -> None:
+        window = MainWindow()
+        self.assertTrue(window.open_path(ROOT / 'bios/ATI Radeon X1950 GT__sapphire_X1950GT.VBI'))
+        table, = window.findChildren(CurveTable)
+        self.assertEqual(table.series.title, 'Fan temperature / PWM')
+        table.item(2, 7).setText('80')
+        self.assertEqual(window.document.by_key['features.fan.3.duty'].value, 80)
+
 
 if __name__ == '__main__':
     unittest.main()

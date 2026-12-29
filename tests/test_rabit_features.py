@@ -185,3 +185,39 @@ class IntegratedNativeFeaturesTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(output).hexdigest(), expected)
                 reopened = rabit.export_document(output)
                 self.assertEqual(next(f for f in reopened['fields'] if f['path'] == path)['value'], value)
+
+
+class FanCorpusTests(unittest.TestCase):
+    """The fan program of each card, in degrees Celsius and percent."""
+    CURVES = {
+        '6288.rom': (0, 43, 70, 54, 75, 67, 80, 80, 85, 96, 90, 100, 95, 100, 100, 100),
+        'ATI Radeon X700__Sapphire_X700_398-500mhz_256mb.VBI':  # The last temperature is lower in the ROM too.
+            (0, 33, 51, 33, 56, 33, 61, 33, 66, 33, 71, 33, 86, 74, 62, 100),
+        'ATI Radeon X800 GT__powercolor.rom': (0, 54, 65, 67, 70, 80, 75, 96, 80, 100, 85, 100, 90, 100, 100, 100),
+        'ATI Radeon X1300 PRO__X1300PRO_MSI.VBI':
+            (0, 26, 65, 39, 83, 52, 93, 65, 100, 100, 100, 100, 100, 100, 100, 100),
+        'ATI Radeon X1600 PRO__X1600PRO.VBI': (0, 20, 70, 22, 74, 24, 77, 30, 81, 37, 85, 39, 90, 46, 95, 100),
+        'ATI Radeon X1800 GTO__X1800GTO_his.VBI':
+            (0, 36, 70, 73, 95, 91, 105, 100, 105, 100, 105, 100, 105, 100, 105, 100),
+        'ATI Radeon X1950 GT__sapphire_X1950GT.VBI':
+            (0, 41, 70, 45, 74, 50, 77, 64, 81, 77, 85, 82, 90, 95, 95, 100),
+        'ATI Radeon X1950 XT__X1950XT_sapphire.VBI':
+            (0, 27, 70, 32, 80, 36, 88, 50, 91, 55, 94, 59, 97, 68, 100, 100),
+    }
+
+    def test_curves_and_edits(self) -> None:
+        from radeation_cli.engine import export_document, import_document
+        keys = [f'features.fan.{index}.{name}' for index in range(8) for name in ('temperature', 'duty')]
+        for name, curve in self.CURVES.items():
+            path = ROOT / 'bios' / name
+            if not path.exists():
+                continue
+            with self.subTest(name):
+                export = export_document(path.read_bytes())
+                before = {field['path']: field['value'] for field in export['fields']}
+                self.assertEqual(tuple(before[key] for key in keys), curve)
+                edits = {'features.fan.2.temperature': 73, 'features.fan.2.duty': 100}
+                output = import_document(dict(export, fields=[
+                    dict(field, value=edits.get(field['path'], field['value'])) for field in export['fields']]))
+                after = {field['path']: field['value'] for field in export_document(output)['fields']}
+                self.assertEqual(after, before | edits)

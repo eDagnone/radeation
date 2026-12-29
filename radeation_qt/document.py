@@ -725,7 +725,8 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
 
 
 def curves(document: EditorDocument) -> list[RecordTable]:
-    if document.data.get('bios', {}).get('display_only') and 'powerplay.0.sclk' not in document.by_key:
+    if (document.data.get('bios', {}).get('display_only')
+            and not document.by_key.keys() & {'powerplay.0.sclk', 'features.fan.0.duty'}):
         return []
     if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1', 'atombios-early-v1'):
         lookup = document.by_key
