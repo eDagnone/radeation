@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
 
 from radeation_cli.mach64 import memory_pll
 
-from .document import EditorDocument, FieldBinding, curves
+from .document import EditorDocument, FieldBinding, curves, fan_curve_falls
 from .display import DisplayPage
 from .tweaks import TweaksPage
 from .timing_matrix import timing_page, timing_records
@@ -218,7 +218,10 @@ class MainWindow(QMainWindow):
             self.document.redo()
 
     def save(self, rom: bool) -> None:
-        if not self.document:
+        if not self.document or rom and fan_curve_falls(self.document) and QMessageBox.warning(
+                self, 'Fan curve falls', 'Your edits make the temperature or duty fall from one fan point to the next. '
+                'The fan may slow down as the card gets hotter.\n\nExport anyway?',
+                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
             return
         suffix = '.edited.rom' if rom else '.edited.json'
         initial = self.document.source_path.with_suffix(suffix) if self.document.source_path else Path('bios' + suffix)

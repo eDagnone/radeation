@@ -151,8 +151,9 @@ class NativeFeaturesTests(unittest.TestCase):
         for offset, value in ((0xe86c, b'\xff\xff'), (0xe8db, b'\xff')):
             source = bytearray(self.data)
             source[offset:offset + len(value)] = value
-            with self.assertRaises(BiosError):
-                parse(bytes(source), atom=True, header=self.header)
+            fields, metadata, _ = parse(bytes(source), atom=True, header=self.header)
+            self.assertNotIn('fan', metadata)
+            self.assertFalse([path for path in fields if path.startswith('features.fan.')])
 
 
 class IntegratedNativeFeaturesTests(unittest.TestCase):
@@ -216,8 +217,32 @@ class FanCorpusTests(unittest.TestCase):
                 export = export_document(path.read_bytes())
                 before = {field['path']: field['value'] for field in export['fields']}
                 self.assertEqual(tuple(before[key] for key in keys), curve)
-                edits = {'features.fan.2.temperature': 73, 'features.fan.2.duty': 100}
+                edits = {'features.fan.1.temperature': before['features.fan.1.temperature'] - 1,
+                         'features.fan.0.duty': before['features.fan.1.duty']}
                 output = import_document(dict(export, fields=[
                     dict(field, value=edits.get(field['path'], field['value'])) for field in export['fields']]))
                 after = {field['path']: field['value'] for field in export_document(output)['fields']}
                 self.assertEqual(after, before | edits)
+
+    def test_unknown_fan_programs_have_no_fan_fields(self) -> None:
+        from radeation_cli.engine import export_document
+        lm63, lm64 = 'ATI Radeon X1950 GT__sapphire_X1950GT.VBI', 'ATI Radeon X1950 XT__X1950XT_sapphire.VBI'
+        address = bytes.fromhex('02a50198')
+        for reason, name, old, new in (
+                ('another device', lm63, address, bytes.fromhex('02a501a0')),
+                ('a second address', lm63, bytes.fromhex('02a50003022501075237'), bytes.fromhex('02a50130020d00800a02')),
+                ('another call', lm63, bytes.fromhex('5237'), bytes.fromhex('5238')),
+                ('an unknown opcode', lm63, address, b'\xff' + address[1:]),
+                ('no LM64 temperature correction', lm64, bytes.fromhex('02a5001102250110'), bytes.fromhex('02a5001102250100'))):
+            path = ROOT / 'bios' / name
+            if not path.exists():
+                continue
+            with self.subTest(reason):
+                data = bytearray(path.read_bytes())
+                stock = {field['path'] for field in export_document(bytes(data))['fields']}
+                master = int.from_bytes(data[0x48:0x4a], 'little') + 0x1e
+                entry = int.from_bytes(data[master:master + 2], 'little') + 4 + 57 * 2
+                at = data.index(old, int.from_bytes(data[entry:entry + 2], 'little'))
+                data[at:at + len(old)] = new
+                left = {field['path'] for field in export_document(bytes(data))['fields']}
+                self.assertEqual(left, {path for path in stock if not path.startswith('features.fan.')})

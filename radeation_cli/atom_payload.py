@@ -4,7 +4,8 @@ A command table reaches its own data with SET_DATA_BLOCK 0xff, which points
 ctx.data_block (WS[0x42]) at the table, followed by arithmetic on that pointer.
 This module executes the table on every path, including the tables it calls while
 such a pointer is live. The table's bytes and ROM addresses are concrete;
-parameters, hardware reads and other ROM data are unknown bits. Adding an unknown
+parameters, hardware reads and other ROM data are unknown bits. Some of those paths
+may be impossible, so the readers found are possible ones. Adding an unknown
 index to the data pointer forks one path per possible value.
 
 An index or loop that the code does not bound is limited to the next base address
@@ -134,6 +135,7 @@ class _Explorer:
         self.spans = tuple((origin + start, origin + end) for start, end in spans)
         self.reads: set[Read] = set()
         self.open: set[int] = set()  # Bases of walks that only the extent of the data stopped.
+        self.lost = False  # Whether a pointer to this table's data became unknown.
         self.bases = {origin + i['operands'][1]['value'] for i in self.code[root].values()
                       if i['name'] == 'ADD' and _is_pointer(i['operands'][0]) and i['operands'][1]['space'] == 'IMM'
                       and self.end(origin + i['operands'][1]['value'])}
@@ -158,12 +160,12 @@ class _Explorer:
         return tuple(sorted(found))
 
     def run(self) -> bool:
-        """Visit every path. False means that the step bound cut the search short."""
+        """Visit every path. False means that some reads can be missing."""
         pending = [(((self.root, 0, 0),), 6, State(0, True, None, None, {}))]
         seen: dict[tuple, list[State]] = {}
         for _ in range(_STEPS):
             if not pending:
-                return True
+                return not self.lost
             stack, offset, state = pending.pop()
             instruction = self.code[stack[-1][0]].get(offset)
             if instruction is None:
@@ -192,8 +194,7 @@ class _Explorer:
             if index in _WIDTHS:
                 return state.values.get(('CTX', index), _below((1 << _WIDTHS[index]) - 1))
             if index in (0x44, 0x45):
-                bit = _shift(_exact(1), state.values.get(('CTX', 0x43), UNKNOWN), True)
-                return bit if index == 0x44 or not bit.exact else _exact(~bit.bits)
+                return UNKNOWN
             # Linux zeroes each table's workspace on entry.
             return state.values.get((f'WS{len(stack)}', index), ZERO if index < self.tables[stack[-1][0]][4] else UNKNOWN)
         if space == 'ID':
@@ -244,6 +245,7 @@ class _Explorer:
             yield self.store(state, stack, target, value)
             return
         if not limit or name not in ('ADD', 'SUB') or target['low']:
+            self.lost |= old.exact and self.origin <= old.bits < self.origin + len(self.raw)
             yield self.store(state, stack, target, value)
             return
         source, sign = instruction['operands'][1], 1 if name == 'ADD' else -1
@@ -370,8 +372,6 @@ class _Explorer:
                 low, high = _exact(left.bits * right.bits), _exact(left.bits * right.bits >> 32)
             elif left.exact or right.exact:
                 low = low._replace(step=max(1, left.bits if left.exact else right.bits))
-        elif name == 'DIV' and left.exact and right.exact:
-            low, high = map(_exact, divmod(left.bits, right.bits) if right.bits else (0, 0))
         values = {**state.values, ('CTX', 0x40): low}
         if name != 'MUL':
             values['CTX', 0x41] = high
@@ -385,7 +385,7 @@ def _is_pointer(operand: dict) -> bool:
 @lru_cache(maxsize=512)
 def payload_reads(tables: tuple[tuple[int, bytes], ...], origin: int, spans: tuple[tuple[int, int], ...]
                   ) -> tuple[tuple[Read, ...], bool]:
-    """Return reads of the first table's data spans, and whether every path was visited.
+    """Return reads of the first table's data spans, and whether the search for them was complete.
 
     `tables` holds the owner, at ROM address `origin`, then each table it can call.
     """
@@ -473,7 +473,7 @@ def _records(raw: bytes, table: dict, reads: tuple[Read, ...]) -> list[dict]:
                      for n, e in enumerate(used[:length])],
             values=[[int.from_bytes(raw[e[0]:e[0] + e[1]], 'little') for e in used[n:n + length]]
                     for n in range(0, len(used), length)],
-            extent='proven' if all(e[4] for e in used) else 'inferred'))
+            extent='bounded' if all(e[4] for e in used) else 'inferred'))
         start += length * count
     return records
 

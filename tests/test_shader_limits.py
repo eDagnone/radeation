@@ -104,6 +104,20 @@ class ShaderLimitTests(unittest.TestCase):
             if (ROOT / 'bios' / name).exists():
                 self.assertEqual(limits(entries((ROOT / 'bios' / name).read_bytes())), [], name)
 
+    def test_other_startup_code_has_no_limits(self) -> None:
+        start = bytes.fromhex('451700' '5102')  # JUMP, DELAY_US, then the limit.
+        for path, offset, value in ((TONGA, 0, b'\x55'), (TONGA, 11, b'\xff'), (TONGA, 10, b'\x05'),
+                                    (HAWAII, 0, bytes.fromhex('550100'))):  # SET_REG_BLOCK 1
+            with self.subTest(path=path.name, offset=offset):
+                data = bytearray(path.read_bytes())
+                at = data.index(start) + offset
+                data[at:at + len(value)] = value
+                self.assertEqual(limits(entries(bytes(data))), [])
+        for path in (TONGA, HAWAII):  # The delay is editable, and must not hide the limit.
+            data = bytearray(path.read_bytes())
+            data[data.index(start) + 4] += 1
+            self.assertEqual(limits(entries(bytes(data))), limits(entries(path.read_bytes())))
+
     def test_page(self) -> None:
         try:
             from PySide6.QtWidgets import QApplication

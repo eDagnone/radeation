@@ -1,6 +1,7 @@
 from dataclasses import asdict
 import hashlib
 from pathlib import Path
+import time
 import unittest
 from typing import Any
 
@@ -78,6 +79,17 @@ class ClassificationTests(unittest.TestCase):
         self.assertIn('unreachable', render_function(f))
         _, f = table('5b 440800 5b')  # Jumps into itself.
         self.assertEqual((f.classified_spans, f.unknown_spans[0]['raw']), ([], '4408005b'))
+
+    def test_long_chain_of_bad_jumps_is_unknown(self) -> None:
+        # EOT, then jumps that each need the next one. The last leaves the table, which invalidates one jump per pass.
+        count = 2000
+        targets = [*range(10, 7 + 3 * count, 3), 0xfff0]
+        body = b'\x5b' + b''.join(b'\x43' + target.to_bytes(2, 'little') for target in targets)
+        raw = (len(body) + 6).to_bytes(2, 'little') + bytes((1, 1, 0, 0)) + body
+        started = time.monotonic()
+        function = lift_table(raw, dict(index=0, offset=0x1000, size=len(raw), format=1, revision=1))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(function.coverage['unknown_bytes'], 3 * count)
 
 
 class RomReadTests(unittest.TestCase):

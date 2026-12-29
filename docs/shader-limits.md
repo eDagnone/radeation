@@ -13,7 +13,7 @@ Before flashing, save the original BIOS and plan how to restore it without a pic
 | R9 285 | 7 of the 8 compute units in each shader engine | 1792 to 2048 shaders |
 | R9 290X | Double precision at 1/8 of the single precision speed | Probably 1/2 |
 
-The editor recognizes the startup code, not the card name. Other cards with the same code also work. The BIOSes checked were one R9 285 and one R9 290X. The R9 380X, R7 260X, HD 7000 and RX 400 and 500 BIOSes in the test set have no such limit. No BIOS of an R9 290, 380, 390 or Fury was available.
+The editor recognizes the startup code, not the card name. The code must match these BIOSes from its first instruction to the limit. The BIOSes checked were one R9 285 and one R9 290X. The R9 380X, R7 260X, HD 7000 and RX 400 and 500 BIOSes in the test set have no such limit. No BIOS of an R9 290, 380, 390 or Fury was available.
 
 On the R9 290X, this does not add shaders, because the card already uses all of them. Changing an R9 290 into an R9 290X is a different edit, which the editor does not support.
 

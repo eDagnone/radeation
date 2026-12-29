@@ -892,7 +892,7 @@ def _render_record(record: dict) -> Iterator[str]:
     members = '; '.join(f'u{8 * m["size"]} +{m["offset"]:#x} read at {", ".join(m["readers"])}' for m in record['members'])
     size = f'{record["count"]} x {record["stride"]} bytes' if record['count'] > 1 else f'{record["size"]} bytes'
     yield (f'/* data +{record["offset"]:#x}, ROM {record["rom_offset"]:#x}, {size}'
-           f'{"" if record["extent"] == "proven" else ", extent inferred"}: {members}')
+           f'{"" if record["extent"] == "bounded" else ", extent inferred"}: {members}')
     single = len(record['members']) == 1
     rows = [hex(row[0]) if single else '{' + ', '.join(map(hex, row)) + '}' for row in record['values']]
     line = ' *  '
@@ -1104,9 +1104,10 @@ def render_program(program: Program) -> str:
         lines.extend(('', render_function(function, annotations)))
     for table in program.invalid_tables:
         lines.append(f'\n/* INCOMPLETE: {table["reason"]} */')
-    if 'known_bytes' in program.coverage:
+    if program.coverage.get('command_table_bytes'):
         known, total = program.coverage['known_bytes'], program.coverage['command_table_bytes']
-        lines.append(f'\n/* Known code and data: {known} of {total} command table bytes ({100 * known / total:.2f}%) */')
+        lines.append(f'\n/* Known code and data: {known} of {total} command table bytes ({100 * known / total:.2f}%), '
+                     f'{program.coverage["inferred_extent_bytes"]} of them in arrays of inferred extent */')
     lines.append('\n/* Coverage: ' + json.dumps(program.coverage, sort_keys=True) + ' */')
     return '\n'.join(lines)
 

@@ -56,6 +56,10 @@ def _resynchronize(raw: bytes, start: int, end: int, resume: bool) -> list[dict]
     return [i for i in next(run for run in runs if run[-1]['offset'] == last) if i['offset'] >= min(agreed)]
 
 
+# Passes over the dead code of a table before all that is left counts as unknown. Real tables need one or two.
+_PASSES = 8
+
+
 def classify_spans(raw: bytes, table: dict, report: dict) -> tuple[list[dict], list[dict]]:
     """Recognize bounded frames, patch stamps and dead code; leave arbitrary suffixes unknown."""
     classified, unknown = [], []
@@ -97,7 +101,7 @@ def classify_spans(raw: bytes, table: dict, report: dict) -> tuple[list[dict], l
             runs.append([offset, offset + 1])
     boundaries = {instruction['offset'] for instruction in report['instructions']}
     failures = {error['offset'] for error in report.get('errors', [])}
-    islands, damaged = [], []
+    islands, damaged = [], set()  # damaged holds the starts of islands.
     for cursor, end in runs:
         broken = cursor in failures
         while cursor < end:
@@ -117,29 +121,30 @@ def classify_spans(raw: bytes, table: dict, report: dict) -> tuple[list[dict], l
                 size = code[-1]['offset'] + code[-1]['size'] - cursor
                 islands.append(code)
                 if broken:
-                    damaged.append(code)
+                    damaged.add(code[0]['offset'])
             else:
                 unclaimed(cursor, end)
                 break
             cursor += size
     # Dead code may branch only to instructions. Dropping one island can invalidate another.
-    while True:
+    for attempt in range(_PASSES + 1):
         starts = boundaries | {i['offset'] for code in islands for i in code}
         # Around damage, a target can also be a lost instruction, but never the middle of a decoded one.
         lost = set(uncovered) - {offset for code in islands for i in code
                                  for offset in range(i['offset'], i['offset'] + i['size'])}
-        sound = [code for code in islands if all(target in starts or code in damaged and target in lost
-                                                 for i in code for target in i['successors'])]
+        sound = [code for code in islands if attempt < _PASSES and all(
+            target in starts or code[0]['offset'] in damaged and target in lost for i in code for target in i['successors'])]
         if len(sound) == len(islands):
             break
+        kept = {code[0]['offset'] for code in sound}
         for code in islands:
-            if code not in sound:
+            if code[0]['offset'] not in kept:
                 unclaimed(code[0]['offset'], code[-1]['offset'] + code[-1]['size'])
         islands = sound
     for code in islands:
         start = code[0]['offset']
         kind, evidence = (('resynchronized_code', 'first bytes that decode after damaged ones; branches only to instructions')
-                          if code in damaged else
+                          if start in damaged else
                           ('unreachable_code', 'follows a return or jump; decodes completely; branches only to instructions'))
         span(start, code[-1]['offset'] + code[-1]['size'] - start, kind, evidence, instructions=code)
     return sorted(classified, key=lambda s: s['offset']), sorted(unknown, key=lambda s: s['offset'])

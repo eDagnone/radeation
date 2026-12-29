@@ -36,13 +36,13 @@ class ReaderTests(unittest.TestCase):
 
     def test_fixed_address(self) -> None:
         # SET_DATA_BLOCK self; MOVE PS0, ID[0x11]
-        record = self.check(resolve('66ff 0204001100 5b 7a0500 78563412 ff'), 0x11, (1, 4), [[0x12345678]], 'proven', 'ff')
+        record = self.check(resolve('66ff 0204001100 5b 7a0500 78563412 ff'), 0x11, (1, 4), [[0x12345678]], 'bounded', 'ff')
         self.assertEqual(record['members'], [dict(offset=0, size=4, readers=['t0+0x8'])])
 
     def test_masked_index_bounds_the_array(self) -> None:
         # AND PS0, 3; ADD pointer, 0x21; ADD pointer, PS0; MOVE PS0.b0, ID[0].b0
         body = '66ff 08050003000000 2d0d422100 2d094200 0224000000 5b 7a0500 10203040 ff'
-        self.check(resolve(body), 0x21, (4, 1), [[0x10], [0x20], [0x30], [0x40]], 'proven', 'ff')
+        self.check(resolve(body), 0x21, (4, 1), [[0x10], [0x20], [0x30], [0x40]], 'bounded', 'ff')
 
     def test_unbounded_index_only_infers_the_extent(self) -> None:
         body = '66ff 08050007000000 2d0d422100 2d094200 0224000000 5b 7a0500 1020304050'
@@ -55,7 +55,7 @@ class ReaderTests(unittest.TestCase):
 
     def test_walk_stops_at_its_terminator(self) -> None:
         function = self.walk('10aa 20bb ffcc dead')
-        record = self.check(function, 0x26, (3, 2), [[0x10, 0xaa], [0x20, 0xbb], [0xff, 0xcc]], 'proven', 'dead')
+        record = self.check(function, 0x26, (3, 2), [[0x10, 0xaa], [0x20, 0xbb], [0xff, 0xcc]], 'bounded', 'dead')
         self.assertEqual([m['readers'] for m in record['members']], [['t0+0xd'], ['t0+0x1d']])
 
     def test_walk_without_a_terminator_runs_to_the_end_of_the_data(self) -> None:
@@ -64,7 +64,7 @@ class ReaderTests(unittest.TestCase):
     def test_called_table_reads_through_a_passed_pointer(self) -> None:
         # ADD pointer, 0x16; MOVE PS0, pointer; CALL 1, which moves PS0.w0 to its pointer and reads ID[0]
         function = resolve('66ff 2d0d421700 02020042 5201 5b 7a0400 78563412', '03094200 0204010000 5b')
-        record = self.check(function, 0x17, (1, 4), [[0x12345678]], 'proven', '')
+        record = self.check(function, 0x17, (1, 4), [[0x12345678]], 'bounded', '')
         self.assertEqual(record['members'][0]['readers'], ['t1+0xa'])
 
     def test_data_without_a_reader_is_reported(self) -> None:
@@ -72,6 +72,11 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(function.data_records, [])
         self.assertEqual([(s['offset'], s['raw'], s['classification']) for s in function.unread_spans],
                          [(10, '78563412', 'unread')])
+
+    def test_a_lost_pointer_leaves_the_data_unknown(self) -> None:
+        # AND PS0, 3; ADD pointer, PS0; MOVE PS0.b0, ID[0x1c].b0. The table's own address is no data, so nothing bounds it.
+        function = resolve('66ff 08050003000000 2d094200 0224001c00 5b 7a0500 10203040 ff')
+        self.assertEqual([s['classification'] for s in function.unread_spans], ['unknown'])
 
 
 @unittest.skipUnless(all((BIOS / name).exists() for name in CORPUS), 'ROM fixtures absent')
@@ -91,7 +96,7 @@ class CorpusTests(unittest.TestCase):
     def test_real_table_has_its_records(self) -> None:
         program = decompile_rom((BIOS / 'R9290X.Asus.4096.140805.rom').read_bytes(), 70, resolve_data=True)
         pairs = next(r for r in program.functions[0].data_records if r['offset'] == 0xea)
-        self.assertEqual((pairs['count'], pairs['stride'], pairs['extent']), (5, 2, 'proven'))
+        self.assertEqual((pairs['count'], pairs['stride'], pairs['extent']), (5, 2, 'bounded'))
         self.assertEqual(pairs['values'], [[0x3c, 0x21], [0x5d, 0x41], [0x7b, 0x22], [0x95, 0x3a], [0xff, 0x43]])
 
 

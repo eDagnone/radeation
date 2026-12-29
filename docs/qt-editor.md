@@ -90,7 +90,7 @@ Edit a frequency directly in its column. All states referencing the record use t
 
 ## Early fan controllers
 
-SpeedFanControl 1.1 of X700 to X1950 cards supplies eight lookup points for an LM63 or LM64 fan controller. The BIOS runs it each time the card starts. Some X1300 cards have no fan program. The fan table uses degrees Celsius and percent. The first temperature is fixed on most cards. Duty edits round to the LM63 PWM step. **Registers** also exposes lookup hysteresis, spin-up time, duty and fast-tachometer encodings.
+SpeedFanControl 1.1 of X700 to X1950 cards supplies eight lookup points for an LM63 or LM64 fan controller. The BIOS runs it each time the card starts. Some X1300 cards have no fan program. The fan table uses degrees Celsius and percent. The first temperature is fixed on most cards. Duty edits round to the LM63 PWM step. The editor warns before it exports a ROM if your edits make the temperature or duty fall from one point to the next. **Registers** also exposes lookup hysteresis, spin-up time, duty and fast-tachometer encodings.
 
 On supported HD2400 and HD2600 images, SpeedFanControl 1.2 exposes eight temperatures and eight raw PWM values. PWM values use controller counts. **Registers** also exposes duty, spin-up, mode, ramp and hysteresis fields. The decoder checks the command layout before exposing these controls.
 
