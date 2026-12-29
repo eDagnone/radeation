@@ -47,7 +47,8 @@ class FieldBinding:
 
     @property
     def description(self) -> str:
-        return ' '.join(filter(None, (self.entry.get('description'), self.note)))
+        text = self.entry.get('description') or ''
+        return f'{text}{"" if not text or text.endswith(".") else "."} {self.note}'.strip() if self.note else text
 
     def parse(self, value: object) -> object:
         if isinstance(value, str) and not value.strip():

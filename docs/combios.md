@@ -143,17 +143,21 @@ So the scripts at the start of these images are not always the ones that run. Th
 
 ## Values that the BIOS replaces
 
-Laptop BIOSes replace some of their own values at startup, so an edit can have no effect. The editor shows a warning above the tabs for these images. The description of each such field says what replaces it. The CLI prints the warning when it exports or imports a project, and names the edited fields that it applies to.
+Some BIOSes replace their own values at startup, so an edit can have no effect. The editor shows a warning above the tabs for these images. The description of each such field says what replaces it. The CLI prints the warning when it exports or imports a project, and names the edited fields that it applies to.
 
 | Fields | Images | Replaced |
 | --- | --- | --- |
 | `memory.timings.*` | FireGL T2 and X600 ThinkPads | If a script set matches the laptop |
 | Clocks of `powerplay.1` | FireGL T2 and X600 ThinkPads | Always, with the clocks of the script set |
 | `powerplay.0`, and `powerplay.2` on the X600 | All ThinkPads | If the system BIOS asks for it |
+| `tv.standard` | 23 desktop images from the Radeon 8500 LE to the X550 | Always, with NTSC or PAL, as a pin of the board says |
 
 The descriptions list the values in each script set. The fields stay editable, because the values in the main image apply if no set matches.
 
-The editor and the CLI also warn about images that were read from memory after startup, including those of Rage 128 cards. The BIOS replaces some calls with NOPs after it ran them once. An image that already has the NOPs lacks these calls, so a card may not start with it. The warning does not prevent saving.
+The editor and the CLI also warn about images that were read from memory after startup, including those of Rage 128 cards. There are two signs of this. The warning does not prevent saving.
+
+- The BIOS replaces some calls with NOPs after it ran them once. An image that already has the NOPs lacks these calls, so a card may not start with it.
+- The BIOS changes the marker in the TV table from `N` to `T` when it sets up the TV output. It skips the setup if the marker is already `T`, so TV-out may not work. This code also selects the TV standard on some cards, so an edit of `tv.standard` can work in such an image.
 
 ## Supported analysis
 

@@ -21,9 +21,13 @@ X600 = 'ATI Mobility Radeon X600__ThinkPad_T43-R52.bin'
 M7500 = 'ATI Mobility Radeon 7500__ThinkPad_1NUJ07US.bin'
 R9700 = 'R9700.R300.021024.rom'
 DUMP = 'ATI Radeon 8500__8500AIW.VBI'
-DUMPS = {DUMP, 'ATI Radeon 7200__radeon7200_155-155mhz.VBI', 'ati-radeon-7200-32mb-sdr.BIN',
+CALLS = {DUMP, 'ATI Radeon 7200__radeon7200_155-155mhz.VBI', 'ati-radeon-7200-32mb-sdr.BIN',
          'video__ati_rage128__FuryMAXX_zerostate.VBI', 'video__ati_rage128__Rage128gl_xpert128pci_zerostate.VBI',
          'video__ati_rage128__Rage128progl_zerostate.VBI'}
+TV_DUMP = 'ATI Radeon 9600 Pro__9600PRO_Sapphire_392-446mhz.VBI'
+TV_READY = {TV_DUMP, 'ATI Radeon 9000 PRO__HIS_275-500mhz.VBI', 'ATI Radeon 9500 PRO__9500pro.vbi',
+            'ATI Radeon 9700 PRO__9700PRO.VBI', 'ATI Radeon 9800 Pro__RAD9800.VBI', 'ATI Radeon X300 SE__x300se.VBI',
+            'ATI Radeon X600__X600_sapphire.VBI'}
 
 
 def path(name: str) -> Path:
@@ -43,9 +47,24 @@ class StartupTests(unittest.TestCase):
 
     def test_only_dumps_are_reported(self) -> None:
         path(R9700)
-        found = {item.name for item in BIOS.iterdir()
-                 if item.is_file() and combios_startup.removed_calls(item.read_bytes())}
-        self.assertEqual(found, {name for name in DUMPS if (BIOS / name).is_file()})
+        found = {item.name: warning[0] for item in BIOS.iterdir()
+                 if item.is_file() and (warning := combios_startup.dump_warning(item.read_bytes()))}
+        self.assertEqual(set(found), {name for name in CALLS | TV_READY if (BIOS / name).is_file()})
+        for name, warning in found.items():
+            self.assertEqual('removed' in warning, name in CALLS, name)
+            self.assertEqual('TV-out' in warning, name in TV_READY or 'Rage128gl' not in name and 'MAXX' not in name, name)
+
+    def test_tv_standard(self) -> None:
+        def note(name: str) -> str:
+            document = EditorDocument.load(path(name))
+            note = document.by_key['tv.standard'].note
+            self.assertEqual(any('default TV standard' in warning for warning in document.warnings), bool(note))
+            return note
+
+        self.assertIn('NTSC or PAL', note('ATI Radeon 9000 PRO__Sap9000P-128.bin'))  # Two fixed values
+        self.assertIn('NTSC or PAL', note('ATI Radeon 9600 Pro__gc_r9600p_vivo.rom'))  # Only while the marker is N
+        self.assertEqual(note(TV_DUMP), '')  # The same code, but the marker is already T
+        self.assertEqual(note(R9700), '')
 
     def test_notes(self) -> None:
         document = EditorDocument.load(path(T2))
@@ -90,7 +109,7 @@ class StartupTests(unittest.TestCase):
             labels = [label.text() for label in window.centralWidget().findChildren(QLabel)]
             return '\n'.join(text for text in labels if text.startswith('This '))
 
-        for name, expected in ((DUMP, 'read from memory'), (T2, 'This laptop BIOS'), (R9700, '')):
+        for name, expected in ((DUMP, 'read from memory'), (T2, 'its memory timings and PowerPlay states'), (R9700, '')):
             self.assertTrue(window.open_path(path(name)))
             self.assertIn(expected, banner())
             self.assertEqual(bool(banner()), bool(expected))
@@ -107,7 +126,7 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(run('inspect', path(R9700)), '')
         with tempfile.TemporaryDirectory() as folder:
             project, rom = Path(folder) / 'project.json', Path(folder) / 'edited.rom'
-            self.assertIn('This laptop BIOS', run('export', path(T2), project))
+            self.assertIn('its memory timings and PowerPlay states', run('export', path(T2), project))
             document = EditorDocument.load(project)
             document.set_values({'memory.timings.tras': 4})
             document.save(Path(folder) / 'edited.json')

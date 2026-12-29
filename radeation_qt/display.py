@@ -236,6 +236,11 @@ class DisplayPage(QWidget):
             combo.activated.connect(lambda i, c=combo, field=b: self.change(field, c.itemData(i), 'TV settings'))
             table.setCellWidget(row, 1, combo)
             controls.append((b, combo))
+            if b.note:
+                note = QLabel(f'{name}: {b.note}')
+                note.setWordWrap(True)
+                note.setStyleSheet('color: #ffcc80')
+                layout.addWidget(note)
         if flags:
             row = len(rows)
             table.setItem(row, 0, QTableWidgetItem('Supported standards'))
