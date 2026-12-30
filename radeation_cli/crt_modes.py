@@ -7,7 +7,7 @@ bytes.
 import re
 
 from .binary import BiosError
-from .combios_controls import MACH64_REFRESH, REFRESH
+from .combios.controls import MACH64_REFRESH, REFRESH
 
 # Look up a record by its index: BX <= table size in words, then BX = word table[BX].
 ACCESSOR = re.compile(rb'\x81\xfb(?P<words>..)\x7f.\xd1\xe3\x2e\x8b\x9f(?P<table>..)', re.DOTALL)

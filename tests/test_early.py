@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from radeation_cli import early, engine, vga_modes
+from radeation_cli.precombios import early, vga_modes
+from radeation_cli import engine
 from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
 

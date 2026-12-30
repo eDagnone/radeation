@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 from radeation_cli import rabit
-from radeation_cli.atom_timings import timing_sets
+from radeation_cli.atombios.timings import timing_sets
 from radeation_cli.binary import Image
 
 ROOT = Path(__file__).resolve().parents[1]

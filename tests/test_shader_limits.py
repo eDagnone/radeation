@@ -9,7 +9,7 @@ ROOT = Path(os.environ.get('RADEATION_TEST_ROOT', Path(__file__).resolve().paren
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from radeation_cli import gcn
-from radeation_cli.atom_decompile import decompile_rom
+from radeation_cli.atombios.decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
 from radeation_cli.memory_channels import _command
 from radeation_cli.shader_limits import DOUBLE, ENGINES, UNITS, limits, shaders

@@ -3,7 +3,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from radeation_cli import atom_command_fields, atom_decompile, engine
+from radeation_cli.atombios import command_fields as atom_command_fields, decompile as atom_decompile
+from radeation_cli import engine
 from radeation_cli.binary import BiosError
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -1,11 +1,11 @@
 from pathlib import Path
 from unittest import TestCase
 
-from radeation_cli.atom_clock_routines import bind_reads, routine_return
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_descriptors import decode_descriptors
-from radeation_cli.atom_settings import explain_clock_callers, observe_clock_writes
-from radeation_cli.setting_expr import evaluate
+from radeation_cli.atombios.clock_routines import bind_reads, routine_return
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.descriptors import decode_descriptors
+from radeation_cli.atombios.settings import explain_clock_callers, observe_clock_writes
+from radeation_cli.atombios.setting_expr import evaluate
 from tools.gcn_oracle.verify_atom_decompile import execute
 from tools.gcn_oracle.verify_atom_settings import check_routine_returns
 

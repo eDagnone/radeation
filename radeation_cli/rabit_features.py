@@ -162,7 +162,7 @@ def parse_fan(data, header, add, table) -> dict | None:
 
 
 def _parse_combios_fan(data, add, table) -> dict | None:
-    from .combios_power import fan_registers
+    from .combios.power import fan_registers
     fan = fan_registers(data)
     if fan is None:
         return None

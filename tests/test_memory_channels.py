@@ -8,10 +8,10 @@ ROOT = Path(os.environ.get('RADEATION_TEST_ROOT', Path(__file__).resolve().paren
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from radeation_cli import engine, gcn
-from radeation_cli.atom_decompile import decompile_rom
+from radeation_cli.atombios.decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
 from radeation_cli.memory_channels import (_DISABLE, _ROWS, CODES, CONTROLLERS, NAMES, Layout, MemoryChannels,
-                                          _command)
+                                           _command)
 from tools.gcn_oracle.execute_atom_ir import ExecutionStopped, Machine
 
 BIOS = ROOT / 'bios'

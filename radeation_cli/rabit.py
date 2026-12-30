@@ -3,7 +3,7 @@ import base64
 import hashlib
 import json
 
-from . import rage128
+from .precombios import rage128
 from .binary import BiosError, Image
 from .gcn import encode_field, pci_images
 from .gcn_fields import Fields
@@ -163,13 +163,13 @@ def _parse(data) -> tuple:
                    for other, length in protected[:i]):
                 raise BiosError('Early BIOS headers or decoded tables overlap')
         if atom:
-            from .atom_timings import add_fields as add_timings
+            from .atombios.timings import add_fields as add_timings
             add_timings(data, image, _device_class(u16(pcir + 6)), fields.items, add)
         layout = dict(kind='ATOM' if atom else 'COMBIOS', header=header, header_size=header_size,
                       integrity=integrity, pci_images=images, tables=tables, display_only=True,
                       features=features, clock_control=None, radedit=None, modes=modes)
         if rage:
-            from .combios_controls import validate_regions
+            from .combios.controls import validate_regions
             validate_regions(controls['radedit'], protected)
             layout.update(controls, kind='RAGE128', display_only=False)
         return layout, fields.items, []
@@ -215,7 +215,7 @@ def _parse(data) -> tuple:
         kind = 'ATOM'
         header_size = image.u16(header)
     else:
-        from .combios_controls import HEADER_REVISIONS, discover, add_fields
+        from .combios.controls import HEADER_REVISIONS, discover, add_fields
         if (span(0x30, 10) != b' 761295520' or span(header, 2) not in HEADER_REVISIONS):
             raise BiosError('Unsupported COMBIOS signature or header revision')
         header_size = data[header + 6]
@@ -288,7 +288,7 @@ def _parse(data) -> tuple:
     parse_memory(data, atom=atom, header=header, device_class=device_class,
                  device_id=u16(pcir + 6), add=add, table=table)
     if atom:
-        from .atom_timings import add_fields as add_timings
+        from .atombios.timings import add_fields as add_timings
         add_timings(data, image, device_class, fields.items, add)
     from .rabit_features import parse_features
     features = parse_features(data, atom=atom, header=header, device_class=device_class,
@@ -306,7 +306,7 @@ def _parse(data) -> tuple:
             if max(left, right) < min(left + left_size, right + right_size):
                 raise BiosError('Early BIOS headers or decoded tables overlap')
     if radedit is not None:
-        from .combios_controls import validate_regions
+        from .combios.controls import validate_regions
         validate_regions(radedit, protected)
     layout = dict(kind=kind, header=header, header_size=header_size,
                   clock=clock, integrity=integrity, secure=secure,
@@ -324,7 +324,7 @@ def export_document(data) -> dict:
     layout, fields, _ = _parse(data)
     decompiler = None
     if layout['kind'] == 'ATOM':
-        from .atom_command_fields import append_fields
+        from .atombios.command_fields import append_fields
         recovered = Fields(data)
         recovered.items = fields
         recovered.paths = {field['path'] for field in fields}
@@ -333,9 +333,9 @@ def export_document(data) -> dict:
         from .vesa import append_rabit
         append_rabit(data, recovered)
     if layout['kind'] == 'COMBIOS':
-        from .combios_decompile import add_fields
+        from .combios.decompile import add_fields
         recovered = Fields(data)
-        from .combios_power import add_fields as add_power_fields
+        from .combios.power import add_fields as add_power_fields
         add_power_fields(data, recovered.add, layout['tables'])
         pcir = layout['pci_images'][0]['pcir']
         device_class = _device_class(int.from_bytes(data[pcir + 6:pcir + 8], 'little'))
@@ -415,7 +415,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     if layout['radedit'] is not None:
         if {'radedit.cas', 'radedit.ddr_div'} & changed_paths and {'boot.sclk', 'boot.mclk'} & changed_paths:
             raise BiosError('Edit RadEdit timing selections and clocks in separate imports')
-        from .combios_controls import normalize as normalize_radedit
+        from .combios.controls import normalize as normalize_radedit
         normalize_radedit(result, data, layout['radedit'], changed_paths)
     if layout.get('display_only') or layout['kind'] == 'RAGE128':
         if save_mode != 'lossless':
@@ -423,7 +423,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     else:
         _normalize_identity(result, data, layout)
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':
-        from .combios_controls import normalize_clocks
+        from .combios.controls import normalize_clocks
         normalize_clocks(result, data, layout, changed_paths)
     elif save_mode == 'rabit':
         if len(data) != layout['pci_images'][0]['size']:

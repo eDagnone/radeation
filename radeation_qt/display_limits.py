@@ -1,7 +1,8 @@
 """Clock and monitor limits for the CRT page."""
 from dataclasses import dataclass
 
-from radeation_cli import rabit, rage128
+from radeation_cli import rabit
+from radeation_cli.precombios import rage128
 
 from .document import EditorDocument
 

@@ -2,8 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
-from radeation_cli.atom_decompile import decompile_rom, render_program
-from radeation_cli.atom_disasm import disassemble_rom
+from radeation_cli.atombios.decompile import decompile_rom, render_program
+from radeation_cli.atombios.disasm import disassemble_rom
 from radeation_cli.binary import BiosError, Image
 
 ROOT = Path(__file__).resolve().parents[1]

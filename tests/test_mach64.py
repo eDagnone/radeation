@@ -3,7 +3,8 @@ import copy
 import unittest
 from pathlib import Path
 
-from radeation_cli import engine, mach64
+from radeation_cli import engine
+from radeation_cli.precombios import mach64
 from radeation_cli.binary import BiosError
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'

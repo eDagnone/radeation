@@ -9,9 +9,10 @@ import sys
 import tempfile
 import unittest
 
-from radeation_cli import engine, rabit, combios_decompile
+from radeation_cli import engine, rabit
+from radeation_cli.combios import decompile as combios_decompile
 from radeation_cli.binary import BiosError
-from radeation_cli.combios_controls import REFRESH
+from radeation_cli.combios.controls import REFRESH
 from test_rabit import combios as base_combios, field
 
 ROOT = Path(__file__).resolve().parents[1]

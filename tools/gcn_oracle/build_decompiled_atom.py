@@ -11,8 +11,8 @@ from pathlib import Path
 import re
 import subprocess
 
-from radeation_cli.atom_ir import Function
-from radeation_cli.atom_decompile import decompile_rom, render_function
+from radeation_cli.atombios.ir import Function
+from radeation_cli.atombios.decompile import decompile_rom, render_function
 
 
 RUNTIME = r'''

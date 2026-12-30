@@ -39,7 +39,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         from .powerplay import cli
         return cli(argv[1:], atomic_write)
     if argv and argv[0] == 'combios':
-        from .combios import cli
+        from .combios.scripts import cli
         return cli(argv[1:])
     parser = argparse.ArgumentParser(description='Read and edit ATOM BIOS files through JSON')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -84,7 +84,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         sub.add_argument('--force', action='store_true')
     args = parser.parse_args(argv)
     try:
-        from . import early
+        from .precombios import early
         if args.command in ('join', 'split'):
             inputs = args.halves if args.command == 'join' else [args.input]
             outputs = [args.output] if args.command == 'join' else [args.even, args.odd]
@@ -97,8 +97,9 @@ def main(argv: Iterable[str] | None = None) -> int:
             return 0
         if args.command == 'inspect':
             data, _ = early.read(args.input)
-            from . import mach64, rabit
-            from .combios_startup import dump_warning
+            from .precombios import mach64
+            from . import rabit
+            from .combios.startup import dump_warning
             for warning in dump_warning(data):
                 print(f'radeation: {warning}', file=sys.stderr)
             for backend in (mach64, early, rabit):

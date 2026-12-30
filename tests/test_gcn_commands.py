@@ -32,7 +32,7 @@ class CommandTests(unittest.TestCase):
 
 class IndirectClockTests(unittest.TestCase):
     def execute(self, data: bytes) -> list[tuple[int, int, str, int, int]]:
-        from radeation_cli.atom_decompile import decompile_rom
+        from radeation_cli.atombios.decompile import decompile_rom
         from tools.gcn_oracle.execute_atom_ir import Machine
         machine = Machine(data, decompile_rom(data, 71).to_dict())
         machine.call(71)

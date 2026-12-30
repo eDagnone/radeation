@@ -2,9 +2,9 @@
 from pathlib import Path
 import unittest
 
-from radeation_cli.atom_decompile import _rom_images, decompile_rom, lift_table, render_program
-from radeation_cli.atom_ir import Function
-from radeation_cli.atom_payload import resolve_data
+from radeation_cli.atombios.decompile import _rom_images, decompile_rom, lift_table, render_program
+from radeation_cli.atombios.ir import Function
+from radeation_cli.atombios.payload import resolve_data
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 CORPUS = ('ATI Radeon X700__x700_sapphire_398-500mhz_128mb.rom', 'X1800XT.PowerColor.256.051123.rom',

@@ -7,8 +7,8 @@ import argparse
 import json
 from pathlib import Path
 
-from radeation_cli.atom_descriptors import DescriptorReport, decode_descriptors
-from radeation_cli.atom_capabilities import supported, require
+from radeation_cli.atombios.descriptors import DescriptorReport, decode_descriptors
+from radeation_cli.atombios.capabilities import supported, require
 
 
 MOCK_ASSUMPTIONS = [

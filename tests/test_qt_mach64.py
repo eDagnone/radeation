@@ -13,7 +13,7 @@ except ModuleNotFoundError:
     raise unittest.SkipTest('Qt required')
 
 from radeation_cli import engine
-from radeation_cli.mach64 import inspect_layout
+from radeation_cli.precombios.mach64 import inspect_layout
 from radeation_qt.app import MainWindow
 from radeation_qt.curve_table import CurveTable
 from radeation_qt.display import DisplayPage

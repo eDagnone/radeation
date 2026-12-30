@@ -4,7 +4,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from radeation_cli import atom_decompile, modern
+from radeation_cli.atombios import decompile as atom_decompile
+from radeation_cli import modern
 from radeation_cli.binary import Image
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'

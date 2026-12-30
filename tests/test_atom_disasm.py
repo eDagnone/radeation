@@ -2,7 +2,7 @@ import hashlib
 from pathlib import Path
 import unittest
 
-from radeation_cli.atom_disasm import decode_instruction, disassemble_table, disassemble_rom
+from radeation_cli.atombios.disasm import decode_instruction, disassemble_table, disassemble_rom
 
 
 def table(body: bytes) -> bytes:

@@ -4,9 +4,9 @@ import random
 import unittest
 from unittest.mock import patch
 
-from radeation_cli import atom_command_fields, atom_decompile
-from radeation_cli.atom_decompile import decompile_rom, lift_table, render_function, survey_rom, survey_table
-from radeation_cli.atom_disasm import decode_instruction, disassemble_table
+from radeation_cli.atombios import command_fields as atom_command_fields, decompile as atom_decompile
+from radeation_cli.atombios.decompile import decompile_rom, lift_table, render_function, survey_rom, survey_table
+from radeation_cli.atombios.disasm import decode_instruction, disassemble_table
 from radeation_cli.binary import BiosError, Image
 
 

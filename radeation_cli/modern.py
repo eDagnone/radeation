@@ -286,8 +286,8 @@ def _analyze(image, entry_context: dict):
     for size, context, dependencies, program, reads in tuple(_analyses):
         if size == len(rom) and context == entry_context and all(rom.startswith(raw, start) for start, raw in dependencies):
             return program, reads
-    from .atom_decompile import decompile_rom
-    from .atom_meaning import analyze_meaning
+    from .atombios.decompile import decompile_rom
+    from .atombios.meaning import analyze_meaning
     program = decompile_rom(rom)
     program.meaning = analyze_meaning(program, rom=rom, max_steps=100, entry_context=entry_context)
     reads = program.meaning.rom_reads()

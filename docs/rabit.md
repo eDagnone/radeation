@@ -101,10 +101,10 @@ On supported ATOM images, the [Qt editor](qt-editor.md#edit) lists decompiled co
 To decompile the command tables of an ATOM image or flash dump, run:
 
 ```sh
-python -m radeation_cli.atom_decompile input.rom
+python -m radeation_cli.atombios.decompile input.rom
 ```
 
-The output ends with the share of command table bytes that are known code or data. Data embedded in a table is listed as typed arrays with the instructions that read each member. To find these, [`atom_payload.py`](../radeation_cli/atom_payload.py) executes the table and the tables it calls, with unknown inputs. It cannot rule out every impossible path, so these are possible readers.
+The output ends with the share of command table bytes that are known code or data. Data embedded in a table is listed as typed arrays with the instructions that read each member. To find these, [`payload.py`](../radeation_cli/atombios/payload.py) executes the table and the tables it calls, with unknown inputs. It cannot rule out every impossible path, so these are possible readers.
 
 - **Extent inferred** means that the code bounds the array only by its inputs. The array then runs to the next one, or to the end of the data. The total at the end counts these bytes as known and also lists them separately.
 - **No instruction reads** marks leftover data, such as unused record members. It does not count as known.

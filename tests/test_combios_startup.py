@@ -10,7 +10,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PySide6.QtWidgets import QApplication, QLabel
 
-from radeation_cli import combios_startup
+from radeation_cli.combios import startup as combios_startup
 from radeation_cli.__main__ import main
 from radeation_qt.app import MainWindow
 from radeation_qt.document import EditorDocument

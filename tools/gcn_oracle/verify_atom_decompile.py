@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 
 from tools.gcn_oracle.execute_atom_ir import ExecutionResult, Machine, RAW_HARDWARE_CAPABILITY
-from radeation_cli.atom_descriptors import assess_inputs, decode_descriptors, stop_reason, target_visited
+from radeation_cli.atombios.descriptors import assess_inputs, decode_descriptors, stop_reason, target_visited
 
 
 SCHEMA = 'atombios-execution-v1'
@@ -347,7 +347,7 @@ def verify(rom: Path, oracle: Path, program: dict, tables: Sequence[int], seeds:
 
 
 def main() -> int:
-    from radeation_cli.atom_decompile import decompile_rom
+    from radeation_cli.atombios.decompile import decompile_rom
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom', type=Path)
     parser.add_argument('--oracle', type=Path, required=True)

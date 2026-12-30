@@ -6,7 +6,7 @@ from collections.abc import Mapping
 import tempfile
 import unittest
 
-from radeation_cli.atom_decompile import decompile_rom
+from radeation_cli.atombios.decompile import decompile_rom
 from tools.gcn_oracle.build_atom_interpreter import build as build_reference
 from tools.gcn_oracle.build_decompiled_atom import build as build_rendered
 from tools.gcn_oracle.verify_atom_decompile import (difference, execute, execution_difference, run_binary)

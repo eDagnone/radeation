@@ -1,8 +1,8 @@
 from pathlib import Path
 from unittest import TestCase
 
-from radeation_cli.atom_decompile import decompile_rom
-from radeation_cli.atom_routine_summary import summarize_routine
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.atombios.routine_summary import summarize_routine
 from tools.gcn_oracle.verify_atom_decompile import execute
 from tools.gcn_oracle.verify_ir_summaries import compare_prediction, entry_bindings, predict, raw_observations
 from tests.test_ir_routine_summary import command, install_table
