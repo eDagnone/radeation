@@ -378,9 +378,10 @@ def _convert(args: argparse.Namespace, data: bytes, write: Callable[[Path, bytes
         result, notes = source.compile_source(data.decode())
     else:
         wanted = [modes.parse_mode(text) for text in args.modes]
-        result, notes = modes.add_modes(data, wanted, modes.parse_depths(args.depths))
+        depths = modes.parse_depths(args.depths)
+        result, notes = modes.add_modes(data, wanted, depths)
     print('\n'.join(notes), end='\n' if notes else '')
-    if args.operation == 'add-mode' and not args.untested and _print_report(modes.check_modes(data, result, wanted)):
+    if args.operation == 'add-mode' and not args.untested and _print_report(modes.check_modes(data, result, wanted, depths)):
         print('combios: The changed image failed the test, so it was not written', file=sys.stderr)
         return 1
     write(args.output, result, args.force)
@@ -390,6 +391,8 @@ def _convert(args: argparse.Namespace, data: bytes, write: Callable[[Path, bytes
 def _print_report(report: Report) -> int:
     for text in report.passed:
         print('ok      ', text)
+    for text in report.unchecked:
+        print('SKIPPED ', text)
     for text in report.problems:
         print('PROBLEM ', text)
     return 1 if report.problems else 0

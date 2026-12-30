@@ -3,6 +3,8 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import random
+import re
 import tempfile
 import unittest
 
@@ -10,7 +12,8 @@ from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
 from radeation_cli.combios import emulator, modes
 from radeation_cli.combios.decompile import decompile
-from radeation_cli.combios.source import compile_source, write
+from radeation_cli.combios.source import _Compiler, compile_source, loaded_size, write
+from radeation_cli.rabit_integrity import normalize
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
@@ -70,6 +73,22 @@ class ImageTests(unittest.TestCase):
                 self.assertEqual([field['value'] for field in new['vbe_modes'][:size]], [field['value'] for field in old['vbe_modes'][:size]])
                 self.assertEqual(compile_source(write(result))[0], result)
 
+    def test_listed_modes_keep_their_number(self) -> None:
+        data = bytearray(self.image(R9700))
+        at = int(re.search(r'data mode_list @ (\w+)', write(data))[1], 0)
+        data[at:at + 2] = b'\xd6\x01'
+        _, notes = modes.add_modes(normalize(bytes(data)), [modes.parse_mode('1920x1080')], [32])
+        self.assertIn('0x1e6', notes[0])
+
+    def test_growth_ends_at_64_kb(self) -> None:
+        data = bytearray(self.image(R9700))
+        used, pci = int(re.search(r'free \w+ @ (\w+)', write(data))[1], 0), int.from_bytes(data[0x18:0x1a], 'little')
+        data = data[:used] + random.Random(1).randbytes(0xf800 - used)
+        data[2] = data[pci + 16] = 0x7c
+        result, notes = modes.add_modes(normalize(bytes(data)), [modes.parse_mode('1920x1080')], [32])
+        self.assertEqual((len(result), loaded_size(result)), (0x10000, 0x10000))
+        self.assertIn('grew to 64 KB', notes[-1])
+
     def test_impossible_modes(self) -> None:
         data = self.image(R9700)
         with self.assertRaisesRegex(BiosError, 'already has 1280x1024'):
@@ -91,7 +110,7 @@ class ImageTests(unittest.TestCase):
 
 @unittest.skipIf(emulator.Uc is None, 'Unicorn required')
 class EmulatorTests(ImageTests):
-    test_tables = test_impossible_modes = test_without_unicorn = None
+    test_tables = test_impossible_modes = test_without_unicorn = test_listed_modes_keep_their_number = test_growth_ends_at_64_kb = None
 
     def test_new_modes(self) -> None:
         wanted = [modes.parse_mode('1920x1080'), modes.parse_mode('1600x900@75')]
@@ -99,7 +118,7 @@ class EmulatorTests(ImageTests):
             with self.subTest(name=name):
                 data = self.image(name)
                 result, _ = modes.add_modes(data, wanted, [8, 32])
-                report = modes.check_modes(data, result, wanted)
+                report = modes.check_modes(data, result, wanted, [8, 32])
                 self.assertEqual(report.problems, [])
                 self.assertEqual(len(report.timings), 4)
 
@@ -120,6 +139,68 @@ class EmulatorTests(ImageTests):
         # Without the new size of the table, the BIOS does not find the timing.
         result, _ = modes.add_modes(data, [modes.parse_mode('1920x1080')], [8])
         self.assertIn('New VBE mode 0x1d2: the BIOS says', problems('  bx = 0x1d1;\n', '  bx = 0x1c2;\n', write(result)))
+        self.assertIn('These modes are different: 0x6a', problems('L_516b:\n  ah ^= ah;\n', 'L_516b:\n  ah = 1;\n'))
+
+    def test_wrong_image_data_is_found(self) -> None:
+        data = self.image(R9700)
+        pci = int.from_bytes(data[0x18:0x1a], 'little')
+        for at, value, message in ((len(data) - 2, data[-2] ^ 1, 'checksum is wrong'), (0, 0, 'does not start with 55 AA'),
+                                   (2, 0x80, 'has 0x10000 bytes, but the file'), (pci, 0, 'PCI data structure is missing'),
+                                   (pci + 16, 0x60, 'The checksum is wrong.*sizes in rom_header and pci_data are different')):
+            changed = bytearray(data)
+            changed[at] = value
+            self.assertRegex(' '.join(emulator.compare(data, bytes(changed)).problems), message)
+
+    def test_wrong_new_modes_are_found(self) -> None:
+        data, wanted = self.image(R9700), [modes.parse_mode('1920x1080')]
+        source = write(modes.add_modes(data, wanted, [32])[0])
+        row, timing = source.index('u16 vbe_mode = 0x01d6;'), source.index('u8 mode = 0xeb;')
+        for start, old, new, message in ((timing, 'h_sync_width = 0x06', 'h_sync_width = 0', 'the sync pulse is missing'),
+                                         (timing, 'h_sync_width = 0x06', 'h_sync_width = 0x07', 'has h_sync_width 56 instead of 48'),
+                                         (timing, 'v_sync_width = 0x05', 'v_sync_width = 0x85', r'has polarity \+- instead of \+\+'),
+                                         (timing, 'pixel_clock = 0x3a02', 'pixel_clock = 0x2010', 'it runs at 33'),
+                                         (row, 'depth = 0x06', 'depth = 0x02', '1920x1080 with 32 bpp is missing'),
+                                         (0, 'L_516b:\n', 'L_516b:\n  u16 es:[di+0x10] <<= 1;\n', 'bytes for programs, but 1920 pixels')):
+            with self.subTest(new=new):
+                at = source.index(old, start)
+                changed, _ = compile_source(source[:at] + new + source[at + len(old):])
+                self.assertRegex(' '.join(modes.check_modes(data, changed, wanted, [32]).problems), message)
+
+    def test_refused_modes_are_not_counted(self) -> None:
+        data = self.image('X550.RV370.256.050809.rom')
+        report = emulator.compare(data, data)
+        self.assertEqual(report.problems, [])
+        self.assertIn('0x109, 0x10a, 0x130', report.unchecked[0])
+        self.assertTrue(report.passed[-1].startswith('53 old VBE modes'))
+
+    def test_parts_can_move(self) -> None:
+        """Move many parts without a change and wipe their old places. A missed address then changes what the BIOS does."""
+        class Moving(_Compiler):
+            def layout(self) -> list:
+                fixed = [int.from_bytes(data[at:at + 2], 'little') for at in (0x18, 0x48, 0x118)]
+                parts = [item for item in self.items if (item.kind == 'code') == code and item.kind != 'free' and item.address >= 0x70
+                         and 3 <= self.slots[item.name] < 0x1800 and not item.name.startswith(('unused', 'padding'))
+                         and not any(item.address <= at < item.address + self.slots[item.name] for at in fixed)]
+                random.Random(1).shuffle(parts)
+                space = sum(self.slots[item.name] for item in self.items if item.kind == 'free') * 3 // 4
+                self.chosen = []
+                for item in parts:
+                    if self.slots[item.name] < space:
+                        space -= self.slots[item.name]
+                        self.chosen.append(item)
+                        self._move(item)
+                return self.chosen + super().layout()
+
+            def place(self, moved: list) -> None:
+                super().place(self.chosen + moved)
+
+        data = self.image(R9700)
+        for code in (True, False):
+            with self.subTest(code=code):
+                compiler = Moving(write(data))
+                result = compiler.compile()
+                self.assertGreater(len(compiler.chosen), 20)
+                self.assertEqual(emulator.compare(data, result).problems, [])
 
     def test_command_line(self) -> None:
         self.image(R9700)

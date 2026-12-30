@@ -4,6 +4,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -11,8 +12,8 @@ from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
 from radeation_cli.combios import scripts as combios, x86
 from radeation_cli.combios.decompile import decompile
-from radeation_cli.combios.source import compile_source, write
-from radeation_cli.rabit_integrity import stored_key
+from radeation_cli.combios.source import Symbol, _read_operand, compile_source, loaded_size, write
+from radeation_cli.rabit_integrity import normalize, stored_key
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(os.environ.get('RADEATION_EVAL_BIOS', ROOT / 'bios'))
@@ -59,7 +60,7 @@ def round_trip(path: Path) -> str:
     except BiosError:
         return ''
     source = write(data)
-    if 'raw(' in source:
+    if re.search(r'raw\(\w+\);$', source, re.MULTILINE):  # Bytes after a script have a comment.
         return f'{path.name} has bytes without an instruction'
     result, notes = compile_source(source)
     return 'same' if result == data and not notes else f'{path.name} changed'
@@ -86,9 +87,33 @@ class SourceTests(unittest.TestCase):
                               ('code a {\n  nop();\n}\n', 'line 5: a has to end with a return'),
                               ('data a @ 0x20 {\n  u8 x = 0x100;\n}\n', 'line 6: 0x100 does not fit into 8 bits'),
                               ('data a @ 0x20 {\n  u8 x = 1;\n}\ndata a @ 0x30 {\n}\n', 'line 8: the name a is used twice'),
-                              ('data a {\n  u8 x = 1;\n}\n', 'line 5: a needs 1 bytes, and the largest free space has 0')):
-            with self.subTest(body=body), self.assertRaisesRegex(BiosError, message.replace('{', r'\{')):
+                              ('data a {\n  u8 x = 1;\n}\n', 'line 5: a needs 1 bytes, and the largest free space has 0'),
+                              ('size bad;\n', 'line 5: '), ('unknown 1;\n', 'line 5: unknown option'),
+                              ('code a {\n  jcxz();\n}\n', 'line 6: jcxz needs one label'),
+                              ('data a {\n  text x = 0;\n}\n', 'line 6: text needs quotation marks'),
+                              ('data a {\n  fill x = 0 * 0x10000000;\n}\n', 'line 6: fill needs a byte and a count'),
+                              ('free a {\n  fill x = 0 * 1;\n}\n', 'line 5: free space needs an address'),
+                              ('code a {\n  ax = u16 cs:[bx-&a];\n  return;\n}\n', 'line 6: an address can only add'),
+                              ('code a {\n  ax = u16 cs:[bx+0x12345];\n  return;\n}\n', 'line 6: 0x12345 does not fit'),
+                              ('script pll a @ 0x20 {\n  pll[0] = 1;\n  return;\n}\n', r"line 6: the BIOS would read 'pll\[0\] = 1' as another"),
+                              ('script mmio a @ 0x20 {\n  mmio[0] = 1;\n  return;\n}\n', 'line 6: the BIOS would read'),
+                              ('script mmio a @ 0x20 {\n  command(0x50, 1);\n  return;\n}\n', 'line 6: the BIOS would read'),
+                              ('script mc_records a @ 0x20 {\n  mc[0xff] = 1;\n  return;\n}\n', 'line 6: unknown command'),
+                              ('script pll a @ 0x20 {\n  pll[1] = 1;\n}\n', 'line 5: a has to end with its only return'),
+                              ('script pll a @ 0x20 {\n  return;\n  pll[1] = 1;\n  return;\n}\n', 'line 5: a has to end'),
+                              ('script pll a @ 0x20 {\n' + '  command(1);\n' * 1000 + '  return;\n}\n', 'line 1005: the BIOS stops')):
+            with self.subTest(body=body[:200]), self.assertRaisesRegex(BiosError, message.replace('{', r'\{')):
                 self.compile(body)
+
+
+    def test_addresses_add_up(self) -> None:
+        for text, offset in (('bx+&a', 0), ('bx+&a+2', 2), ('bx+&a + 2 + 0x10 - 1', 0x11), ('2+&a+si', 2)):
+            self.assertEqual(_read_operand(f'u16 cs:[{text}]').offset, Symbol('a', offset))
+
+    def test_parts_stay_in_the_loaded_image(self) -> None:
+        body = 'free space @ {} {{\n  fill x = 0 * 0x100;\n}}\ndata a {{\n  u8 x = 1;\n}}\n'
+        with self.assertRaisesRegex(BiosError, 'line .*: a would be outside the 0x400 bytes that the system loads'):
+            compile_source('size 0x800;\ndata head @ 0 {\n  bytes data = 55 aa 02;\n}\n' + body.format('0x500'))
 
 
 @unittest.skipUnless((FIXTURES / R9700).is_file(), 'COMBIOS ROM fixtures unavailable')
@@ -102,6 +127,11 @@ class CorpusTests(unittest.TestCase):
         with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
             results = [result for result in pool.map(round_trip, sorted(filter(Path.is_file, FIXTURES.iterdir()))) if result]
         self.assertEqual(set(results), {'same'})
+
+    def test_damaged_images_are_refused(self) -> None:
+        # The routines around the hole do not decode to anything that compiles to the same bytes.
+        with self.assertRaisesRegex(BiosError, 'would not compile to the same bytes'):
+            write(self.data[:0x9972] + bytes(800) + self.data[0x9972 + 800:])
 
     def test_new_display_mode(self) -> None:
         source = insert(self.source, 'data mode_list', '  bytes data = ff ff;', '  bytes data = d6 01;\n')
@@ -138,6 +168,41 @@ class CorpusTests(unittest.TestCase):
         result, notes = compile_source(source)
         self.assertIn('added is new, at ', notes[0])
         self.assertEqual(x86.decode(result, int(notes[0].split()[4], 16) + 1).target, 0xa6e)
+
+    def test_only_addresses_follow_a_part_that_moves(self) -> None:
+        def edit(old: str, new: str) -> tuple[bytes, list[str]]:
+            self.assertEqual(self.source.count(old), 1)
+            return compile_source(self.source.replace(old, new))
+
+        head = {name: re.search(rf'(?m)^.* {name} @ .*\n', self.source)[0] for name in ('boot_message', 'sub_b108', 'asic_init_3')}
+        at = self.source.index('= "', self.source.index(head['boot_message'])) + 3
+        result, notes = compile_source(self.source[:at] + 'X' + self.source[at:])
+        self.assertIn('boot_message moved', notes[0])
+        self.assertIn('Updated: combios_header, sub_071d', notes[0])
+        self.assertEqual(result[0xa070:0xa074], self.data[0xa070:0xa074])  # add sp, 0x80
+        result, _ = edit(head['sub_b108'], head['sub_b108'] + '  nop();\n')
+        self.assertEqual(x86.decode(result, 0x689).operands, ('ax', 0xb10c))  # Number of a PCI BIOS function
+        result, _ = edit(head['asic_init_3'], head['asic_init_3'] + '  delay(1);\n')
+        self.assertEqual([x86.decode(result, offset).operands for offset in (0x44e7, 0x45d2)], [('si', 0x484)] * 2)  # BIOS data
+
+    def test_addresses_in_the_code(self) -> None:
+        # A comparison with the end of a table refers to this table, not to what comes next.
+        for text in ('if (si == &dac) goto', 'if (si >= &dac+0x9) goto', 'if (si == &text_modes+0xf) goto', 'bp = &boot_message;',
+                     'si = &vga_parameter_offsets+', 'u16 ss:[bp] = &color_depth+0x2;'):
+            self.assertIn(text, self.source)
+        # The code reads one byte after this script, so both move together.
+        self.assertRegex(self.source, r'script ram ram_reset @ (?s:.*?)\n  return;\nL_\w+:\n  raw\(\w\w\);')
+
+    def test_free_space_ends_with_the_smaller_size(self) -> None:
+        data = bytearray(self.data)
+        data[2] = 0x64
+        data[-0x800:] = b'\xff' * 0x800
+        data = normalize(bytes(data))
+        self.assertEqual((loaded_size(self.data), loaded_size(data)), (len(self.data), 0xc800))
+        source = write(data)
+        self.assertEqual(compile_source(source)[0], data)
+        for start, size in re.findall(r'(?m)^free \w+ @ (\w+) \{\n  fill unused = \w+ \* (\w+);', source):
+            self.assertLessEqual(int(start, 0) + int(size, 0), 0xc800)
 
     def test_integrity_data(self) -> None:
         path = FIXTURES / SECURE

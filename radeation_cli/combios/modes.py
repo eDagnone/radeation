@@ -103,17 +103,23 @@ def parse_depths(text: str) -> list[int]:
     return depths
 
 
-def check_modes(old: bytes, new: bytes, modes: Sequence[Mode]) -> Report:
-    """Compare an image with its original in the emulator, and check that the new modes have the wanted timing."""
+def check_modes(old: bytes, new: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(DEPTHS)) -> Report:
+    """Compare an image with its original in the emulator, and check that it has the wanted modes with their exact timing."""
     report = compare(old, new)
-    found = {(timing.width, timing.height): timing for timing in report.timings.values()}
-    for mode in modes:
-        timing = found.get((mode.width, mode.height))
-        if timing is None:
-            if not report.problems:
-                report.problems.append(f'{mode} is missing')
-        elif abs(timing.rate / mode.rate - 1) > .01:
-            report.problems.append(f'{mode} runs at {timing.rate:.2f} Hz instead of {mode.rate:.2f} Hz')
+    if report.problems:
+        return report
+    wanted = {(mode.width, mode.height, depth): mode for mode in modes for depth in depths}
+    for number, (timing, depth) in report.timings.items():
+        mode = wanted.pop((timing.width, timing.height, depth), None)
+        if mode is None:
+            report.problems.append(f'VBE mode {number:#x} is not wanted: {timing}, {depth} bpp')
+            continue
+        for name in ('h_total', 'h_sync_start', 'h_sync_width', 'v_total', 'v_sync_start', 'v_sync_width', 'polarity'):
+            if getattr(timing, name) != getattr(mode, name):
+                report.problems.append(f'VBE mode {number:#x} has {name} {getattr(timing, name)} instead of {getattr(mode, name)}')
+        if abs(timing.rate / mode.rate - 1) > .01:
+            report.problems.append(f'VBE mode {number:#x} runs at {timing.rate:.2f} Hz instead of {mode.rate:.2f} Hz')
+    report.problems += [f'{width}x{height} with {depth} bpp is missing' for width, height, depth in wanted]
     return report
 
 
@@ -181,7 +187,13 @@ def _height(source: _Source, row: dict[str, int]) -> int:
 
 
 def _add(source: _Source, mode: Mode, depths: Sequence[int]) -> list[int]:
-    used = {row['vbe_mode'] for row in source.rows}
+    listed = source.part('mode_list')
+    if not re.fullmatch(r'(  bytes data = [0-9a-f ]+;\n)+', listed['body']):
+        raise BiosError('The mode_list table has an unknown layout')
+    old = b''.join(bytes.fromhex(line) for line in re.findall(r'= ([0-9a-f ]+);', listed['body']))
+    if old[-2:] != b'\xff\xff' or len(old) % 2:
+        raise BiosError('The mode_list table has an unknown layout')
+    used = {row['vbe_mode'] for row in source.rows} | {int.from_bytes(old[at:at + 2], 'little') for at in range(0, len(old), 2)}
     group = next((group for group in (0x1d0, 0x1e0, 0x1f0, 0x150, 0x160) if not used & set(range(group, group + 16))), None)
     # Bit 7 makes the BIOS use the timing at any refresh rate setting.
     timings = set(source.values('crtc', 'mode')) | {row['crtc_mode'] for row in source.rows}
@@ -211,9 +223,6 @@ def _add(source: _Source, mode: Mode, depths: Sequence[int]) -> list[int]:
     source.insert('crtc', _timing_row(mode, number, source.values('crtc', 'row_size')[0]))
 
     listed = source.part('mode_list')
-    old = b''.join(bytes.fromhex(line) for line in re.findall(r'(?m)^  bytes data = ([0-9a-f ]+);', listed['body']))
-    if old[-2:] != b'\xff\xff' or len(old) % 2:
-        raise BiosError('The mode_list table has an unknown layout')
     new = old[:-2] + b''.join(value.to_bytes(2, 'little') for value in numbers) + b'\xff\xff'
     lines = ''.join(f'  bytes data = {new[at:at + 16].hex(" ")};\n' for at in range(0, len(new), 16))
     source.text = source.text[:listed.start('body')] + lines + source.text[listed.end('body'):]
@@ -237,42 +246,33 @@ def _resize(source: _Source, added: int) -> None:
     """Update the size of the CRTC table where the code has it as a number, and check what else refers to the tables."""
     row, address = source.values('crtc', 'row_size')[0] // 2, int(source.part('crtc')['address'], 0)
     new = len(source.values('crtc', 'mode')) * row
-    parts = {name: int(at, 0) for name, at in re.findall(r'(?m)^\w[\w ]* (\w+) @ (\w+) \{', source.text)}
-
-    def number(text: str) -> int | None:
-        """Read a number. The source also shows it as an address if something happens to start there."""
-        match = re.fullmatch(r'&(\w+?)(?:\+(\w+))?', text)
-        if not match:
-            return int(text, 0)
-        start = int(match[1][2:], 16) if re.fullmatch('L_[0-9a-f]{4}', match[1]) else parts.get(match[1])
-        return None if start is None else start + int(match[2] or '0', 0)
 
     def update(match: re.Match) -> str:
-        if number(match['words']) != new - added * row:
+        if int(match['words'], 0) != new - added * row:
             return match[0]
         found.append(match['register'])
-        if 'start' in match.re.groupindex:
-            if number(match['start']) != address + 2:
-                raise BiosError('A loop over the crtc table is not recognized')
-            return match[0].replace(match['words'], f'{new:#x}').replace(match['start'], '&crtc+0x2')
-        return match[0].replace(match['words'], f'{new:#x}', 1)
+        if match.groupdict().get('start') not in (None, '&crtc+0x2', f'{address + 2:#x}'):
+            raise BiosError('A loop over the crtc table is not recognized')
+        text = match[0].replace(match['words'], f'{new:#x}', 1)
+        return text.replace(f'bx = {address + 2:#x};', 'bx = &crtc+0x2;') if 'start' in match.groupdict() else text
 
     # The search for a timing starts with the size of the table and of a row, in words. Some images also list the modes.
     found: list[str] = []
-    source.text = re.sub(rf'(?m)^  (?P<register>bx|dx) = (?P<words>\S+);\n  (?:cx|si) = {row:#x};\n  \w+\(\);', update, source.text)
+    source.text = re.sub(rf'(?m)^  (?P<register>bx|dx) = (?P<words>\w+);\n  (?:cx|si) = {row:#x};\n  \w+\(\);', update, source.text)
     if found.count('bx') != 1 or found.count('dx') > 1:
         raise BiosError('The code that searches the crtc table is not recognized')
     # Other loops calculate the end of the table.
-    source.text = re.sub(r'(?m)^  bx = (?P<start>\S+);\n  (?P<register>cx|dx) = (?P<words>\S+);\n  (?P=register) <<= 1;\n'
+    source.text = re.sub(r'(?m)^  bx = (?P<start>\S+);\n  (?P<register>cx|dx) = (?P<words>\w+);\n  (?P=register) <<= 1;\n'
                          r'  (?P=register) \+= bx;$', update, source.text)
-    # Other distances are numbers that only look like an address.
-    source.text = re.sub(r'&crtc\+(\w+)', lambda match: match[0] if int(match[1], 0) == 2 else f'{address + int(match[1], 0):#x}',
-                         source.text)
     known = (r'u16 crtc = &crtc\+0x2;', r'bx = u16 cs:\[bx\+&crtc\+0x2\];', r'bx \+?= &crtc\+0x2;',
              r'lea\(si, u16 ds:\[&vbe_modes\]\);', r'u32 mode_list = &mode_list;')
+    addresses = {f'{int(source.part(name)["address"], 0) + distance:#x}' for name in ('crtc', 'vbe_modes', 'mode_list') for distance in (0, 2)}
     for line in source.text.splitlines():
         if re.search(r'&(crtc|vbe_modes|mode_list)\b', line) and not re.fullmatch('|'.join(known), line.strip()):
             raise BiosError(f'Unknown use of a mode table: {line.strip()}')
+        if match := re.fullmatch(r'  (?:bx|si|di|bp) \+?= (0x[0-9a-f]+);.*', line):
+            if match[1] in addresses:
+                raise BiosError(f'This can be the address of a mode table: {line.strip()}')
 
 
 def _compile(text: str) -> tuple[bytes, int]:
@@ -290,7 +290,7 @@ def _compile(text: str) -> tuple[bytes, int]:
                 raise BiosError('This BIOS has no space for the modes. Try fewer modes or color depths') from None
             if size == declared:
                 original = text
-            size += 0x1000
+            size = min(size + 0x1000, 0x10000)  # Near code cannot reach more.
             text = re.sub(r'(?m)^size \w+;', f'size {size:#x};', original)
             for name, digits in (('size', 4), ('image_size', 6)):
                 text = re.sub(rf'(?m)^(  \w+ {name} = ){declared // 512:#0{digits}x};', rf'\g<1>{size // 512:#x};', text, count=1)

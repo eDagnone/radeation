@@ -18,11 +18,13 @@ from ..rabit_integrity import normalize, stored_key
 from .decompile import FAMILY_NAMES, MC_NAMES, MMIO_NAMES, PLL_NAMES, decompile, register_name
 from .lift import ASSIGN, CONDITIONAL, FLAGS, SIGNED, TYPES, UNSIGNED, Lifter
 from .native import Native
+from .pointers import Pointers
 from .power import _Reader, _register_script
 from .scripts import Instruction, Script, decode_script, mmio_delay_size
 from .x86 import Code, Memory
 
 FREE = 256  # Shorter runs of padding can be spare entries of a table.
+LARGEST = 0x100000  # No flash chip of these cards has more.
 SIZES = {'u8': 1, 'u16': 2, 'u24': 3, 'u32': 4}
 WIDTHS = {name: size for size, name in TYPES.items()}
 BINARY = {'mov': '=', **ASSIGN, 'sar': '>>>='}
@@ -40,6 +42,16 @@ class Symbol:
 
     def __str__(self) -> str:
         return f'&{self.name}' + (f'{"-" if self.offset < 0 else "+"}{abs(self.offset):#x}' if self.offset else '')
+
+
+def loaded_size(data: bytes | bytearray) -> int:
+    """Return how much of an image the system copies to memory and near code can reach.
+
+    An image has two sizes. Systems can use either, so only the smaller one is safe.
+    """
+    pci = int.from_bytes(data[0x18:0x1a], 'little')
+    size = min(len(data), data[2] * 512, 0x10000)
+    return min(size, int.from_bytes(data[pci + 16:pci + 18], 'little') * 512) if data[pci:pci + 4] == b'PCIR' else size
 
 
 # ---- Writing source code ----
@@ -143,6 +155,7 @@ class _Writer:
         self.data = data
         self.result = result = decompile(data)
         self.native = native = Native(data)
+        self.pointers = Pointers(native, {table['offset'] for table in result['tables']})
         self.scripts = {(script['offset'], script['kind']): script for script in result['scripts']}
         for entry in (result['library'] or {}).get('script_sets', ()):
             for script in entry['scripts']:
@@ -172,11 +185,20 @@ class _Writer:
         self.starts = sorted(self.items)
         self.labels = {code.target for code in self.code.values() if code.target in self.code}
         self.labels |= {native.word(word) for word in self.words}
+        self.addresses = {code.offset: self._addresses(code) for code in self.code.values()}
+        # A label keeps its place in a script that gets more commands.
+        used = {value for values in self.addresses.values() for value in values if value is not None}
+        for start, (end, kind, _) in self.items.items():
+            if kind.startswith('script'):
+                script = self._script(start, kind)
+                self.labels |= {script.end} if script.end < end else set()
+                self.labels |= {i.offset for i in script.instructions if used & set(range(i.offset, i.offset + i.size))}
         self.labels -= self.items.keys()
+        self.limits = self._limits()
 
     def _items(self) -> dict[int, tuple[int, str, str]]:
         """Return the end, the kind and the name of each part of the image, by its start."""
-        items, used = {}, set()
+        items, used, limit = {}, set(), loaded_size(self.data)
 
         def add(start: int, end: int, kind: str, name: str) -> None:
             name = re.sub(r'\W+', '_', name).strip('_')
@@ -197,19 +219,22 @@ class _Writer:
                 while at < end:
                     script = next((self.scripts[at, name] for name in ('mmio', 'pll', 'ram', 'mc') if (at, name) in self.scripts), None)
                     stop = script['end'] if script and script['terminated'] and script['end'] <= end else end
-                    if stop != end or script and script['end'] == end:
-                        add(at, stop, 'script ' + _decode(self.data, at, stop, script['kind'], script['name']).kind, script['name'])
+                    if stop < end <= stop + 2:  # The code reads the byte after some memory scripts.
+                        stop = end
+                    if stop != end or script and script['terminated']:
+                        add(at, stop, 'script ' + _decode(self.data, at, script['end'], script['kind'], script['name']).kind, script['name'])
                     else:
                         add(at, stop, 'data', region['name'] + '_end')
                     at = stop
             else:
                 block = self.data[at:end]
                 for match in re.finditer(rb'(.)\1*', block, re.DOTALL) if kind == 'padding' else ():
-                    if len(match[0]) >= FREE and at + match.start() < len(self.native.data):
-                        if match.start() + region['offset'] > at:
-                            add(at, region['offset'] + match.start(), 'data', 'padding')
-                        add(region['offset'] + match.start(), region['offset'] + match.end(), 'free', 'free')
-                        at = region['offset'] + match.end()
+                    start, stop = region['offset'] + match.start(), min(region['offset'] + match.end(), limit)
+                    if stop - start >= FREE:
+                        if start > at:
+                            add(at, start, 'data', 'padding')
+                        add(start, stop, 'free', 'free')
+                        at = stop
                 if at < end:
                     add(at, end, 'table' if kind == 'table' else 'data', region['name'] or kind)
         return items
@@ -220,6 +245,8 @@ class _Writer:
             return Symbol(f'L_{address:04x}')
         start = self.starts[bisect_right(self.starts, address) - 1]
         end, kind, name = self.items[start]
+        if kind.startswith('script') and (near := max((label for label in self.labels if start < label <= address), default=0)):
+            return Symbol(f'L_{near:04x}', address - near)
         if kind == 'free' or address - start > (0 if kind == 'code' else limit) or address >= len(self.native.data):
             return address
         return Symbol(name, address - start)
@@ -228,19 +255,68 @@ class _Writer:
         found = self.symbol(address, 0) if address in self.code else address
         return found.name if isinstance(found, Symbol) else f'{found:#x}'
 
-    def named(self, code: Code) -> Code:
-        """Replace the numbers of an instruction that are addresses in the image."""
-        operands = []
+    def _script(self, start: int, kind: str) -> Script:
+        script = self.scripts[start, kind[7:].removesuffix('_records')]
+        return _decode(self.data, start, script['end'], script['kind'], script['name'])
+
+    def _addresses(self, code: Code) -> list[int | None]:
+        """Return the address in the image that each operand has, if any."""
+        found = []
         for value in code.operands:
+            address = None
             if isinstance(value, Memory):
                 offset = value.offset & 0xffff
                 near = value.segment == 'cs' and (0x80 <= offset < 0xff80 if value.base else offset >= 0x50)
                 if near or code.name == 'lea' and not value.base and offset >= 0x50:
-                    found = self.symbol(offset)
-                    value = replace(value, offset=found) if isinstance(found, Symbol) else value
-            elif isinstance(value, int) and code.width == 2 and value >= 0x80 and value in self.native.references \
-                    and code.offset in self.native.references[value]:
-                value = self.symbol(value, 8)
+                    address = offset
+            elif isinstance(value, int) and code.width == 2 and value >= 0x80 and code.offset in self.native.code \
+                    and self.pointers.is_address(code, value):
+                address = value
+            found.append(address)
+        return found
+
+    def _limits(self) -> dict[int, Symbol]:
+        """Find the numbers that the code compares with the address of a table, such as its end.
+
+        Something else can start at the end of a table, so these need the name of the table.
+        """
+        reached: dict[int, set[int]] = {}  # The tables whose address gets to each comparison
+        code, found = self.native.code, {}
+
+        def note(offset: int, value: int, start: int) -> None:
+            if start <= value <= self.items[start][0]:
+                found[offset] = Symbol(self.items[start][2], value - start)
+
+        loads = [(code[at], value) for at, values in self.addresses.items() if at in code
+                 for value, operand in zip(values, code[at].operands) if value is not None and isinstance(operand, int)]
+        for load, value in loads:
+            start = self.starts[bisect_right(self.starts, value) - 1]
+            if self.items[start][1] in ('table', 'data'):
+                for at in self.pointers.comparisons(load, value):
+                    reached.setdefault(at, set()).add(start)
+        for at, starts in reached.items():
+            if isinstance(code[at].operands[1], int):
+                for start in starts:
+                    note(at, code[at].operands[1], start)
+        ends = {end for end, *_ in self.items.values()}
+        for at, instruction in code.items():  # The end can also be in a register.
+            if instruction.name == 'mov' and instruction.operands[1] in ends:
+                for other in self.pointers.comparisons(instruction, instruction.operands[1]) & reached.keys():
+                    if isinstance(code[other].operands[1], str):
+                        for start in reached[other]:
+                            if self.items[start][0] == instruction.operands[1]:
+                                note(at, instruction.operands[1], start)
+        return found
+
+    def named(self, code: Code) -> Code:
+        """Replace the numbers of an instruction that are addresses in the image."""
+        operands = []
+        if code.offset in self.limits:
+            return replace(code, operands=(code.operands[0], self.limits[code.offset]))
+        for value, address in zip(code.operands, self.addresses[code.offset]):
+            if address is not None:
+                found = self.symbol(address)
+                value = found if not isinstance(value, Memory) else replace(value, offset=found) if isinstance(found, Symbol) else value
             operands.append(value)
         return replace(code, operands=tuple(operands))
 
@@ -308,15 +384,19 @@ class _Writer:
             at = code.end
 
     def script_lines(self, start: int, kind: str) -> Iterator[str]:
-        lifted = self.scripts[start, kind.removesuffix('_records')]
-        script = _decode(self.data, start, lifted['end'], lifted['kind'], lifted['name'])
+        lifted, script = self.scripts[start, kind.removesuffix('_records')], self._script(start, f'script {kind}')
         for i, item in zip(script.instructions, lifted['statements'], strict=True):
+            if i.offset in self.labels:
+                yield f'L_{i.offset:04x}:'
             statement = _script_statement(i, self.lifter.family)
             raw = self.data[i.offset:i.offset + i.size]
             if _compile_script(statement, kind, self.lifter.family, i.size if kind == 'mmio' and i.opcode & 0x8000 else 4) != raw:
                 statement += f' {{{raw.hex()}}}'
             text = '' if i.operation == 'mask' and i.space == 'pll' else item['text']
             yield '  ' + _comment(statement, text)
+        if script.end < (end := self.items[start][0]):
+            yield f'L_{script.end:04x}:'
+            yield f'  raw({data_text(self.data[script.end:end])});  // The code reads this after the script.'
 
     def data_lines(self, start: int, end: int) -> Iterator[str]:
         at, data = start, self.data
@@ -354,7 +434,14 @@ def data_text(data: bytes) -> str:
 
 def write(data: bytes | bytearray) -> str:
     """Return the source code of an image."""
-    return '\n'.join(_Writer(bytes(data)).lines()) + '\n'
+    text = '\n'.join(_Writer(bytes(data)).lines()) + '\n'
+    try:
+        same = compile_source(text)[0] == data
+    except BiosError:
+        same = False
+    if not same:
+        raise BiosError('The source of this image would not compile to the same bytes. The image is damaged or has unusual code')
+    return text
 
 
 # ---- Reading source code ----
@@ -414,16 +501,22 @@ def _read_operand(text: str) -> str | int | Symbol | Memory:
     match = re.fullmatch(r'(u8|u16|u32|u64) (es|cs|ss|ds|fs|gs):\[(.*)\]', text)
     if not match:
         return _value(text)
-    base, offset = [], 0
-    for sign, term in re.findall(r'([+-]?)\s*(&\w+(?:[+-]0x[0-9a-f]+|[+-]\d+)?|[\w*]+)', match[3]):
-        if term[0] != '&' and not term[0].isdigit():
+    base, name, offset, terms = [], '', 0, match[3].replace(' ', '')
+    if not re.fullmatch(r'[+-]?&?[\w*]+([+-]&?[\w*]+)*', terms):
+        raise BiosError(f'unknown address {match[3]!r}')
+    for sign, term in re.findall(r'([+-]?)(&?[\w*]+)', terms):
+        if term[0].isdigit():
+            offset += int(sign + term, 0)
+        elif sign == '-' or term[0] == '&' and name:
+            raise BiosError(f'an address can only add registers and one name, not {match[3]!r}')
+        elif term[0] == '&':
+            name = term[1:]
+        else:
             base.append(term)
-            continue
-        value = _value(term)
-        if isinstance(value, Symbol):
-            offset = value
-        elif not isinstance(offset, Symbol):
-            offset += -value if sign == '-' else value
+    if not -0x8000 <= offset < 0x10000 and not any(part[0] == 'e' for part in base):
+        raise BiosError(f'{offset:#x} does not fit into an address')
+    if name:
+        offset = Symbol(name, offset)
     return Memory(match[2], '+'.join(base), offset, WIDTHS[match[1]])
 
 
@@ -481,7 +574,7 @@ def _code_parts(text: str, hint: bytes, line: int) -> list[Part]:
         parts = [part(_branch('jmp'), match[2], match[1])]
     elif text == 'return':
         parts = [part(_instruction('ret'))]
-    elif match := re.fullmatch(r'raw\(([0-9a-f ]+)\)', text):
+    elif match := RAW.fullmatch(text):
         return [Part(text, line, data=bytes.fromhex(match[1]))]
     elif match := re.fullmatch(r'(.+)(\+\+|--)', text):
         parts = [part(_instruction('inc' if match[2] == '++' else 'dec', _read_operand(match[1])))]
@@ -494,6 +587,8 @@ def _code_parts(text: str, hint: bytes, line: int) -> list[Part]:
     elif match := re.fullmatch(r'(?:(repn?e?)_)?(\w+)\((.*)\)', text):
         name, values = match[2], [value for value in match[3].split(',') if value.strip()]
         if name in SHORT[1:]:
+            if len(values) != 1:
+                raise BiosError(f'{name} needs one label')
             parts = [part(_branch(name), values[0].strip())]
         elif name in INSTRUCTIONS:
             parts = [part(_instruction(name, *map(_read_operand, values), repeat=match[1] or ''))]
@@ -545,7 +640,8 @@ def _compile_script(text: str, kind: str, family: str, delay_size: int) -> bytes
         address = _registers(space, family).get(name)
         address = int(name, 0) if address is None else address
         limit, number, mask = (0x40 if space == 'pll' else 0x100 if space == 'io' else 0x2000), int(value, 0), int(keep or '0', 0)
-        if kind == f'{space}_records' and not byte and same in (None, target) and not address & (space == 'mmio') * 3:
+        if kind == f'{space}_records' and not byte and same in (None, target) and address < {'mmio': 0x2000, 'pll': 0x40, 'mc': 0xff}[space] \
+                and not address & (space == 'mmio') * 3:
             index = (address // 4).to_bytes(2, 'little') if space == 'mmio' else bytes([address])
             return index + mask.to_bytes(4, 'little') + number.to_bytes(4, 'little')
         if kind == ('pll' if space == 'pll' else 'mmio') and address < limit and bool(byte) == (space == 'pll' and bool(keep)) \
@@ -565,11 +661,52 @@ def _data_part(text: str, line: int) -> Part:
     if kind in SIZES:
         return Part(text, line, value=_value(value), data=bytes(SIZES[kind]))
     if kind == 'fill':
-        byte, _, count = value.partition('*')
-        return Part(text, line, data=bytes([int(byte, 0)]) * int(count, 0))
+        match = re.fullmatch(r'(\w+) \* (\w+)', value)
+        if not match or int(match[2], 0) > LARGEST:
+            raise BiosError('fill needs a byte and a count, such as 0xff * 0x100')
+        return Part(text, line, data=bytes([int(match[1], 0)]) * int(match[2], 0))
+    if kind == 'text' and not re.fullmatch(r'"(?:\\.|[^"\\])*"', value):
+        raise BiosError('text needs quotation marks')
     return Part(text, line, data=json.loads(value).encode('latin-1') if kind == 'text' else bytes.fromhex(value))
 
 
+def _option(name: str, value: str) -> None:
+    """Check a line before the parts."""
+    if name in ('size', 'delay_size'):
+        number = int(value, 0)
+        if name == 'size' and not 0 < number <= LARGEST or name == 'delay_size' and number not in (4, 6):
+            raise BiosError(f'{value} is not a valid {name}')
+    elif name == 'integrity_key':
+        if len(bytes.fromhex(value)) != 8:
+            raise BiosError('integrity_key needs 8 bytes')
+    elif name not in ('chip', 'unchanged'):
+        raise BiosError(f'unknown option {name}')
+
+
+def _check_script(item: Item, options: dict[str, str]) -> None:
+    """Decode a script again. Some commands look like the end of a script or like other commands in their encoding."""
+    kind, parts = item.kind[7:], [part for part in item.parts if part.data]
+    while parts and RAW.fullmatch(parts[-1].text):  # Bytes after the script
+        parts.pop()
+    if [index for index, part in enumerate(parts) if part.text == 'return'] != [len(parts) - 1]:
+        raise _fail(item.line, f'{item.name} has to end with its only return')
+    if kind.endswith('_records'):  # These all have the same size.
+        return
+    raw, at = b''.join(part.data for part in parts), 0
+    script = decode_script(raw, 0, kind, delay_size=int(options.get('delay_size', '4'), 0))
+    for index, part in enumerate(parts):
+        found = script.instructions[index] if index < len(script.instructions) else None
+        word = re.match(r'\w*', part.text)[0]
+        wanted = {'return': ('end',), 'delay': ('delay_ticks',), 'command': ('delay_ticks', 'special_mmio', 'special_pll'),
+                  'reset_memory': ('ram_reset',), 'wait_memory': ('ram_wait',)}.get(word, ('write', 'mask'))
+        if found is None or (found.offset, found.size) != (at, len(part.data)) or found.operation not in wanted \
+                or wanted[0] == 'write' and found.space != word:
+            raise _fail(part.line, f'the BIOS would read {part.text!r} as another command' if index < 999 or kind != 'pll'
+                        else 'the BIOS stops a pll script after 999 commands')
+        at += len(part.data)
+
+
+RAW = re.compile(r'raw\(([0-9a-f ]+)\)')
 LINE = re.compile(r'\s*((?:"(?:\\.|[^"\\])*"|[^"/]|/(?!/))*?)\s*(?://.*)?')
 
 
@@ -585,12 +722,15 @@ def parse(text: str) -> tuple[dict[str, str], list[Item]]:
             if not content:
                 continue
             if current is None:
-                if match := re.fullmatch(r'(code|table|data|free|script \w+) (\w+)(?: @ (\w+))? \{', content):
+                if match := re.fullmatch(r'(code|table|data|free|script (?:mmio|pll|ram|(?:mmio|pll|mc)_records)) (\w+)(?: @ (\w+))? \{', content):
+                    if match[1] == 'free' and not match[3]:
+                        raise BiosError('free space needs an address')
                     if match[2] in INSTRUCTIONS:
                         raise BiosError(f'{match[2]} is the name of an instruction')
                     current = Item(match[1], match[2], line, int(match[3], 0) if match[3] else None)
                     items.append(current)
                 elif match := re.fullmatch(r'(\w+) (\w+);', content):
+                    _option(match[1], match[2])
                     options[match[1]] = match[2]
                 else:
                     raise BiosError(f'expected the start of a part, not {content!r}')
@@ -611,8 +751,10 @@ def parse(text: str) -> tuple[dict[str, str], list[Item]]:
             statement, hint = match[1], bytes.fromhex(match[2] or '')
             if current.kind == 'code':
                 parts = _code_parts(statement, hint, line)
+            elif current.kind.startswith('script') and (match := RAW.fullmatch(statement)):
+                parts = [Part(statement, line, data=bytes.fromhex(match[1]))]
             elif current.kind.startswith('script'):
-                raw = hint or _compile_script(statement, current.kind[7:], options.get('chip', ''), int(options.get('delay_size', 4)))
+                raw = hint or _compile_script(statement, current.kind[7:], options.get('chip', ''), int(options.get('delay_size', '4'), 0))
                 if hint:
                     _check_command(statement, hint, current.kind[7:], options)
                 parts = [Part(statement, line, data=raw)]
@@ -624,11 +766,14 @@ def parse(text: str) -> tuple[dict[str, str], list[Item]]:
             raise _fail(line, str(error)) from None
     if current:
         raise _fail(current.line, f'{current.name} has no end')
+    for item in items:
+        if item.kind.startswith('script'):
+            _check_script(item, options)
     return options, items
 
 
 def _check_command(statement: str, hint: bytes, kind: str, options: dict[str, str]) -> None:
-    script = decode_script(hint, 0, kind, delay_size=int(options.get('delay_size', 4)))
+    script = decode_script(hint, 0, kind, delay_size=int(options.get('delay_size', '4'), 0))
     if not script.instructions or _script_statement(script.instructions[0], options.get('chip', '')).rstrip(';') != statement:
         raise BiosError(f'the bytes {{{hint.hex()}}} do not match the statement. Remove them after an edit')
 
@@ -775,6 +920,11 @@ class _Compiler:
         for item in self.items:
             if item.kind != 'free':
                 self.emit(item, result)
+        limit = loaded_size(result)
+        for item in self.items:
+            if self.placed[item.name] + self.offsets[item.name][-1] > limit and (item in moved or item.address is None):
+                raise _fail(item.line, f'{item.name} would be outside the {limit:#x} bytes that the system loads. '
+                            'Check the free space, and the two sizes in rom_header and pci_data')
         for item in moved:
             if item.kind == 'code':
                 jump = Part('', item.line, _branch('jmp'), self.placed[item.name], near=True)
@@ -800,7 +950,7 @@ class _Compiler:
     def describe(self, moved: Item) -> list[str]:
         """List what refers to a part that moved, and the numbers that perhaps should."""
         users, suspects = [], []
-        old = range(moved.address, moved.address + self.slots[moved.name])
+        old = range(moved.address, moved.address + self.slots[moved.name] + 1)  # Loops also use the end as a number.
         for item in self.items:
             for part in item.parts:
                 values = [part.value, part.target]
@@ -824,9 +974,11 @@ def _falls_through(item: Item) -> bool:
 
 
 def _refers(code: Code, value: str | int | Symbol | Memory, old: range) -> bool:
-    if isinstance(value, Memory):
-        return isinstance(value.offset, int) and (not value.base or value.segment == 'cs') and value.offset & 0xffff in old
-    return isinstance(value, int) and code.width == 2 and code.name in ('mov', 'add', 'sub', 'cmp', 'push') and value in old
+    if isinstance(value, Memory):  # Other segments have their own variables, such as those of the system BIOS below 0x500.
+        return isinstance(value.offset, int) and value.offset & 0xffff in old and (
+            value.segment == 'cs' or not value.base and value.offset >= 0x500)
+    return isinstance(value, int) and code.width == 2 and code.name in ('mov', 'add', 'sub', 'cmp', 'push') and value in old \
+        and code.operands[0] not in ('cx', 'dx', 'sp')
 
 
 def compile_source(text: str) -> tuple[bytes, list[str]]:

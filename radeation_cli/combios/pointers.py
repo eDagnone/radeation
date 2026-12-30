@@ -1,0 +1,236 @@
+"""Find out which numbers in the x86 code of a COMBIOS image are addresses in the image, by what the code does with them."""
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Collection
+from functools import cached_property
+
+from .native import Native, get, written
+from .x86 import Code, Memory, SEGMENTS
+
+STEPS = 4000  # Limit of instructions for each number
+DATA = 0x1000  # Offsets in the BIOS data area are smaller, and so are registers of the card.
+ADDRESS, IMAGE = 'address', 'image'  # The number that is followed, and the segment of the image
+PUSHA = ('ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di')
+
+# The registers that hold one of these two, and the stack, which also has return addresses.
+State = tuple[frozenset[tuple[str, str]], tuple[str | int | None, ...]]
+EMPTY: State = frozenset(), ()
+
+
+def _whole(register: str) -> str:
+    """Return the 16-bit or segment register that a register belongs to."""
+    if register not in SEGMENTS and register[-1] in 'lh':
+        return register[0] + 'x'
+    return register[-2:]
+
+
+def _bases(memory: Memory) -> list[str]:
+    return [_whole(part.partition('*')[0]) for part in memory.base.split('+') if part]
+
+
+def _after(state: State, code: Code, large: bool = False) -> tuple[State, bool]:
+    """Apply an instruction. The second result tells if it uses the address to access the image.
+
+    The segment of an access is not always known. A `large` number is not an address of anything else.
+    """
+    values, stack = dict(state[0]), state[1]
+    name, operands, kind = code.name, code.operands, code.name[:-1]
+
+    def value(operand: object) -> str | None:
+        if not isinstance(operand, str) or code.width == 1:
+            return None
+        return IMAGE if operand == 'cs' else values.get(_whole(operand))
+
+    def put(register: str, new: str | int | None) -> None:
+        values.pop(_whole(register), None)
+        if isinstance(new, str) and code.width != 1:
+            values[_whole(register)] = new
+
+    def accessed(register: str, segment: str) -> bool:
+        return values.get(register) == ADDRESS and (segment == 'cs' or values.get(segment) == IMAGE or large and segment != 'ss')
+
+    used = any(accessed(register, operand.segment) for operand in operands if isinstance(operand, Memory) and name != 'lea'
+               for register in _bases(operand))
+    string = kind in ('movs', 'cmps', 'lods', 'outs', 'stos', 'scas', 'ins')
+    if string:
+        used |= kind in ('movs', 'cmps', 'lods', 'outs') and accessed('si', operands[0] if operands else 'ds')
+        used |= kind in ('movs', 'cmps', 'stos', 'scas', 'ins') and accessed('di', 'es')
+    used |= name == 'int' and accessed('bp', 'es')  # INT 10h writes the text at ES:BP.
+    used |= name in ('jmp', 'call') and bool(operands) and value(operands[0]) == ADDRESS
+
+    if name == 'push':
+        stack = *stack, value(operands[0])
+    elif name in ('pusha', 'pushad'):
+        stack = *stack, *(values.get(register) for register in PUSHA)
+    elif name.startswith('pushf'):
+        stack = *stack, None
+    elif name == 'pop':
+        if isinstance(operands[0], str):
+            put(operands[0], stack[-1] if stack else None)
+        stack = stack[:-1]
+    elif name in ('popa', 'popad'):
+        for register, new in zip(PUSHA, stack[-8:] if len(stack) >= 8 else (None,) * 8):
+            put(register, new)
+        stack = stack[:-8]
+    elif name.startswith('popf'):
+        stack = stack[:-1]
+    elif name in ('mov', 'movzx') and isinstance(operands[0], str):
+        put(operands[0], value(operands[1]))
+    elif name == 'xchg' and isinstance(operands[0], str) and isinstance(operands[1], str):
+        one, two = map(value, operands)
+        put(operands[0], two)
+        put(operands[1], one)
+    elif name == 'lea':
+        put(operands[0], ADDRESS if any(values.get(register) == ADDRESS for register in _bases(operands[1])) else None)
+    elif name in ('add', 'sub') and operands[0] == 'sp' and isinstance(operands[1], int):  # Space for variables
+        stack = stack[:-(operands[1] // 2)] if name == 'add' else (*stack, *(None,) * (operands[1] // 2))
+    elif name in ('add', 'sub', 'inc', 'dec') and isinstance(operands[0], str):  # The sum with a distance is an address too.
+        if value(operands[0]) != ADDRESS:
+            put(operands[0], ADDRESS if name == 'add' and value(operands[1]) == ADDRESS else None)
+    elif string:  # SI and DI only move on.
+        for register in ('ax',) * (kind == 'lods') + ('cx',) * bool(code.repeat):
+            put(register, None)
+    elif not (name in ('or', 'and') and operands[0] == operands[1]):
+        for register in written(code):
+            put(register, None)
+    return (frozenset(values.items()), stack), used
+
+
+class Pointers:
+    def __init__(self, native: Native, tables: Collection[int]) -> None:
+        self.native, self.tables = native, tables
+
+    @cached_property
+    def callers(self) -> dict[int, set[int]]:
+        """Return where the routines that contain an instruction can return to."""
+        ends: dict[int, set[int]] = {}
+        for code in self.native.code.values():
+            if code.name == 'call' and code.target is not None:
+                ends.setdefault(code.target, set()).add(code.end)
+        found: dict[int, set[int]] = {}
+        for start in self.native.routines:
+            for at in self.native.body(start):
+                found.setdefault(at, set()).update(ends.get(start, ()))
+        return found
+
+    @cached_property
+    def states(self) -> dict[int, State]:
+        """Return what is known to hold the segment of the image before each instruction, on every path to it."""
+        native = self.native
+        states = {start: EMPTY for start, routine in native.routines.items() if routine.source != 'call'}
+        todo = list(states)
+        while todo:
+            at = todo.pop()
+            state, code = states[at], native.code[at]
+            if code.name == 'call':  # A routine restores the segments and the stack.
+                following = [(code.end, (frozenset(item for item in state[0] if item[0] in SEGMENTS), state[1]))]
+                if code.target is not None:
+                    following.append((code.target, (state[0], ())))
+            else:
+                after = _after(state, code)[0]
+                following = [(other, after) for other in native.successors(code)]
+            for other, new in following:
+                if other not in native.code:
+                    continue
+                old = states.get(other)
+                if old is not None:
+                    new = old[0] & new[0], old[1] if old[1] == new[1] else ()
+                if new != old:
+                    states[other] = new
+                    todo.append(other)
+        return states
+
+    def _stored(self, code: Code, value: int, held: dict[str, str]) -> bool:
+        """Check if a number that the code stores is an address.
+
+        The start of a table is one if it goes to a variable in the image. In other memory, the segment of the image has to
+        be the other half of the pointer.
+        """
+        target, code_at = code.operands[0], self.native.code
+        if target.segment == 'cs' and value in self.tables:
+            return True
+        near, at = [], code.offset
+        for _ in range(8):
+            at = next((other for other in self.native.predecessors.get(at, ()) if code_at[other].end == at), None)
+            if at is None:
+                break
+            near.append(code_at[at])
+        at = code.end
+        while at in code_at and len(near) < 16 and code_at[at].falls_through:
+            near.append(code_at[at])
+            at = code_at[at].end
+        for other in near:
+            if other.name == 'mov' and isinstance(other.operands[0], Memory) and isinstance(other.operands[1], str):
+                place, source = other.operands
+                # The registers that a routine returns are on the stack in another order.
+                if (place.segment, place.base) == (target.segment, target.base) and (source == 'cs' or held.get(source) == IMAGE) \
+                        and (place.segment == 'ss' or place.offset == target.offset + 2):
+                    return True
+        return False
+
+    def is_address(self, start: Code, number: int) -> bool:
+        """Follow a number of an instruction through registers, the stack and calls until something uses it as an address."""
+        native, target = self.native, start.operands[0]
+        held, stack = self.states.get(start.offset, EMPTY)
+        if isinstance(target, Memory):
+            return start.name == 'mov' and self._stored(start, number, dict(held))
+        if target == 'sp':
+            return start.name == 'mov' and ('ss', IMAGE) in held
+        if start.name not in ('mov', 'add'):
+            return False
+        # The code loads addresses straight into a register that can address memory.
+        if (start.name == 'mov' or number < DATA) and target not in ('bx', 'si', 'di', 'bp') \
+                or start.name == 'add' and get(native.known.get(start.offset, {}), target) is not None:
+            return False
+        return self._follow(start, number)
+
+    def comparisons(self, start: Code, number: int) -> set[int]:
+        """Return the comparisons that a number of an instruction gets to."""
+        found: set[int] = set()
+        if start.name == 'mov' and start.operands[0] in ('bx', 'si', 'di', 'bp'):
+            self._follow(start, number, found)
+        return found
+
+    def _follow(self, start: Code, number: int, comparisons: set[int] | None = None) -> bool:
+        """Return True at the first use as an address, or collect all comparisons."""
+        native, target = self.native, start.operands[0]
+        held, stack = self.states.get(start.offset, EMPTY)
+        held = frozenset(item for item in held if item[0] != target) | {(target, ADDRESS)}
+        todo, seen = deque([(start.end, (held, stack))]), set()
+        while todo and len(seen) < STEPS:
+            at, state = item = todo.popleft()
+            code, (held, stack) = native.code.get(at), state
+            if item in seen or code is None or ADDRESS not in stack and all(kind != ADDRESS for _, kind in held):
+                continue
+            seen.add(item)
+            after, used = _after(state, code, start.name == 'mov' and number >= DATA)
+            if code.name == 'mov' and isinstance(code.operands[0], Memory) and isinstance(code.operands[1], str) \
+                    and dict(held).get(code.operands[1]) == ADDRESS:
+                used |= self._stored(code, number, dict(held))
+            if code.name == 'ret':
+                if not stack:
+                    registers = dict(held)
+                    # INT 10h calls also return an address in ES:DI or ES:BP.
+                    used |= registers.get('es') == IMAGE and ADDRESS in (registers.get('di'), registers.get('bp'))
+                    # A small number is more likely something else, so follow it to the direct caller only.
+                    # A sum of small numbers is an offset that the caller still adds to something.
+                    if start.name == 'mov' or number >= DATA:
+                        todo += [(end, (held, () if number >= DATA else (None,))) for end in self.callers.get(at, ())]
+                elif isinstance(stack[-1], int):
+                    arguments = code.operands[0] // 2 if code.operands else 0
+                    todo.append((stack[-1], (held, stack[:max(len(stack) - 1 - arguments, 0)])))
+                else:
+                    used |= stack[-1] == ADDRESS
+            elif code.name == 'call' and code.target is not None:
+                helper = native.helpers.get(code.target)
+                if helper and helper.name.startswith('mmio_') and ('bx', ADDRESS) in held:
+                    return False  # It is a register of the card.
+                todo.append((code.target, (held, (*stack, code.end))))
+            else:
+                todo += [(other, after) for other in native.successors(code)]
+            if comparisons is None and used:
+                return True
+            if comparisons is not None and code.name == 'cmp' and code.width == 2 and any((operand, ADDRESS) in held for operand in code.operands):
+                comparisons.add(code.offset)
+        return False

@@ -49,7 +49,7 @@ python -m radeation_cli combios source input.rom bios.txt
 python -m radeation_cli combios compile bios.txt output.rom
 ```
 
-The source of an image that you did not change compiles to the same bytes, for all 108 images of the test set. In a changed source, the compiler updates the checksum and the [RaBiT integrity data](rabit.md). It refuses this if the integrity data of the original image was already invalid, which is so for one image of the test set. The JSON project format does not contain changes made this way.
+The source of an image that you did not change compiles to the same bytes, for all 108 images of the test set. `source` checks this itself, and refuses an image with code that would not. In a changed source, the compiler updates the checksum and the [RaBiT integrity data](rabit.md). It refuses this if the integrity data of the original image was already invalid, which is so for one image of the test set. The JSON project format does not contain changes made this way.
 
 The source consists of parts. Each has a kind, a name and usually an address:
 
@@ -70,15 +70,24 @@ L_5aaa:
 | `code` | One statement for each x86 instruction, or for a comparison and the branch after it |
 | `script mmio`, `pll`, `ram`, `mmio_records`, `pll_records`, `mc_records` | Script commands, with the register names of `decompile` |
 | `table`, `data` | `u8`, `u16`, `u24`, `u32`, `bytes`, `text` and `fill` lines. The name of a line has no effect |
-| `free` | Padding of at least 256 bytes, which the compiler can use |
+| `free` | Padding of at least 256 bytes, which the compiler can use. It lies in the part of the image that the system loads, which ends at the smallest of the file size and the two sizes in `rom_header` and `pci_data` |
 
 - `&name` is the address of a part or a label, and `&name+0x2` is two bytes after it. A plain number stays as it is.
+- A number in the code becomes `&name` only if the code uses it as an address, such as to read memory or to compare a pointer with the end of a table. Other numbers can look the same: `0xb108` is a routine in one BIOS and the number of a PCI function in all of them.
+- In a script, `L_1234:` marks a byte that the code reads or changes, and `raw(e0);` is a byte that is not a command.
 - Instructions without a sign of their own look like calls: `push(ax);` or `rep_movsb(ds);`. A routine call has no arguments, because routines use the registers.
 - `goto near` asks for the long form of a branch that also has a short one.
 - Bytes in braces after a statement, such as `if (bx >= 0x40) goto L_1619; {81fb4000}`, choose one of several encodings. Remove them if you change the statement.
 - A part without `@` and an address is new. The compiler puts it into free space.
 
-Parts keep their addresses. If a part no longer fits its place, the compiler moves it to free space, updates every `&name`, branch and call, and leaves a jump at the old place of a routine. It prints what moved and what it updated. It also lists plain numbers that could be an address in the old place. Most of them are something else, such as a register offset, but check them: the compiler cannot know. Sizes and row counts of tables in the code are plain numbers too, and you have to change them yourself.
+Parts keep their addresses. If a part no longer fits its place, the compiler moves it to free space, updates every `&name`, branch and call, and leaves a jump at the old place of a routine. It prints what moved and what it updated. It also lists plain numbers that could be an address in the old place. Most of them are something else, such as a register offset, but check them: the compiler cannot know.
+
+You have to change these yourself:
+
+- Sizes and row counts of tables in the code, which are plain numbers.
+- Offsets such as `&crtc+0x2`, if you insert something before that place. Adding rows at the end is safer.
+
+The compiler refuses script commands that the BIOS would read as something else, such as a register write with the value that marks a delay or the end of the script.
 
 ### Example: 1920x1080 on a Radeon 9700
 
@@ -149,15 +158,16 @@ python -m radeation_cli combios test original.rom changed.rom
 
 It checks that:
 
+- The new image has a valid signature, checksum, PCI structure and integrity data, and the same PCI ID.
 - Startup ends, writes the same register values and shows the same message.
-- All old VBE modes and four VGA modes write the same register values and BIOS variables.
-- Each new VBE mode is accepted and reported as the current mode, and has the right size, refresh rate and line length. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
+- All old VBE modes and four VGA modes return the same result, and write the same register values and BIOS variables.
+- Each new VBE mode is accepted and reported as the current mode. Its size, refresh rate, sync pulses, color depth and line length have to be right. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
 
-An edit that changes startup or an old mode on purpose is also reported as a problem, so read the list.
+An edit that changes startup or an old mode on purpose is also reported as a problem, so read the list. Lines that begin with `SKIPPED` name what the test could not check, such as old modes that both images refuse on the simulated monitor.
 
 The model has no display, memory chips or analog parts. It cannot tell if clocks and memory timings are stable, or if a monitor accepts a signal. It also shows only one VGA monitor, no TV and no laptop panel. **Nothing that was made with these commands has been tried on a real card.** Keep a way to restore the original BIOS, such as a second graphics card or a flash programmer.
 
-All 108 images of the test set start in the emulator and set their old modes. `add-mode` with 1920x1080 passes the test on 106 of them. One of the others has invalid integrity data, and one has no space.
+All 108 images of the test set start in the emulator. 18 of them refuse three to five of their old modes there. `add-mode` with 1920x1080 passes the test on 106 of them. One of the others has invalid integrity data, and one has no space.
 
 ## Edit recovered parameters
 
