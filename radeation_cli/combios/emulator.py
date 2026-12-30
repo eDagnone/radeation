@@ -39,6 +39,7 @@ SUCCESS = 0x4f  # AX after a VBE call
 VGA_INDEXES = (0x3c4, 0x3ce, 0x3d4)
 TIMER_PORTS = range(0x40, 0x44)
 FRAME_BUFFER = 0xe0000000
+SCREEN = 0xa0000  # Where VGA programs see a part of it
 # The memory model, and the sizes and positions of red, green and blue
 COLORS = {8: (4, '000000000000'), 15: (6, '050a05050500'), 16: (6, '050b06050500'), 24: (6, '081008080800'), 32: (6, '081008080800')}
 
@@ -245,10 +246,10 @@ class Card:
             self.register('ecx', value | self.register('ecx') & ~((1 << 8 * size) - 1))
         elif 11 <= function <= 13:
             size = 1 << function - 11
+            value = self.register('ecx') & (1 << 8 * size) - 1
+            self.log.append(('config', at, value))
             if not 0x10 <= at < 0x28:
-                value = self.register('ecx') & (1 << 8 * size) - 1
                 self.config[at:at + size] = value.to_bytes(size, 'little')
-                self.log.append(('config', at, value))
         else:
             return False
         self.register('ax', function)  # AH = 0
@@ -286,12 +287,24 @@ class Card:
         self.registers[SCRATCH_5] = monitor << 24
 
     def vbe_modes(self) -> list[int]:
-        self.cpu.mem_write(BUFFER * 16, b'VBE2'.ljust(512, b'\0'))
-        if self.int10(0x4f00, es=BUFFER, di=0) != SUCCESS:
-            raise BiosError('it has no VBE')
+        self.controller_information()
         offset, segment = self.words(BUFFER * 16 + 14, 2)
         modes = self.words(segment * 16 + offset, 256)
         return modes[:modes.index(0xffff)] if 0xffff in modes else modes
+
+    def controller_information(self) -> tuple[bytes, ...]:
+        """Return the version, the capabilities, the memory size and the texts."""
+        self.cpu.mem_write(BUFFER * 16, b'VBE2'.ljust(512, b'\0') + bytes(range(256)) * 2)
+        if self.int10(0x4f00, es=BUFFER, di=0) != SUCCESS:
+            raise BiosError('it has no VBE')
+        data = bytes(self.cpu.mem_read(BUFFER * 16, 1024))
+        if data[512:] != bytes(range(256)) * 2:
+            raise BiosError('the answer is longer than the 512 bytes of the program')
+        texts = []
+        for at in (6, 22, 26, 30):
+            offset, segment = self.words(BUFFER * 16 + at, 2)
+            texts.append(bytes(self.cpu.mem_read(segment * 16 + offset, 256)).partition(b'\0')[0])
+        return data[:6], data[10:14], data[18:22], *texts
 
     def mode_information(self, mode: int) -> bytes:
         self.cpu.mem_write(BUFFER * 16, bytes(256))
@@ -307,6 +320,9 @@ class Card:
         if (result := self.int10(0x4f03)) != SUCCESS:
             raise Refused(f'the BIOS answers with {result:#06x} when asked for the current mode')
         return self.register('bx')
+
+    def screen(self) -> bytes:
+        return bytes(self.cpu.mem_read(SCREEN, 0x20000))
 
     def state(self) -> tuple:
         """Return what the last call wrote, and the variables of the BIOS."""
@@ -397,8 +413,8 @@ def check_image(old: bytes, new: bytes) -> list[str]:
         problems.append('The checksum is wrong, so most systems do not run the image')
     if new[pci:pci + 4] != b'PCIR':
         return [*problems, 'The PCI data structure is missing']
-    if new[pci:pci + 16] != old[before:before + 16] and old[before:before + 4] == b'PCIR':
-        problems.append('The PCI data structure has another device ID, class or length')
+    if old[before:before + 4] == b'PCIR' and any(new[pci + at:pci + end] != old[before + at:before + end] for at, end in ((0, 16), (20, 22))):
+        problems.append('The PCI data structure has another device ID, class, length or code type')
     sizes = [(data[2], int.from_bytes(data[at + 16:at + 18], 'little')) for data, at in ((old, before), (new, pci))]
     if sizes[1][1] * 512 > len(new) or not sizes[1][1]:
         problems.append(f'The PCI data structure has a wrong image size: {sizes[1][1] * 512:#x}')
@@ -433,6 +449,8 @@ def compare(old: bytes, new: bytes) -> Report:
         report.passed.append(f'Startup writes the same {len(before.log)} register values')
     if before.cpu.mem_read(0xb8000, 4000) != after.cpu.mem_read(0xb8000, 4000):
         report.problems.append('The startup message is different')
+    elif before.screen() != after.screen():
+        report.problems.append('Startup leaves other data in the screen memory')
 
     for card in (before, after):
         card.connect(CRT)
@@ -445,6 +463,8 @@ def compare(old: bytes, new: bytes) -> Report:
             failed.append(mode)
     try:
         old_modes, new_modes = before.vbe_modes(), after.vbe_modes()
+        if before.controller_information() != after.controller_information():
+            report.problems.append('The VBE version, memory size or texts are different')
     except BiosError as error:
         report.problems.append(f'The list of VBE modes fails: {error}')
         return report
@@ -452,7 +472,7 @@ def compare(old: bytes, new: bytes) -> Report:
         report.problems.append('VBE modes are missing: ' + ', '.join(f'{mode:#x}' for mode in missing))
     if repeated := sorted({mode for mode in new_modes if new_modes.count(mode) > old_modes.count(mode) and new_modes.count(mode) > 1}):
         report.problems.append('VBE modes are listed twice: ' + ', '.join(f'{mode:#x}' for mode in repeated))
-    common, broken = [mode for mode in dict.fromkeys(old_modes) if mode in new_modes], 0
+    common, broken, linear = [mode for mode in dict.fromkeys(old_modes) if mode in new_modes], 0, []
     for mode in common:
         results = []
         for card in (before, after):
@@ -469,10 +489,21 @@ def compare(old: bytes, new: bytes) -> Report:
             failed.append(mode)
         elif errors[0] or results[0][2][0] & 0x1ff != mode:
             refused.append(mode)
+        elif _linear(results[0][0][0]):
+            linear.append(mode)
         broken += crashes[1] and not crashes[0]
         if broken == 3:  # Each one takes long.
             report.problems.append('Several VBE modes crash or do not end. The test stopped')
             return report
+
+    # The comparison above keeps the memory, because clearing it takes long. One mode shows if it still works.
+    if linear:
+        results = []
+        for card in (before, after):
+            card.cpu.mem_write(SCREEN, b'X' * 0x10000)
+            results.append((_run(card, card.set_mode, linear[-1], 0x4000)[1:], card.screen()))
+        if results[0] != results[1]:
+            report.problems.append(f'Setting mode {linear[-1]:#x} leaves other data in the screen memory')
 
     def names(modes: list[int]) -> str:
         return ', '.join(f'{mode:#x}' for mode in modes)
@@ -529,7 +560,10 @@ def _check_new_mode(card: Card, mode: int) -> tuple[Timing, int]:
     if not information[0] & 1:
         raise BiosError('the BIOS says that the card or the monitor does not support it')
     # Setting a mode normally clears the memory, with code that the comparison of the old modes skips.
+    card.cpu.mem_write(SCREEN, b'X' * 0x10000)
     card.set_mode(mode, _linear(information))
+    if any(card.screen()[:0x10000]):
+        raise BiosError('the old picture stays in the memory')
     timing, general = card.timing(), card.registers[GENERAL]
     if (found := card.current_mode() & 0x1ff) != mode:
         raise BiosError(f'the BIOS then reports mode {found:#x}')

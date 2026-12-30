@@ -955,12 +955,11 @@ class _Compiler:
                 jump = Part('', item.line, _branch('jmp'), self.placed[item.name], near=True)
                 result[item.address:item.address + 3] = self.encode(jump, item.address)
             self.notes += self.describe(item)
-        if moved:
-            self.check_directory(bytes(result))
         self.notes += [f'{item.name} is new, at {self.placed[item.name]:#06x} ({self.offsets[item.name][-1]} bytes)'
                        for item in self.items if item.address is None]
         if hashlib.sha256(result).hexdigest() == self.options.get('unchanged'):
             return bytes(result)
+        self.check_scripts(bytes(result))
         return normalize(bytes(result), key=bytes.fromhex(self.options.get('integrity_key', '')))
 
     @cached_property
@@ -983,13 +982,18 @@ class _Compiler:
         return next((other.name for other in self.items if item.kind != 'code' and other.name not in self.used
                      and series(other) == series(item)), '')
 
-    def check_directory(self, result: bytes) -> None:
-        """Check that drivers still find the scripts. They look for some right behind another table."""
-        found = {script.name: script.offset for script in discover(result)[0]}
+    def check_scripts(self, result: bytes) -> None:
+        """Check what the BIOS and drivers expect of the scripts, apart from their addresses."""
+        size, used = mmio_delay_size(result), int(self.options.get('delay_size', '4'), 0)
+        if size not in (None, used):
+            raise BiosError(f'delay_size is {used}, but the code of this BIOS reads {size} bytes')
+        # Drivers look for this script two bytes after the end of mem_config.
+        found = next((script.offset for script in discover(result)[0] if script.name == 'ram_reset'), None)
         for item in self.items:
-            if item.kind.startswith('script') and found.get(item.name, self.placed[item.name]) != self.placed[item.name]:
-                raise _fail(item.line, f'drivers would look for {item.name} at {found[item.name]:#x}, but it is at '
-                            f'{self.placed[item.name]:#x}. It has to stay behind the table before it')
+            if (item.name == 'ram_reset' or item.name == 'mem_config' and found) and not any(
+                    other.kind == 'script ram' and self.placed[other.name] == found for other in self.items):
+                raise _fail(item.line, 'drivers look for the script ram_reset right after mem_config, but it does not start '
+                            f'{"there" if found is None else f"at {found:#x}"}. Keep the size and the place of both')
 
     def emit(self, item: Item, result: bytearray) -> None:
         for part, offset in zip(item.parts, self.offsets[item.name]):

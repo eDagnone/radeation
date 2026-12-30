@@ -130,6 +130,11 @@ class _Source:
 
     def __init__(self, data: bytes) -> None:
         self.text = write(data)
+        # Some images have a second list that programs do not get. The first one in the image has the short name.
+        name = re.search(r'(?m)^  u32 mode_list = &(\w+);', self.text)
+        if name and name[1] != 'mode_list':
+            self.text = re.sub(r'(?<=&)mode_list\b|\bmode_list(?= @)', 'other_mode_list', self.text)
+            self.text = re.sub(rf'\b{name[1]}\b', 'mode_list', self.text)
         self.rows = [dict(zip(('vbe_mode', 'controls', 'depth', 'crtc_mode', 'last_row', 'columns', 'character_height'), row))
                      for row in self._rows()]
 
@@ -267,11 +272,14 @@ def _resize(source: _Source, added: int) -> None:
     known = (r'u16 crtc = &crtc\+0x2;', r'bx = u16 cs:\[bx\+&crtc\+0x2\];', r'bx \+?= &crtc\+0x2;',
              r'lea\(si, u16 ds:\[&vbe_modes\]\);', r'u32 mode_list = &mode_list;')
     addresses = {f'{int(source.part(name)["address"], 0) + distance:#x}' for name in ('crtc', 'vbe_modes', 'mode_list') for distance in (0, 2)}
-    for line in source.text.splitlines():
+    lines = source.text.splitlines()
+    for index, line in enumerate(lines):
         if re.search(r'&(crtc|vbe_modes|mode_list)\b', line) and not re.fullmatch('|'.join(known), line.strip()):
             raise BiosError(f'Unknown use of a mode table: {line.strip()}')
         if match := re.fullmatch(r'  (?:bx|si|di|bp) \+?= (0x[0-9a-f]+);.*', line):
-            if match[1] in addresses:
+            # A register of the card can have the same number. It goes to a routine that accesses registers.
+            users = (other for other in lines[index + 1:index + 9] if re.search(r'^  bx |\bpop\(bx\)|\(\);|^}', other))
+            if match[1] in addresses and not next(users, '').startswith('  mmio_'):
                 raise BiosError(f'This can be the address of a mode table: {line.strip()}')
 
 

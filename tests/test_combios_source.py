@@ -204,8 +204,15 @@ class CorpusTests(unittest.TestCase):
         self.assertRegex('\n'.join(notes), f'line .*: si = {at:#x}\n(?s:.*)line .*: dx = {at:#x}')
 
     def test_parts_that_cannot_move(self) -> None:
-        with self.assertRaisesRegex(BiosError, 'drivers would look for ram_reset at'):
+        with self.assertRaisesRegex(BiosError, 'drivers look for the script ram_reset right after mem_config'):
             compile_source(insert(self.source, 'script ram ram_reset', '  return;', '  wait_memory();\n'))
+        shorter = re.sub(r'(?m)(^table mem_config @ (?:.*\n)*?)  u8 memory_size .*\n  u8 address_mapping .*\n', r'\1', self.source, count=1)
+        renamed = self.source.replace('ram_reset @', 'other @').replace('&ram_reset', '&other')
+        for source in (shorter, insert(renamed, 'script ram other', '  return;', '  wait_memory();\n')):
+            with self.assertRaisesRegex(BiosError, 'mem_config, but it does not start at'):
+                compile_source(source)
+        with self.assertRaisesRegex(BiosError, 'delay_size is 6, but the code of this BIOS reads 4'):
+            compile_source(self.source.replace('delay_size 4;', 'delay_size 6;') + '\ndata added {\n  u8 x = 0;\n}\n')
         with self.assertRaisesRegex(BiosError, 'tv_crtc_0 .*cannot move, because nothing refers to tv_crtc_1'):
             compile_source(insert(self.source, 'table tv_crtc_0', '}', '  u8 x = 0;\n'))
 

@@ -82,7 +82,7 @@ L_5aaa:
 
 Parts keep their addresses. If a part no longer fits its place, the compiler moves it to free space, updates every `&name`, branch and call, and leaves a jump at the old place of a routine. It prints what moved and what it updated. It also lists plain numbers that could be an address in the old place. Most of them are something else, such as a register offset, but check them: the compiler cannot know.
 
-Some data cannot move, and the compiler then says so. Examples are tables that the code finds by their distance from another table, and `ram_reset`, which drivers look for right behind `mem_config`.
+Some data cannot move, and the compiler then says so. Examples are tables that the code finds by their distance from another table, and `ram_reset`, which drivers look for right behind `mem_config`. Keep the size of both.
 
 You have to change these yourself:
 
@@ -162,10 +162,10 @@ It checks that:
 
 - The new image has a valid signature, checksum, PCI structure and integrity data, and the same device ID.
 - Startup ends, writes the same register values and shows the same message.
-- All old VBE modes and four VGA modes return the same result and mode information, and write the same register values and BIOS variables.
+- All old VBE modes and four VGA modes return the same result and mode information, clear the screen memory in the same way, and write the same register values and BIOS variables.
 - Each new VBE mode is accepted and reported as the current mode. Its size, color depth, color format, line length and frame buffer address have to be right, and its refresh rate and sync pulses have to be possible. `add-mode` also compares them with the timing that you asked for. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
 
-An edit that changes startup or an old mode on purpose is also reported as a problem, so read the list. Lines that begin with `SKIPPED` name what the test could not check, such as old modes that both images refuse on the simulated monitor.
+An edit that changes startup, a text or an old mode on purpose is also reported as a problem, so read the list. Even one more `delay` counts on older cards, because the BIOS writes to a counter register to measure it. Lines that begin with `SKIPPED` name what the test could not check, such as old modes that both images refuse on the simulated monitor.
 
 The model has no display, memory chips or analog parts. It cannot tell if clocks and memory timings are stable, or if a monitor accepts a signal. It also shows only one VGA monitor, no TV and no laptop panel. **Nothing that was made with these commands has been tried on a real card.** Keep a way to restore the original BIOS, such as a second graphics card or a flash programmer.
 

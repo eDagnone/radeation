@@ -73,6 +73,13 @@ class ImageTests(unittest.TestCase):
                 self.assertEqual([field['value'] for field in new['vbe_modes'][:size]], [field['value'] for field in old['vbe_modes'][:size]])
                 self.assertEqual(compile_source(write(result))[0], result)
 
+    def test_modes_can_follow_later(self) -> None:
+        data = self.image(R9700)
+        for mode in ('1280x720', '1360x768', '1920x1080'):  # The third time, a table gets the address 0xd04, which is a register too.
+            data, _ = modes.add_modes(data, [modes.parse_mode(mode)], [16, 32] if mode == '1280x720' else [24])
+        data, _ = modes.add_modes(self.image('ATI Radeon 7200__64seddr.rom'), [modes.parse_mode('1280x720')], [32])
+        modes.add_modes(data, [modes.parse_mode('1360x768')], [24])  # The list of modes now follows another one.
+
     def test_listed_modes_keep_their_number(self) -> None:
         data = bytearray(self.image(R9700))
         at = int(re.search(r'data mode_list @ (\w+)', write(data))[1], 0)
@@ -110,7 +117,7 @@ class ImageTests(unittest.TestCase):
 
 @unittest.skipIf(emulator.Uc is None, 'Unicorn required')
 class EmulatorTests(ImageTests):
-    test_tables = test_impossible_modes = test_without_unicorn = test_listed_modes_keep_their_number = test_growth_ends_at_64_kb = None
+    test_tables = test_modes_can_follow_later = test_impossible_modes = test_without_unicorn = test_listed_modes_keep_their_number = test_growth_ends_at_64_kb = None
 
     def test_new_modes(self) -> None:
         wanted = [modes.parse_mode('1920x1080'), modes.parse_mode('1600x900@75')]
@@ -141,6 +148,9 @@ class EmulatorTests(ImageTests):
         self.assertIn('New VBE mode 0x1d2: the BIOS says', problems('  bx = 0x1d1;\n', '  bx = 0x1c2;\n', write(result)))
         self.assertIn('These modes are different: 0x6a', problems('L_516b:\n  ah ^= ah;\n', 'L_516b:\n  ah = 1;\n'))
         self.assertIn('These modes are different: 0x6a', problems('L_516b:\n', 'L_516b:\n  u16 es:[di+0x10] <<= 1;\n'))  # The answer only
+        self.assertIn('leaves other data in the screen memory', problems('  if (ch & 0x80) goto L_5256;\n', '  goto L_5256;\n'))
+        for text in ('01.00 changed', '01.00' + 'x' * 240):
+            self.assertRegex(problems('01.00\\u0000', text + '\\u0000'), 'The VBE .* texts are different|longer than the 512 bytes')
         port = re.search(r'  al = 5;\n(?:  .*\n){0,3}?  out\(dx, al\);  // u8 port\[0x3c2\].*\n|  dx = 0x3c2;\n  al = 5;\n', source)
         self.assertIn('Startup writes other register values', problems(port[0], port[0].replace('al = 5', 'al = 7')))
 
@@ -153,7 +163,8 @@ class EmulatorTests(ImageTests):
             changed = bytearray(data)
             changed[at] = value
             self.assertRegex(' '.join(emulator.compare(data, bytes(changed)).problems), message)
-        for at, value, message in ((pci + 10, 0, 'another device ID, class or length'), (pci + 6, data[pci + 6] ^ 1, 'another device ID')):
+        for at, value, message in ((pci + 10, 0, 'another device ID, class, length or code type'), (pci + 6, data[pci + 6] ^ 1, 'another device ID'),
+                                   (pci + 20, 3, 'code type')):
             changed = bytearray(data)
             changed[at] = value
             self.assertRegex(' '.join(emulator.compare(data, normalize(bytes(changed))).problems), message)
