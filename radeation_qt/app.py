@@ -82,7 +82,17 @@ class MainWindow(QMainWindow):
             self.document.listeners.clear()  # They keep the old pages and document alive.
         self.document = document
         self.tabs = LazyTabs()
-        self.setCentralWidget(self.tabs)  # deletes the previous tabs
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        if document.warnings:
+            warning = QLabel('\n'.join(document.warnings))
+            warning.setWordWrap(True)
+            warning.setTextFormat(Qt.PlainText)
+            warning.setStyleSheet('color: #ffcc80; font-weight: bold; padding: 8px')
+            layout.addWidget(warning)
+        layout.addWidget(self.tabs, 1)
+        self.setCentralWidget(page)  # deletes the previous tabs
         self.tabs.addTab(self.curves_page(document), 'Overclocking')
         self.register_tabs = LazyTabs()
         for category in ('PowerPlay', 'Memory timings', 'Other fields'):
@@ -173,7 +183,7 @@ class MainWindow(QMainWindow):
         class Filter(QSortFilterProxyModel):
             def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
                 b = self.sourceModel().bindings[row]
-                return (group.currentIndex() == 0 or b.group == group.currentText()) and search.text().lower() in ' '.join((b.key, b.group, b.name, str(b.value), b.entry.get('description', ''))).lower()
+                return (group.currentIndex() == 0 or b.group == group.currentText()) and search.text().lower() in ' '.join((b.key, b.group, b.name, str(b.value), b.description)).lower()
         proxy = Filter(page)
         proxy.setSourceModel(model)
         proxy.setSortRole(Qt.DisplayRole)
@@ -243,7 +253,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         text = QTextEdit()
         text.setReadOnly(True)
-        text.setPlainText('\n'.join(f'{b.key}\n  {old} → {new if len(str(new)) < 500 else "driver from a Mac ROM"} {b.unit}' for b, old, new in self.document.changes()) or 'No changes.')
+        text.setPlainText('\n'.join(f'{b.key}\n  {old} → {new if len(str(new)) < 500 else "driver from a Mac ROM"} {b.unit}' + (f'\n  {b.note}' if b.note else '') for b, old, new in self.document.changes()) or 'No changes.')
         layout.addWidget(text)
         close = QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(dialog.reject)

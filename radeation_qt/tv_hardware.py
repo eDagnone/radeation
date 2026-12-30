@@ -62,8 +62,6 @@ def hardware_report(fields: Mapping[str, FieldBinding], flags: Iterable[FieldBin
     conflict = encoder == 0 or crystal == 0
     groups = {}
     warnings = []
-    if legacy and legacy.get('TV table') == 'No TV marker (N)':
-        warnings.append('The TV table lacks the T marker used by Radeon drivers to detect an output.')
     if conflict:
         warnings.append('Hardware conflict — the BIOS reports no TV output or no installed TV clock.')
     if outputs and not enabled:

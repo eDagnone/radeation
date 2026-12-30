@@ -25,10 +25,10 @@ def legacy_hardware(data: bytes, layout: dict) -> dict[str, str]:
         if tv[:3] != b'$TV' or tv[3:6] not in (b'\x01\x0c\0', b'\x03\x11\0'):
             return details
         # radeon_combios_get_tv_info reads bits 3:2 when the TV marker is T.
-        # For N keep the encoded value visible without claiming an active output.
+        # The BIOS changes N to T at startup, so N only means that this did not happen yet.
         if tv[6] in b'TN':
             details['Output clock'] = TV_CLOCKS[(tv[9] >> 2) & 3]
-            details['TV table'] = 'TV declared' if tv[6] == ord('T') else 'No TV marker (N)'
+            details['TV table'] = 'TV set up (T)' if tv[6] == ord('T') else 'Set up at startup (N)'
         device = word(pcir + 6)
         if device in INTERNAL_DAC:
             details['Output encoder'] = 'Internal TV DAC'

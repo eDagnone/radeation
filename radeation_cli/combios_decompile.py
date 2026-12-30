@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Sequence
 import hashlib
 from typing import TYPE_CHECKING
 
-from . import combios_power
+from . import combios_power, combios_startup
 from .binary import BiosError
 from .combios import NATIVE_CODE, Instruction, Script, decode_script, discover, native_interpreters
 from .combios_controls import clock_bytes
@@ -425,8 +425,8 @@ def decompile(data: bytes | bytearray, *, native_code: bool = False) -> dict:
     code_tables, code_diagnostics = combios_code_tables.discover(native)
     diagnostics += table_diagnostics + code_diagnostics
     tables += code_tables
-    if native.removed_calls:
-        diagnostics.append(f'The code replaces the calls at {", ".join(f"{at:#x}" for at in native.removed_calls)} with '
+    if calls := combios_startup.removed_calls(data):
+        diagnostics.append(f'The code replaces the calls at {", ".join(f"{at:#x}" for at in calls)} with '
                            'NOPs after it runs them once, and this file already has the NOPs. It was probably read from '
                            'memory after startup, so scripts can be missing from the startup order')
     scripts += combios_blocks.extra_scripts(native, scripts, tables)

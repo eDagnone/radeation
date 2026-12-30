@@ -96,7 +96,7 @@ class FieldModel(QAbstractTableModel):
             return b
         if role in (DISPLAY_ROLE, EDIT_ROLE):
             values = (b.group, b.name, b.value, b.unit, b.original,
-                      ('Editable' if b.editable else b.reason) + (' · ' + b.entry['description'] if b.entry.get('description') else '')
+                      ('Editable' if b.editable else b.reason) + (' · ' + b.description if b.description else '')
                       + (' · ' + AUTOMATIC_NOTE if b.automatically_changed else ''))
             value = values[index.column()]
             if index.column() in (2, 4):

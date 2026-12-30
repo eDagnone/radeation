@@ -9,7 +9,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
-from radeation_cli import engine, mac, project as projects
+from radeation_cli import combios_startup, engine, mac, project as projects
 from radeation_cli.memory_channels import is_channel_field
 
 
@@ -24,6 +24,7 @@ class FieldBinding:
     original: object
     preview_values: dict | None = None
     automatic: bool = False
+    note: str = ''  # What the BIOS does with the value at startup
 
     @property
     def value(self) -> object:
@@ -43,6 +44,11 @@ class FieldBinding:
     @property
     def reason(self) -> str:
         return self.entry.get('reason', self.entry.get('unavailable_reason', 'Structural or unsupported field'))
+
+    @property
+    def description(self) -> str:
+        text = self.entry.get('description') or ''
+        return f'{text}{"" if not text or text.endswith(".") else "."} {self.note}'.strip() if self.note else text
 
     def parse(self, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -290,6 +296,12 @@ class EditorDocument:
         self.bindings.append(FieldBinding(mac.KEY, dict(path=mac.KEY, value=mac.SOURCE, reason=reason),
                                           'Mac driver', 'Mac', 'Mac', not reason, mac.SOURCE, self.preview_values))
         self.by_key = {b.key: b for b in self.bindings}
+        notes = {}
+        if baseline.get('bios', {}).get('kind') == 'COMBIOS':
+            notes = combios_startup.overwritten(rom, baseline['fields'])
+            for key, note in notes.items():
+                self.by_key[key].note = note
+        self.warnings = combios_startup.warnings(rom, notes)
         if document is not baseline:
             self.preview_values.update(self._generated_values(self._effective_fields(baseline)))
             for key, value in self.preview_values.items():

@@ -118,7 +118,7 @@ The order comes from following the x86 code from the entry point. `on some branc
 
 Scripts named `mmio_native_...` or `ram_native_...` have no directory entry. Only the code points to them. `mmio_header_56` is a script that only the header points to, for drivers.
 
-Three images in the test set were read from memory after startup. Their code had already removed calls that run once, so scripts are missing from the list. A message says so.
+Three images in the test set were read from memory after startup. Their code had already removed calls that run once, so scripts are missing from the list. A message says so. The editor and the CLI [warn about such images](#values-that-the-bios-replaces) too.
 
 ## Tables
 
@@ -139,7 +139,25 @@ ThinkPad images continue after 64 KB with a panel library. The BIOS code uses it
 - It asks the system BIOS for the number of the panel, and copies the settings of that panel over its own LCD table.
 - It picks one of up to 16 script sets. Strap pins of the chip, the system BIOS or both decide which one. It then copies the set over its own clocks and initialization scripts.
 
-So the scripts at the start of these images are not always the ones that run. The decompiler shows each set with its core and memory clock, and lists only the scripts that differ from earlier ones. The editor does not change the library. One Mobility Radeon 9000 image keeps its two script sets in the first 64 KB instead.
+So the scripts at the start of these images are not always the ones that run. The decompiler shows each set with its core and memory clock, and lists only the scripts that differ from earlier ones. The editor does not change the library, but it [marks the values that a set replaces](#values-that-the-bios-replaces). One Mobility Radeon 9000 image keeps its two script sets in the first 64 KB instead.
+
+## Values that the BIOS replaces
+
+Some BIOSes replace their own values at startup, so an edit can have no effect. The editor shows a warning above the tabs for these images. The description of each such field says what replaces it. The CLI prints the warning when it exports or imports a project, and names the edited fields that it applies to.
+
+| Fields | Images | Replaced |
+| --- | --- | --- |
+| `memory.timings.*` | FireGL T2 and X600 ThinkPads | If a script set matches the laptop |
+| Clocks of `powerplay.1` | FireGL T2 and X600 ThinkPads | Always, with the clocks of the script set |
+| `powerplay.0`, and `powerplay.2` on the X600 | All ThinkPads | If the system BIOS asks for it |
+| `tv.standard` | 23 desktop images from the Radeon 8500 LE to the X550 | Always, with NTSC or PAL, as a pin of the board says |
+
+The descriptions list the values in each script set. The fields stay editable, because the values in the main image apply if no set matches.
+
+The editor and the CLI also warn about images that were read from memory after startup, including those of Rage 128 cards. There are two signs of this. The warning does not prevent saving.
+
+- The BIOS replaces some calls with NOPs after it ran them once. An image that already has the NOPs lacks these calls, so a card may not start with it.
+- The BIOS changes the marker in the TV table from `N` to `T` when it sets up the TV output. It skips the setup if the marker is already `T`, so TV-out may not work. This code also selects the TV standard on some cards, so an edit of `tv.standard` can work in such an image.
 
 ## Supported analysis
 

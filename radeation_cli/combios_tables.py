@@ -285,7 +285,7 @@ def _tv(t: _Table) -> None:
     t.string('signature', 0, 3)
     revision = t.add('revision', 3, 1)
     size = t.add('size', 4, 1)
-    t.add('output', 6, 1, lambda value: {0x54: 'TV-out present', 0x4e: 'no TV-out'}.get(value, ''))
+    t.add('output', 6, 1, lambda value: {0x54: 'TV-out ready', 0x4e: 'TV-out not set up yet'}.get(value, ''))
     t.add('standard', 7, 1, lambda value: TV_STANDARDS.get(value & 15, ''))
     t.add('capabilities', 9, 1, lambda value: 'reference clock ' + TV_CLOCKS[value >> 2 & 3])
     t.add('reported_standards', 10, 1, _standards)
