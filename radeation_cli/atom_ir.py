@@ -94,6 +94,8 @@ class Function:
     alias_of: int | None = None
     coverage: dict[str, int] = field(default_factory=dict)
     classified_spans: list[dict[str, Any]] = field(default_factory=list)
+    data_records: list[dict[str, Any]] | None = None  # None until atom_payload.resolve_data() runs.
+    unread_spans: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def complete(self) -> bool:
@@ -113,10 +115,11 @@ class Program:
     reference: str = 'Linux v6.12 amdgpu/atom.c and atom.h'
     coverage: dict[str, int] = field(default_factory=dict)
     meaning: Meaning | None = None
+    invalid_tables: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def complete(self) -> bool:
-        return all(function.complete for function in self.functions)
+        return not self.invalid_tables and all(function.complete for function in self.functions)
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(replace(self, meaning=None))

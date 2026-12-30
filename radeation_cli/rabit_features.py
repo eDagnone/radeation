@@ -1,4 +1,6 @@
 """Feature controls recovered from the RaBiT 2.2.1 Features tab."""
+import re
+
 from .binary import BiosError
 
 
@@ -119,59 +121,43 @@ def parse_features(data, *, atom, header, device_class, add, table):
              value=bool(pointer) and available, editable=editable,
              reason=None if editable else 'No reversible VIVO configuration is present')
         metadata['vivo'] = dict(location=vivo_location, registry=registry)
-    fan = _parse_fan(data, header, add, table) if atom else _parse_combios_fan(data, add, table)
+    fan = parse_fan(data, header, add, table) if atom else _parse_combios_fan(data, add, table)
     if fan:
         metadata['fan'] = fan
     return metadata
 
 
-def _parse_fan(data, header, add, table) -> dict | None:
-    from .atom_disasm import decode_instruction
+# After the setup, the program selects an LM63 (address 0x98) or an LM64 (0x30), which has the same fan registers. The
+# rest only sets a register, sets its value and calls table 55 to send both.
+_FAN_WRITE = rb'\x02\xa5\x00(.)(?:\x02\x25\x01(.)|\x55\x20\x01)\x52\x37'
+_FAN_PROGRAM = re.compile(rb'(?:\x50.|\x55\x00.|\x02\xe5..|\x02\x0d\x00\x80.)*\x02\xa5\x01([\x98\x30])((?:'
+                          + _FAN_WRITE.replace(b'(.)', b'.') + rb')+)\x5b', re.DOTALL)
+_FAN_WRITE = re.compile(_FAN_WRITE, re.DOTALL)
+
+
+def parse_fan(data, header, add, table) -> dict | None:
+    """Add the LM63 or LM64 fan curve that SpeedFanControl of X700 to X1950 cards writes over I2C."""
+    size = min(data[2] * 512, len(data))
 
     def word(offset):
-        if offset < 0 or offset + 2 > data[2] * 512:
-            raise BiosError('Fan command pointer exceeds the PCI image')
-        return int.from_bytes(data[offset:offset + 2], 'little')
+        return int.from_bytes(data[offset:offset + 2], 'little') if offset + 2 <= size else 0
 
     master = word(header + 0x1e)
-    if not master or word(master) < 4 + 58 * 2:
+    base = word(master + 4 + 57 * 2) if master and word(master) >= 4 + 58 * 2 else 0
+    width = word(base) if base else 0
+    # Revision 1.1, without a workspace or parameters.
+    if base + width > size or data[base + 2:base + 6] != b'\x01\x01\0\0':
         return None
-    base = word(master + 4 + 57 * 2)
-    if not base:
-        return None
-    width = word(base)
-    if base + width > data[2] * 512 or width < 7:
-        raise BiosError('SpeedFanControl command exceeds the PCI image')
-    if data[base + 2:base + 4] != b'\x01\x01':
-        return None
-    code = data[base:base + width]
-    instructions = []
-    position = 6
-    while position < width:
-        instruction = decode_instruction(code, position)
-        instructions.append(instruction)
-        position += instruction['size']
-        if instruction['name'] == 'EOT':
-            break
-        if instruction['name'] not in ('MOVE', 'CLEAR', 'CALL_TABLE'):
-            return None
-    if position != width or instructions[-1]['name'] != 'EOT':
-        return None
-    if not any(item['raw'] == '02e50192' for item in instructions):
+    program = _FAN_PROGRAM.match(data, base + 6, base + width)
+    if not program:
         return None
     registers = {}
-    for index, instruction in enumerate(instructions):
-        if instruction.get('call_table') != 55 or index < 2:
-            continue
-        register, value = instructions[index - 2:index]
-        if not register['raw'].startswith('02a500'):
-            continue
-        number = register['operands'][1]['value']
-        if value['raw'].startswith('022501'):
-            operand = value['operands'][1]
-            registers[number] = (base + operand['encoded_offset'], operand['value'], False)
-        elif value['raw'] == '552001':
-            registers[number] = (base + value['offset'], 0, True)
+    for write in _FAN_WRITE.finditer(data, *program.span(2)):
+        fixed = write[2] is None
+        registers[write[1][0]] = (write.start() + (4 if fixed else 7), 0 if fixed else write[2][0], fixed)
+    # An LM64 reads 16 degrees low. The curve is in degrees Celsius only if register 0x11 corrects that.
+    if registers.get(0x11, (0, 0))[1] != (0x10 if program[1] == b'\x30' else 0):
+        return None
     return _add_fan_fields(registers, add, lambda: table('SpeedFanControl', base, width))
 
 

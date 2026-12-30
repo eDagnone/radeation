@@ -35,7 +35,7 @@ On Windows, run the desktop editor from PowerShell with `./radeation.ps1`, which
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
-2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum. **Tweaks** switches them on or off. **Memory Channels** [turns off part of the VRAM](docs/memory-channels.md) on some HD 5000 to RX 500 cards.
+2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum. **Tweaks** switches them on or off. **Memory Channels** [turns off part of the VRAM](docs/memory-channels.md) on some HD 5000 to RX 500 cards. **Shader Limits** is an [experimental option](docs/shader-limits.md) for the R9 285 and R9 290X.
 3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
 4. Export the result as a new BIOS file or JSON project.
 
@@ -74,4 +74,4 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md) and [memory timing conversions](docs/memory-timing-conversions.md).
+See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md), [shader limits](docs/shader-limits.md) and [memory timing conversions](docs/memory-timing-conversions.md).
