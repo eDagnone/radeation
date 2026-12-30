@@ -42,7 +42,7 @@ def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
 
 
 def export_document(data: bytes) -> dict:
-    from . import gcn_commands, gcn_tables, gcn_vram, atom_command_fields, memory_channels
+    from . import gcn_commands, gcn_tables, gcn_vram, atom_command_fields, memory_channels, shader_limits
     if not supports(data):
         raise BiosError('Unsupported GCN PowerPlay/VRAM table revisions')
     image = Image(data)
@@ -63,6 +63,7 @@ def export_document(data: bytes) -> dict:
     vbe7.append_fields(data, fields)
     gcn_vram.parse(image, fields)
     memory_channels.append_fields(image, fields)
+    shader_limits.append_fields(image, fields)
     gcn_commands.parse(image, fields)
     decompiler = atom_command_fields.append_fields(data, fields)
     atom_command_fields.constrain_fields(data, fields.items)

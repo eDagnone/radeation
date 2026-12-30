@@ -317,34 +317,51 @@ def format_listing(report: dict) -> str:
         lines.append(f"\nTable {table['table']['index']}: {table['name']} "
                      f"at ROM {table['table']['offset']:#x}")
         for instruction in table['instructions']:
-            args = []
-            for operand in instruction['operands']:
-                if operand['space'] == 'IMM':
-                    args.append(hex(operand['value']))
-                else:
-                    args.append(f"{operand['space']}[{operand['value']:#x}]"
-                                f"[{operand['low'] + operand['bits'] - 1}:{operand['low']}]")
-            if 'target' in instruction:
-                args.append(f"{instruction['condition']} -> +{instruction['target']:#x}")
-            if 'cases' in instruction:
-                args.extend(f"case {case['value']:#x} -> +{case['target']:#x}"
-                            for case in instruction['cases'])
-            if 'call_name' in instruction:
-                args.append(instruction['call_name'] if instruction['call_present']
-                            else 'absent table (Linux skips call)')
-            if 'payload' in instruction:
-                args.append(f"skip {instruction['payload']['size']} payload bytes")
-            lines.append(f"  +{instruction['offset']:04x} "
-                         f"(ROM {instruction['rom_offset']:06x}) "
-                         f"{instruction['name']} " + ', '.join(args))
+            lines.append(f"  +{instruction['offset']:04x} (ROM {instruction['rom_offset']:06x}) "
+                         + format_instruction(instruction))
         for error in table['errors']:
             lines.append(f"  ERROR +{error['offset']:#x}: {error['reason']}")
         for span in table.get('classified_spans', []):
-            lines.append(f"  PROCESS_DS container +{span['offset']:#x}, {span['size']} bytes; "
-                         f"structural framing; payload meaning unknown (ROM {span['rom_offset']:#x})")
+            lines.extend('  ' + line for line in describe_span(span))
         for gap in table.get('unknown_ranges', table.get('uncovered_ranges', [])):
             lines.append(f"  UNDECODED +{gap['offset']:#x}, {gap['size']} bytes")
     return '\n'.join(lines)
+
+
+def format_instruction(instruction: dict) -> str:
+    args = []
+    for operand in instruction['operands']:
+        if operand['space'] == 'IMM':
+            args.append(hex(operand['value']))
+        else:
+            args.append(f"{operand['space']}[{operand['value']:#x}]"
+                        f"[{operand['low'] + operand['bits'] - 1}:{operand['low']}]")
+    if 'target' in instruction:
+        args.append(f"{instruction['condition']} -> +{instruction['target']:#x}")
+    if 'cases' in instruction:
+        args.extend(f"case {case['value']:#x} -> +{case['target']:#x}"
+                    for case in instruction['cases'])
+    if 'call_name' in instruction:
+        args.append(instruction['call_name'] if instruction['call_present']
+                    else 'absent table (Linux skips call)')
+    if 'payload' in instruction:
+        args.append(f"skip {instruction['payload']['size']} payload bytes")
+    return f"{instruction['name']} " + ', '.join(args)
+
+
+def describe_span(span: dict, *, raw: bool = False) -> list[str]:
+    """Describe a classified span in one line, then its instructions if it is code."""
+    kind = span['classification']
+    where = f"+{span['offset']:#x}, ROM {span['rom_offset']:#x}, {span['size']} bytes"
+    if kind == 'patch_stamp':
+        return [f"patch stamp {where}: {span['stamp']['tag']} {span['stamp']['date']}"]
+    if 'instructions' in span:
+        title = 'unreachable code' if kind == 'unreachable_code' else 'code resynchronized after damaged bytes'
+        return [f'{title} {where}', *(f"  +{i['offset']:04x} {format_instruction(i)}" for i in span['instructions'])]
+    text = f'PROCESS_DS container {where}; structural framing'
+    if kind == 'process_ds_tail':
+        text += '; its length word holds the table size'
+    return [text + ('; payload meaning unknown; alternate entries not excluded: ' + span['raw'] if raw else '')]
 
 
 if __name__ == '__main__':

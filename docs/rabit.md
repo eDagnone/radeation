@@ -9,7 +9,7 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 | Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
 | Radeon 9600 XT, 9800 XT and X600 | R300 and RV370 COMBIOS | [Overdrive states](combios.md#voltage-and-power-tables), plus the fan curve on the 9800 XT |
 | Mobility Radeon | COMBIOS | [PowerPlay states](combios.md#voltage-and-power-tables), including the voltage switch |
-| X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings; other fields depend on the FirmwareInfo revision |
+| X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings, [fan curve](qt-editor.md#early-fan-controllers); other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
 
@@ -97,6 +97,18 @@ FirmwareInfo 1.3 does not define BootUpVDDC at offset 46. Reusing the newer lega
 ## ATOMBIOS decompilation
 
 On supported ATOM images, the [Qt editor](qt-editor.md#edit) lists decompiled commands with editable delay literals. COMBIOS images have no ATOM command directory. Their initialization scripts use a different bytecode format. The [COMBIOS disassembler and decompiler](combios.md) expose named script parameters and PLL operands.
+
+To decompile the command tables of an ATOM image or flash dump, run:
+
+```sh
+python -m radeation_cli.atom_decompile input.rom
+```
+
+The output ends with the share of command table bytes that are known code or data. Data embedded in a table is listed as typed arrays with the instructions that read each member. To find these, [`atom_payload.py`](../radeation_cli/atom_payload.py) executes the table and the tables it calls, with unknown inputs. It cannot rule out every impossible path, so these are possible readers.
+
+- **Extent inferred** means that the code bounds the array only by its inputs. The array then runs to the next one, or to the end of the data. The total at the end counts these bytes as known and also lists them separately.
+- **No instruction reads** marks leftover data, such as unused record members. It does not count as known.
+- Code that no path reaches is listed separately. In damaged dumps, so is code that follows destroyed bytes. The exit status is 1 when any instruction is lost.
 
 ## Scope
 
