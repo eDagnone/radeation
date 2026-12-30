@@ -224,6 +224,33 @@ class FanCorpusTests(unittest.TestCase):
                 after = {field['path']: field['value'] for field in export_document(output)['fields']}
                 self.assertEqual(after, before | edits)
 
+    def test_x1000_cards_without_powerplay_3_have_the_early_fields(self) -> None:
+        # X1650 and X1950 cards with FirmwareInfo 1.4 can have PowerPlay 2.1, or none. The HD 2000 series has 4.1.
+        from radeation_cli import rabit
+        from radeation_cli.engine import export_document, import_document
+        path = ROOT / 'bios/ATI Radeon X1950 Pro__X1950PRO_sapphirepcie.VBI'
+        if not path.exists():
+            self.skipTest('ROM fixture absent')
+        source = path.read_bytes()
+        expected = {field['path']: field['value'] for field in export_document(source)['fields']}
+        self.assertEqual((expected['boot.sclk'], expected['boot.mclk']), (57500, 69000))
+        self.assertIn('features.fan.0.duty', expected)
+        self.assertTrue(any(key.startswith('command_constants/') for key in expected))
+        header = int.from_bytes(source[0x48:0x4a], 'little')
+        entry = int.from_bytes(source[header + 0x20:header + 0x22], 'little') + 4 + 15 * 2
+        table = int.from_bytes(source[entry:entry + 2], 'little')
+        for offset, value in ((entry, b'\0\0'), (table + 2, b'\2')):
+            with self.subTest(value=value):
+                data = bytearray(source)
+                data[offset:offset + len(value)] = value
+                export = export_document(bytes(data))
+                self.assertEqual({field['path']: field['value'] for field in export['fields']}, expected)
+                output = import_document(dict(export, fields=[
+                    dict(field, value=60000) if field['path'] == 'boot.sclk' else field for field in export['fields']]))
+                after = {field['path']: field['value'] for field in export_document(output)['fields']}
+                self.assertEqual(after, expected | {'boot.sclk': 60000})
+        self.assertFalse(rabit.supports((ROOT / 'bios/HD2400.268120.rom').read_bytes()))
+
     def test_fan_program_must_end_inside_the_pci_image(self) -> None:
         from radeation_cli.engine import export_document
         path = ROOT / 'bios/ATI Radeon X800 GTO__R480_sapphire_gto2limitededition.rom'
@@ -251,10 +278,13 @@ class FanCorpusTests(unittest.TestCase):
                 continue
             with self.subTest(reason):
                 data = bytearray(path.read_bytes())
-                stock = {field['path'] for field in export_document(bytes(data))['fields']}
+                stock = export_document(bytes(data))['fields']
                 master = int.from_bytes(data[0x48:0x4a], 'little') + 0x1e
                 entry = int.from_bytes(data[master:master + 2], 'little') + 4 + 57 * 2
                 at = data.index(old, int.from_bytes(data[entry:entry + 2], 'little'))
                 data[at:at + len(old)] = new
-                left = {field['path'] for field in export_document(bytes(data))['fields']}
-                self.assertEqual(left, {path for path in stock if not path.startswith('features.fan.')})
+                left = export_document(bytes(data))['fields']
+                fan = 'features.fan.', 'command_constants/57/'  # The decompiler lists the constants of an unknown program.
+                self.assertFalse([field['path'] for field in left if field['path'].startswith(fan[0])])
+                self.assertEqual({field['path'] for field in left if not field['path'].startswith(fan)},
+                                 {field['path'] for field in stock if not field['path'].startswith(fan)})
