@@ -40,7 +40,9 @@ def _early_tv_image(image):
         return False
     return (fw['revision'] in (1, 2) or
             (fw['revision'] == 3 and image.data[2] * 512 > image.image_size) or
-            (fw['revision'] in (3, 4) and (pp.get('format'), pp.get('revision')) == (3, 1)))
+            (fw['revision'] == 3 and (pp.get('format'), pp.get('revision')) == (3, 1)) or
+            # The HD 2000 series has PowerPlay 4.1 here. X1650 and X1950 cards have an older one, or none.
+            (fw['revision'] == 4 and pp.get('format') in (None, 2, 3)))
 
 
 def supports(data):
@@ -109,6 +111,11 @@ def _parse(data) -> tuple:
                                  crt_modes.pixel_clock_minimum(data, header, pll))
         return modes
 
+    def add_boot_clocks(firmware, description) -> None:
+        for name, relative in (('sclk', 8), ('mclk', 12)):
+            add('boot.' + name, 'Boot clocks', 'Core clock' if name == 'sclk' else 'Memory clock',
+                firmware + relative, 4, unit='10 kHz', description=description)
+
     modes, features = None, {}
     # Some padded dumps include the padding in the legacy checksum but not PCIR.
     # Keep all decoded pointers inside the smaller PCI image.
@@ -142,6 +149,9 @@ def _parse(data) -> tuple:
                             raise BiosError('Display or integrity table overlaps another ATOM table')
             from .rabit_features import parse_fan
             fan = parse_fan(data[:size], header, add, table)
+            firmware = image.table('data', 4)
+            if firmware['revision'] == 4:
+                add_boot_clocks(table('FirmwareInfo', firmware['offset'], firmware['size'], format=1, revision=4), 'Boot clock.')
             if fan:
                 features['fan'] = fan
         else:
@@ -198,10 +208,7 @@ def _parse(data) -> tuple:
             span(item['offset'], item['size'])
         clock = table('FirmwareInfo', firmware['offset'], firmware['size'],
                       format=1, revision=3)
-        for name, relative in (('sclk', 8), ('mclk', 12)):
-            add('boot.' + name, 'Boot clocks', 'Core clock' if name == 'sclk' else 'Memory clock',
-                clock + relative, 4, unit='10 kHz',
-                description='Boot clock, rounded to the nearest 5 MHz.')
+        add_boot_clocks(clock, 'Boot clock, rounded to the nearest 5 MHz.')
         add('firmware.max_engine_clock', 'FirmwareInfo', 'ASIC maximum engine clock',
             clock + 36, 4, unit='10 kHz',
             description='ASIC maximum engine clock.')
@@ -328,8 +335,7 @@ def export_document(data) -> dict:
         recovered = Fields(data)
         recovered.items = fields
         recovered.paths = {field['path'] for field in fields}
-        if not layout.get('display_only'):
-            decompiler = append_fields(data, recovered)
+        decompiler = append_fields(data, recovered)
         from .vesa import append_rabit
         append_rabit(data, recovered)
     if layout['kind'] == 'COMBIOS':

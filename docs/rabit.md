@@ -9,13 +9,13 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 | Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
 | Radeon 9600 XT, 9800 XT and X600 | R300 and RV370 COMBIOS | [Overdrive states](combios.md#voltage-and-power-tables), plus the fan curve on the 9800 XT |
 | Mobility Radeon | COMBIOS | [PowerPlay states](combios.md#voltage-and-power-tables), including the voltage switch |
-| X700, X800, X1300, X1600, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings, [fan curve](qt-editor.md#early-fan-controllers); other fields depend on the FirmwareInfo revision |
+| X700, X800, X1300, X1600, X1650, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings on most cards, [fan curve](qt-editor.md#early-fan-controllers), delays in commands, boot clocks with FirmwareInfo 1.4; other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
 
 FirmwareInfo 1.3 maximum engine and memory clocks are editable stored values. The separate 3D acceleration clock remains derived from the default PowerPlay state in RaBiT saves. Early PowerPlay minimum temperature, active-state maximum temperature, and recognized PCIe lane counts are editable. Maximum temperature must stay nonzero; zero marks an inactive state. Lane counts accept 1, 2, 4, 8, or 16. See the [read-only field audit](read-only-fields.md).
 
-In the Qt editor, **Overclocking** shows **PowerPlay clock states** on the X1800 or **Boot clocks** on COMBIOS images. Double-click a writable value to edit it.
+In the Qt editor, **Overclocking** shows **PowerPlay clock states** on the X1800 or **Boot clocks** on COMBIOS and FirmwareInfo 1.4 images. Double-click a writable value to edit it.
 
 In **Registers → Other fields**, the **PCI identity** group exposes Device ID, Subsystem ID, and Subsystem vendor ID. Hexadecimal input such as `0x1234` is accepted. The importer updates matching identity copies, device pipeline configuration, and integrity bytes automatically. Device ID edits must remain within the decoded ASIC class and retain the original high byte. Cross-family device conversions are unsupported. Subsystem identities accept nonzero 16-bit values. The PCI vendor remains read-only as a direct field, but follows a subsystem vendor edit when RaBiT would update that matching copy.
 
