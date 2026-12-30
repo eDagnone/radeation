@@ -121,7 +121,7 @@ class DecoderTests(unittest.TestCase):
             return combios_decompile.lift_script(script)['statements'][len(writes) - 1]['text']
 
         memory, clock = struct.pack('<HI', 0x01fc, 5), struct.pack('<HI', 0x000c, 5)
-        self.assertEqual(text(struct.pack('<HI', 0x01f8, 0x119), memory), 'mc[0x0019] = 0x00000005;')
+        self.assertEqual(text(struct.pack('<HI', 0x01f8, 0x119), memory), 'mc[MC_CHP_IO_CNTL_A0] = 0x00000005;')
         self.assertEqual(text(struct.pack('<HII', 0x4008, 0xffffff00, 0x92), clock), 'pll[MCLK_CNTL] = 0x00000005;')
         self.assertEqual(text(struct.pack('<HI', 0x2008, 0x92), struct.pack('<HI', 0x200c, 5)),
                          'pll[MCLK_CNTL] = 0x00000005;')
@@ -234,7 +234,7 @@ class PowerTests(unittest.TestCase):
                          [(10000, 20000, 4), (20000, 30000, 1)])
         self.assertEqual([combios_decompile.lift_script(script)['statements'][0]['text'] for script in scripts[:3]],
                          ['pll[SCLK_CNTL] = (pll[SCLK_CNTL] & 0xfffffdff) | 0x00020000;',
-                          'mmio[MEM_TIMING_CNTL] = 0x1a251111;', 'mc[0x0019] = 0x99995955;'])
+                          'mmio[MEM_TIMING_CNTL] = 0x1a251111;', 'mc[MC_CHP_IO_CNTL_A0] = 0x99995955;'])
         self.assertTrue(all(script.terminated for script in scripts))
         data[0x200] = 2
         with self.assertRaises(BiosError):
