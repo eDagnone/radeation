@@ -13,16 +13,16 @@ import hashlib
 import json
 import re
 
-from . import x86
-from ..binary import BiosError
-from ..rabit_integrity import normalize, stored_key
-from .decompile import FAMILY_NAMES, MC_NAMES, MMIO_NAMES, PLL_NAMES, decompile, register_name
-from .lift import ASSIGN, CONDITIONAL, FLAGS, SIGNED, TYPES, UNSIGNED, Lifter
-from .native import Native
+from ...binary import BiosError
+from ...rabit_integrity import normalize, stored_key
+from .. import x86
+from ..decompile import FAMILY_NAMES, MC_NAMES, MMIO_NAMES, PLL_NAMES, decompile, register_name
+from ..lift import ASSIGN, CONDITIONAL, FLAGS, SIGNED, TYPES, UNSIGNED, Lifter
+from ..native import Native
+from ..power import _Reader, _register_script
+from ..scripts import Instruction, Script, decode_script, discover, mmio_delay_size
+from ..x86 import Code, Memory
 from .pointers import Pointers
-from .power import _Reader, _register_script
-from .scripts import Instruction, Script, decode_script, discover, mmio_delay_size
-from .x86 import Code, Memory
 
 FREE = 256  # Shorter runs of padding can be spare entries of a table.
 STACK = 0x200  # Most images reserve this much for the stack of the startup code.

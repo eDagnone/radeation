@@ -39,7 +39,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         from .powerplay import cli
         return cli(argv[1:], atomic_write)
     if argv and argv[0] == 'combios':
-        from .combios.scripts import cli
+        from .combios.cli import cli
         return cli(argv[1:], atomic_write)
     parser = argparse.ArgumentParser(description='Read and edit ATOM BIOS files through JSON')
     commands = parser.add_subparsers(dest='command', required=True)

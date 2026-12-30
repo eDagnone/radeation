@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 import re
 
-from ..binary import BiosError
+from ...binary import BiosError
 from .emulator import Report, compare
 from .source import compile_source, write
 

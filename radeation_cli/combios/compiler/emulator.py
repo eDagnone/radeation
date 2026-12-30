@@ -8,8 +8,8 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 
-from ..binary import BiosError
-from ..rabit_integrity import checksums_match, stored_key
+from ...binary import BiosError
+from ...rabit_integrity import checksums_match, stored_key
 from .source import loaded_size
 
 try:
@@ -425,8 +425,8 @@ def check_image(old: bytes, new: bytes) -> list[str]:
 
 def compare(old: bytes, new: bytes) -> Report:
     """Start both images, set every mode, and report each difference."""
-    from .decompile import decompile
-    from .scripts import discover
+    from ..decompile import decompile
+    from ..scripts import discover
     report = Report()
     discover(old)  # It raises an error for another kind of file.
     if Uc is not None and (problems := check_image(old, new)):

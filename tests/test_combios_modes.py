@@ -10,9 +10,9 @@ import unittest
 
 from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
-from radeation_cli.combios import emulator, modes
+from radeation_cli.combios.compiler import emulator, modes
+from radeation_cli.combios.compiler.source import _Compiler, compile_source, loaded_size, write
 from radeation_cli.combios.decompile import decompile
-from radeation_cli.combios.source import _Compiler, compile_source, loaded_size, write
 from radeation_cli.rabit_integrity import normalize
 
 ROOT = Path(__file__).resolve().parents[1]

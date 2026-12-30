@@ -5,8 +5,8 @@ from collections import deque
 from collections.abc import Collection
 from functools import cached_property
 
-from .native import Native, get, written
-from .x86 import Code, Memory, SEGMENTS
+from ..native import Native, get, written
+from ..x86 import Code, Memory, SEGMENTS
 
 STEPS = 4000  # Limit of instructions for each number
 DATA = 0x1000  # Offsets in the BIOS data area are smaller, and so are registers of the card.
