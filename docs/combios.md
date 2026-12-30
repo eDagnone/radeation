@@ -73,7 +73,7 @@ L_5aaa:
 | `free` | Padding of at least 256 bytes, which the compiler can use. It lies in the part of the image that the system loads, which ends at the smallest of the file size and the two sizes in `rom_header` and `pci_data` |
 
 - `&name` is the address of a part or a label, and `&name+0x2` is two bytes after it. A plain number stays as it is.
-- A number in the code becomes `&name` only if the code uses it as an address, such as to read memory or to compare a pointer with the end of a table. Other numbers can look the same: `0xb108` is a routine in one BIOS and the number of a PCI function in all of them.
+- A number in the code becomes `&name` if the instructions after it use it as an address in the image, such as to read memory or to compare a pointer with the end of a table. Other numbers can look the same: `0xb108` is a routine in one BIOS and the number of a PCI function in all of them. This is a good guess, not a proof, because the code does not always show which segment it uses.
 - In a script, `L_1234:` marks a byte that the code reads or changes, and `raw(e0);` is a byte that is not a command.
 - Instructions without a sign of their own look like calls: `push(ax);` or `rep_movsb(ds);`. A routine call has no arguments, because routines use the registers.
 - `goto near` asks for the long form of a branch that also has a short one.
@@ -81,6 +81,8 @@ L_5aaa:
 - A part without `@` and an address is new. The compiler puts it into free space.
 
 Parts keep their addresses. If a part no longer fits its place, the compiler moves it to free space, updates every `&name`, branch and call, and leaves a jump at the old place of a routine. It prints what moved and what it updated. It also lists plain numbers that could be an address in the old place. Most of them are something else, such as a register offset, but check them: the compiler cannot know.
+
+Some data cannot move, and the compiler then says so. Examples are tables that the code finds by their distance from another table, and `ram_reset`, which drivers look for right behind `mem_config`.
 
 You have to change these yourself:
 
@@ -143,7 +145,7 @@ python -m radeation_cli combios add-mode input.rom output.rom 1920x1080 1600x900
 - Each resolution gets a mode for 8, 15, 16, 24 and 32 bits per pixel. `--depths 16,32` adds only some of them, which saves space.
 - Common modes use the timings of the VESA and CEA standards, and others the CVT formula of VESA. The BIOS counts 8 pixels at a time, so 1280x720 runs at 60.07 Hz.
 - A BIOS has numbers for three to five more resolutions.
-- If the free space is too small, the image grows by 4 KB or more, up to 64 KB. The command says so. The flash chip of the card has to be large enough.
+- If the free space is too small, the image grows, usually by 4 KB or more, up to 64 KB. The command says so. The flash chip of the card has to be large enough.
 - Modes above 165 MHz need a VGA monitor, because single-link DVI cannot transfer them. The command says that too.
 
 The command [tests the new image in an emulator](#test-an-image-in-an-emulator), and writes it only if there is no problem. `--untested` skips the test.
@@ -158,10 +160,10 @@ python -m radeation_cli combios test original.rom changed.rom
 
 It checks that:
 
-- The new image has a valid signature, checksum, PCI structure and integrity data, and the same PCI ID.
+- The new image has a valid signature, checksum, PCI structure and integrity data, and the same device ID.
 - Startup ends, writes the same register values and shows the same message.
-- All old VBE modes and four VGA modes return the same result, and write the same register values and BIOS variables.
-- Each new VBE mode is accepted and reported as the current mode. Its size, refresh rate, sync pulses, color depth and line length have to be right. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
+- All old VBE modes and four VGA modes return the same result and mode information, and write the same register values and BIOS variables.
+- Each new VBE mode is accepted and reported as the current mode. Its size, color depth, color format, line length and frame buffer address have to be right, and its refresh rate and sync pulses have to be possible. `add-mode` also compares them with the timing that you asked for. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
 
 An edit that changes startup or an old mode on purpose is also reported as a problem, so read the list. Lines that begin with `SKIPPED` name what the test could not check, such as old modes that both images refuse on the simulated monitor.
 

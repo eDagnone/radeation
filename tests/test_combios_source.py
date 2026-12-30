@@ -99,12 +99,20 @@ class SourceTests(unittest.TestCase):
                               ('script mmio a @ 0x20 {\n  mmio[0] = 1;\n  return;\n}\n', 'line 6: the BIOS would read'),
                               ('script mmio a @ 0x20 {\n  command(0x50, 1);\n  return;\n}\n', 'line 6: the BIOS would read'),
                               ('script mc_records a @ 0x20 {\n  mc[0xff] = 1;\n  return;\n}\n', 'line 6: unknown command'),
+                              ('script pll a @ 0x20 {\n  command(1, 2);\n  return;\n}\n', 'line 6: command has a wrong number'),
+                              ('script mmio a @ 0x20 {\n  delay(0x10001);\n  return;\n}\n', 'line 6: 0x10001 is too large'),
+                              ('script pll_records a @ 0x20 {\n  raw(ff);\n  return;\n}\n', 'line 6: raw bytes can only follow'),
+                              ('code a @ 0x20 {\n  cs = ax;\n  return;\n}\n', 'line 6: no such instruction'),
+                              ('code a @ 0x20 {\n  movsb(ax);\n  return;\n}\n', 'line 6: no such instruction'),
+                              ('code a @ 0x20 {\n  goto 0x10020;\n}\n', 'line 6: 0x10020 is not an address'),
                               ('script pll a @ 0x20 {\n  pll[1] = 1;\n}\n', 'line 5: a has to end with its only return'),
                               ('script pll a @ 0x20 {\n  return;\n  pll[1] = 1;\n  return;\n}\n', 'line 5: a has to end'),
                               ('script pll a @ 0x20 {\n' + '  command(1);\n' * 1000 + '  return;\n}\n', 'line 1005: the BIOS stops')):
             with self.subTest(body=body[:200]), self.assertRaisesRegex(BiosError, message.replace('{', r'\{')):
                 self.compile(body)
-
+        for text in ('', 'size 1;\n', 'size 0x200;\n'):
+            with self.subTest(text=text), self.assertRaises(BiosError):
+                compile_source(text)
 
     def test_addresses_add_up(self) -> None:
         for text, offset in (('bx+&a', 0), ('bx+&a+2', 2), ('bx+&a + 2 + 0x10 - 1', 0x11), ('2+&a+si', 2)):
@@ -185,10 +193,32 @@ class CorpusTests(unittest.TestCase):
         result, _ = edit(head['asic_init_3'], head['asic_init_3'] + '  delay(1);\n')
         self.assertEqual([x86.decode(result, offset).operands for offset in (0x44e7, 0x45d2)], [('si', 0x484)] * 2)  # BIOS data
 
+    def test_other_segments_keep_their_addresses(self) -> None:
+        at = int(re.search(r'table text_modes @ (\w+)', self.source)[1], 0)
+        body = ''.join(f'  {line};\n' for line in ('ax = 0xb800', 'ds = ax', f'si = {at:#x}', 'al = u8 ds:[si]', f'dx = {at:#x}', 'bx = dx',
+                                                  'al = u8 cs:[bx]', f'si = {at:#x}', 'al = u8 cs:[si]'))
+        source = write(compile_source(insert(self.source, 'code startup', '  goto code_0666;', body))[0])
+        self.assertEqual(source.count(f'  si = {at:#x};\n'), 1)
+        self.assertIn('  si = &text_modes;\n  al = u8 cs:[si];\n', source)
+        _, notes = compile_source(insert(source, 'table text_modes', '}', '  u8 x = 0;\n'))
+        self.assertRegex('\n'.join(notes), f'line .*: si = {at:#x}\n(?s:.*)line .*: dx = {at:#x}')
+
+    def test_parts_that_cannot_move(self) -> None:
+        with self.assertRaisesRegex(BiosError, 'drivers would look for ram_reset at'):
+            compile_source(insert(self.source, 'script ram ram_reset', '  return;', '  wait_memory();\n'))
+        with self.assertRaisesRegex(BiosError, 'tv_crtc_0 .*cannot move, because nothing refers to tv_crtc_1'):
+            compile_source(insert(self.source, 'table tv_crtc_0', '}', '  u8 x = 0;\n'))
+
+    def test_the_stack_is_not_free_space(self) -> None:
+        name = 'ATI Radeon 7200__vivo_ntsc_ret.rom'
+        if not (FIXTURES / name).is_file():
+            self.skipTest(f'{name} unavailable')
+        self.assertIn('sp = &padding_ae1a+0x18c;', write((FIXTURES / name).read_bytes()))
+
     def test_addresses_in_the_code(self) -> None:
         # A comparison with the end of a table refers to this table, not to what comes next.
         for text in ('if (si == &dac) goto', 'if (si >= &dac+0x9) goto', 'if (si == &text_modes+0xf) goto', 'bp = &boot_message;',
-                     'si = &vga_parameter_offsets+', 'u16 ss:[bp] = &color_depth+0x2;'):
+                     'si = &vga_parameter_offsets+', 'sp = &stack+0x208;', 'u16 ss:[bp] = &color_depth+0x2;'):
             self.assertIn(text, self.source)
         # The code reads one byte after this script, so both move together.
         self.assertRegex(self.source, r'script ram ram_reset @ (?s:.*?)\n  return;\nL_\w+:\n  raw\(\w\w\);')

@@ -140,6 +140,9 @@ class EmulatorTests(ImageTests):
         result, _ = modes.add_modes(data, [modes.parse_mode('1920x1080')], [8])
         self.assertIn('New VBE mode 0x1d2: the BIOS says', problems('  bx = 0x1d1;\n', '  bx = 0x1c2;\n', write(result)))
         self.assertIn('These modes are different: 0x6a', problems('L_516b:\n  ah ^= ah;\n', 'L_516b:\n  ah = 1;\n'))
+        self.assertIn('These modes are different: 0x6a', problems('L_516b:\n', 'L_516b:\n  u16 es:[di+0x10] <<= 1;\n'))  # The answer only
+        port = re.search(r'  al = 5;\n(?:  .*\n){0,3}?  out\(dx, al\);  // u8 port\[0x3c2\].*\n|  dx = 0x3c2;\n  al = 5;\n', source)
+        self.assertIn('Startup writes other register values', problems(port[0], port[0].replace('al = 5', 'al = 7')))
 
     def test_wrong_image_data_is_found(self) -> None:
         data = self.image(R9700)
@@ -150,6 +153,16 @@ class EmulatorTests(ImageTests):
             changed = bytearray(data)
             changed[at] = value
             self.assertRegex(' '.join(emulator.compare(data, bytes(changed)).problems), message)
+        for at, value, message in ((pci + 10, 0, 'another device ID, class or length'), (pci + 6, data[pci + 6] ^ 1, 'another device ID')):
+            changed = bytearray(data)
+            changed[at] = value
+            self.assertRegex(' '.join(emulator.compare(data, normalize(bytes(changed))).problems), message)
+        changed = bytearray(normalize(data))
+        self.assertEqual(emulator.compare(data, bytes(changed)).problems, [])
+        crc = int.from_bytes(data[(header := int.from_bytes(data[0x48:0x4a], 'little')) + 14:header + 16], 'little')
+        changed[crc] ^= 1
+        changed[-1] = changed[-1] - sum(changed) & 255
+        self.assertEqual(emulator.compare(data, bytes(changed)).problems, ['The integrity data does not match the image'])
 
     def test_wrong_new_modes_are_found(self) -> None:
         data, wanted = self.image(R9700), [modes.parse_mode('1920x1080')]
@@ -160,7 +173,9 @@ class EmulatorTests(ImageTests):
                                          (timing, 'v_sync_width = 0x05', 'v_sync_width = 0x85', r'has polarity \+- instead of \+\+'),
                                          (timing, 'pixel_clock = 0x3a02', 'pixel_clock = 0x2010', 'it runs at 33'),
                                          (row, 'depth = 0x06', 'depth = 0x02', '1920x1080 with 32 bpp is missing'),
-                                         (0, 'L_516b:\n', 'L_516b:\n  u16 es:[di+0x10] <<= 1;\n', 'bytes for programs, but 1920 pixels')):
+                                         (0, 'L_516b:\n', 'L_516b:\n  u16 es:[di+0x10] <<= 1;\n', 'bytes for programs, but 1920 pixels'),
+                                         (0, 'L_516b:\n', 'L_516b:\n  u32 es:[di+0x28] = 0;\n', 'mode 0x1d6: the BIOS gives a wrong address'),
+                                         (0, 'L_516b:\n', 'L_516b:\n  u8 es:[di+0x20] = 0;\n', 'mode 0x1d6: the BIOS describes other colors')):
             with self.subTest(new=new):
                 at = source.index(old, start)
                 changed, _ = compile_source(source[:at] + new + source[at + len(old):])
@@ -179,7 +194,8 @@ class EmulatorTests(ImageTests):
             def layout(self) -> list:
                 fixed = [int.from_bytes(data[at:at + 2], 'little') for at in (0x18, 0x48, 0x118)]
                 parts = [item for item in self.items if (item.kind == 'code') == code and item.kind != 'free' and item.address >= 0x70
-                         and 3 <= self.slots[item.name] < 0x1800 and not item.name.startswith(('unused', 'padding'))
+                         and 3 <= self.slots[item.name] < 0x1800 and not item.name.startswith(('unused', 'ram_reset', 'mem_config'))
+                         and not self.unnamed(item)
                          and not any(item.address <= at < item.address + self.slots[item.name] for at in fixed)]
                 random.Random(1).shuffle(parts)
                 space = sum(self.slots[item.name] for item in self.items if item.kind == 'free') * 3 // 4

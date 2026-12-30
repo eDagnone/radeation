@@ -8,6 +8,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 import hashlib
 import json
 import re
@@ -20,10 +21,11 @@ from .lift import ASSIGN, CONDITIONAL, FLAGS, SIGNED, TYPES, UNSIGNED, Lifter
 from .native import Native
 from .pointers import Pointers
 from .power import _Reader, _register_script
-from .scripts import Instruction, Script, decode_script, mmio_delay_size
+from .scripts import Instruction, Script, decode_script, discover, mmio_delay_size
 from .x86 import Code, Memory
 
 FREE = 256  # Shorter runs of padding can be spare entries of a table.
+STACK = 0x200  # Most images reserve this much for the stack of the startup code.
 LARGEST = 0x100000  # No flash chip of these cards has more.
 SIZES = {'u8': 1, 'u16': 2, 'u24': 3, 'u32': 4}
 WIDTHS = {name: size for size, name in TYPES.items()}
@@ -199,6 +201,8 @@ class _Writer:
     def _items(self) -> dict[int, tuple[int, str, str]]:
         """Return the end, the kind and the name of each part of the image, by its start."""
         items, used, limit = {}, set(), loaded_size(self.data)
+        stacks = [code.operands[1] for code in self.native.code.values() if code.name == 'mov' and code.operands[0] == 'sp'
+                  and isinstance(code.operands[1], int)]
 
         def add(start: int, end: int, kind: str, name: str) -> None:
             name = re.sub(r'\W+', '_', name).strip('_')
@@ -230,6 +234,7 @@ class _Writer:
                 block = self.data[at:end]
                 for match in re.finditer(rb'(.)\1*', block, re.DOTALL) if kind == 'padding' else ():
                     start, stop = region['offset'] + match.start(), min(region['offset'] + match.end(), limit)
+                    stop = min([stop, *(top - STACK for top in stacks if start < top and top - STACK < stop)])
                     if stop - start >= FREE:
                         if start > at:
                             add(at, start, 'data', 'padding')
@@ -251,6 +256,11 @@ class _Writer:
             return address
         return Symbol(name, address - start)
 
+    def _end(self, address: int) -> Symbol:
+        """Name the end of a part, such as the stack, which grows down from there."""
+        start = self.starts[bisect_right(self.starts, address - 1) - 1]
+        return Symbol(self.items[start][2], address - start)
+
     def target(self, address: int) -> str:
         found = self.symbol(address, 0) if address in self.code else address
         return found.name if isinstance(found, Symbol) else f'{found:#x}'
@@ -269,7 +279,7 @@ class _Writer:
                 near = value.segment == 'cs' and (0x80 <= offset < 0xff80 if value.base else offset >= 0x50)
                 if near or code.name == 'lea' and not value.base and offset >= 0x50:
                     address = offset
-            elif isinstance(value, int) and code.width == 2 and value >= 0x80 and code.offset in self.native.code \
+            elif isinstance(value, int) and code.width > 1 and 0x80 <= value < 0x10000 and code.offset in self.native.code \
                     and self.pointers.is_address(code, value):
                 address = value
             found.append(address)
@@ -315,7 +325,7 @@ class _Writer:
             return replace(code, operands=(code.operands[0], self.limits[code.offset]))
         for value, address in zip(code.operands, self.addresses[code.offset]):
             if address is not None:
-                found = self.symbol(address)
+                found = self._end(address) if code.operands[0] == 'sp' else self.symbol(address)
                 value = found if not isinstance(value, Memory) else replace(value, offset=found) if isinstance(found, Symbol) else value
             operands.append(value)
         return replace(code, operands=tuple(operands))
@@ -628,6 +638,10 @@ def _compile_script(text: str, kind: str, family: str, delay_size: int) -> bytes
         return {'mmio': b'\0\0', 'pll': b'\0', 'mmio_records': b'\xff\xff'}.get(kind, b'\xff')
     if match := re.fullmatch(r'(delay|command|reset_memory)\((\w+)(?:, (\w+))?\)|wait_memory\(\)', text):
         name, first, second = match[1], int(match[2] or '0', 0), int(match[3] or '0', 0)
+        if name and bool(match[3]) != (name == 'reset_memory' or name == 'command' and kind == 'mmio'):
+            raise BiosError(f'{name} has a wrong number of arguments')
+        if max(first, second) > 0xffff:
+            raise BiosError(f'{max(first, second):#x} is too large')
         if kind == 'ram' and name in (None, 'reset_memory'):
             return b'\x0f' if name is None else bytes([first]) + second.to_bytes(2, 'little')
         if kind == 'pll' and name == 'command' and first < 0x80:
@@ -674,7 +688,7 @@ def _option(name: str, value: str) -> None:
     """Check a line before the parts."""
     if name in ('size', 'delay_size'):
         number = int(value, 0)
-        if name == 'size' and not 0 < number <= LARGEST or name == 'delay_size' and number not in (4, 6):
+        if name == 'size' and not 512 <= number <= LARGEST or name == 'delay_size' and number not in (4, 6):
             raise BiosError(f'{value} is not a valid {name}')
     elif name == 'integrity_key':
         if len(bytes.fromhex(value)) != 8:
@@ -691,6 +705,8 @@ def _check_script(item: Item, options: dict[str, str]) -> None:
     if [index for index, part in enumerate(parts) if part.text == 'return'] != [len(parts) - 1]:
         raise _fail(item.line, f'{item.name} has to end with its only return')
     if kind.endswith('_records'):  # These all have the same size.
+        if raw := next((part for part in parts if RAW.fullmatch(part.text)), None):
+            raise _fail(raw.line, 'raw bytes can only follow the script')
         return
     raw, at = b''.join(part.data for part in parts), 0
     script = decode_script(raw, 0, kind, delay_size=int(options.get('delay_size', '4'), 0))
@@ -792,7 +808,9 @@ def _resolve(value: str | int | Symbol | Memory, address: Callable[[Symbol], int
 class _Compiler:
     def __init__(self, text: str) -> None:
         self.options, self.items = parse(text)
-        self.size = int(self.options.get('size', '0'), 0)
+        if 'size' not in self.options:
+            raise BiosError('the source has no size')
+        self.size = int(self.options['size'], 0)
         self.notes: list[str] = []
         self.names: dict[str, tuple[Item, int]] = {}
         for item in self.items:
@@ -831,7 +849,10 @@ class _Compiler:
             return part.data
         code = replace(part.code, operands=tuple(_resolve(value, self.address) for value in part.code.operands))
         if part.target is not None:
-            found = x86.assemble(replace(code, target=self.address(part.target) - at & 0xffff))
+            target = self.address(part.target)
+            if not 0 <= target < 0x10000:
+                raise BiosError(f'{target:#x} is not an address in the image')
+            found = x86.assemble(replace(code, target=target - at & 0xffff))
             found = [raw for raw in found if len(raw) == part.size]
         else:
             if part.hint and x86.decode(part.hint, 0) == replace(code, size=len(part.hint), width=x86.decode(part.hint, 0).width):
@@ -910,6 +931,10 @@ class _Compiler:
             if item.address is None and item.kind == 'code' and _falls_through(item):
                 raise _fail(item.line, f'{item.name} has to end with a return or a goto')
         moved = self.layout()
+        for item in moved:
+            if name := self.unnamed(item):
+                raise _fail(item.line, f'{item.name} does not fit into its place. It cannot move, because nothing refers to {name} '
+                            'by name, so the code finds it in another way, such as by its distance from something else')
         result = bytearray(self.size)
         for item in self.items:  # New parts go over the free space, and jumps over the old places.
             if item.address is not None:
@@ -930,11 +955,41 @@ class _Compiler:
                 jump = Part('', item.line, _branch('jmp'), self.placed[item.name], near=True)
                 result[item.address:item.address + 3] = self.encode(jump, item.address)
             self.notes += self.describe(item)
+        if moved:
+            self.check_directory(bytes(result))
         self.notes += [f'{item.name} is new, at {self.placed[item.name]:#06x} ({self.offsets[item.name][-1]} bytes)'
                        for item in self.items if item.address is None]
         if hashlib.sha256(result).hexdigest() == self.options.get('unchanged'):
             return bytes(result)
         return normalize(bytes(result), key=bytes.fromhex(self.options.get('integrity_key', '')))
+
+    @cached_property
+    def used(self) -> set[str]:
+        """Return the names of the parts that another part refers to."""
+        found = set()
+        for item in self.items:
+            for part in item.parts:
+                for value in (part.value, *(part.code.operands if part.code else ())):
+                    value = value.offset if isinstance(value, Memory) else value
+                    if isinstance(value, Symbol) and value.name in self.names and self.names[value.name][0] is not item:
+                        found.add(self.names[value.name][0].name)
+        return found
+
+    def unnamed(self, item: Item) -> str:
+        """Return the name of data that nothing refers to by name: this part, or another table of its numbered series."""
+        def series(other: Item) -> str:
+            return re.sub(r'_\d{1,2}$', '', other.name) if other.kind == 'table' else other.name
+
+        return next((other.name for other in self.items if item.kind != 'code' and other.name not in self.used
+                     and series(other) == series(item)), '')
+
+    def check_directory(self, result: bytes) -> None:
+        """Check that drivers still find the scripts. They look for some right behind another table."""
+        found = {script.name: script.offset for script in discover(result)[0]}
+        for item in self.items:
+            if item.kind.startswith('script') and found.get(item.name, self.placed[item.name]) != self.placed[item.name]:
+                raise _fail(item.line, f'drivers would look for {item.name} at {found[item.name]:#x}, but it is at '
+                            f'{self.placed[item.name]:#x}. It has to stay behind the table before it')
 
     def emit(self, item: Item, result: bytearray) -> None:
         for part, offset in zip(item.parts, self.offsets[item.name]):
@@ -949,19 +1004,28 @@ class _Compiler:
 
     def describe(self, moved: Item) -> list[str]:
         """List what refers to a part that moved, and the numbers that perhaps should."""
-        users, suspects = [], []
+        users, suspects, ends = [], [], []
         old = range(moved.address, moved.address + self.slots[moved.name] + 1)  # Loops also use the end as a number.
         for item in self.items:
             for part in item.parts:
                 values = [part.value, part.target]
+                if part.value == moved.address or part.code is None and not item.kind.startswith(('script', 'free')) \
+                        and moved.address.to_bytes(2, 'little') in part.data:
+                    suspects.append(f'line {part.line}: {part.text}')
                 if part.code is not None:
                     values += [value.offset if isinstance(value, Memory) else value for value in part.code.operands]
                     if any(_refers(part.code, value, old) for value in part.code.operands):
                         suspects.append(f'line {part.line}: {part.text}')
+                    if part.code.name == 'mov' and any(isinstance(value, Symbol) and value.name == moved.name
+                                                       and value.offset >= self.slots[moved.name] for value in values):
+                        ends.append(f'line {part.line}: {part.text}')
                 if item is not moved and any(isinstance(value, Symbol) and self.names[value.name][0] is moved for value in values):
                     users.append(item.name)
         notes = [f'{moved.name} moved from {moved.address:#06x} to {self.placed[moved.name]:#06x} ({self.offsets[moved.name][-1]} '
                  f'bytes). Updated: {", ".join(dict.fromkeys(users)) or "nothing"}']
+        if ends:
+            notes.append(f'These now use the new end of {moved.name}. Check that they do not need what followed it in the old place:')
+            notes += ['  ' + end for end in ends]
         if suspects:
             notes.append(f'These numbers can be addresses in the old place of {moved.name}. Check them:')
             notes += ['  ' + suspect for suspect in suspects]
@@ -977,8 +1041,8 @@ def _refers(code: Code, value: str | int | Symbol | Memory, old: range) -> bool:
     if isinstance(value, Memory):  # Other segments have their own variables, such as those of the system BIOS below 0x500.
         return isinstance(value.offset, int) and value.offset & 0xffff in old and (
             value.segment == 'cs' or not value.base and value.offset >= 0x500)
-    return isinstance(value, int) and code.width == 2 and code.name in ('mov', 'add', 'sub', 'cmp', 'push') and value in old \
-        and code.operands[0] not in ('cx', 'dx', 'sp')
+    return isinstance(value, int) and code.width > 1 and code.name in ('mov', 'add', 'sub', 'cmp', 'push') and value in old \
+        and code.operands[0] != 'sp'
 
 
 def compile_source(text: str) -> tuple[bytes, list[str]]:

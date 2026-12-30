@@ -185,6 +185,9 @@ def _mode_info(t: _Table) -> None:
                        ('bank_size', 1), ('image_pages', 1), ('reserved', 1)):
         t.add(name, at, size, 'KB' if name in ('window_granularity', 'window_size') else '')
         at += size
+    t.bytes('color_masks', at, 9)  # The code copies 50 bytes and then fills these in.
+    t.add('frame_buffer', at + 9, 4)
+    t.bytes('off_screen_memory', at + 13, 6)
 
 
 def _functionality(t: _Table) -> None:
@@ -209,7 +212,7 @@ def _mode_state(t: _Table) -> None:
 
 
 def _parameter_offsets(t: _Table) -> None:
-    for index in range(18):
+    for index in range(18 + (t.rom.span(t.offset + 54, 3) == b'\x32\x80\x07')):
         t.add('mode', index * 3, 1)
         t.add('parameter_offset', index * 3 + 1, 2)
 

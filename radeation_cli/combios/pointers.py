@@ -10,10 +10,12 @@ from .x86 import Code, Memory, SEGMENTS
 
 STEPS = 4000  # Limit of instructions for each number
 DATA = 0x1000  # Offsets in the BIOS data area are smaller, and so are registers of the card.
-ADDRESS, IMAGE = 'address', 'image'  # The number that is followed, and the segment of the image
+# The number that is followed, the segment of the image, its place in memory, and any other number
+ADDRESS, IMAGE, LINEAR, OTHER = 'address', 'image', 'linear', 'other'
+BASES = 'bx', 'si', 'di', 'bp'  # The registers that can address memory
 PUSHA = ('ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di')
 
-# The registers that hold one of these two, and the stack, which also has return addresses.
+# The registers that hold one of these, and the stack, which also has return addresses.
 State = tuple[frozenset[tuple[str, str]], tuple[str | int | None, ...]]
 EMPTY: State = frozenset(), ()
 
@@ -29,10 +31,10 @@ def _bases(memory: Memory) -> list[str]:
     return [_whole(part.partition('*')[0]) for part in memory.base.split('+') if part]
 
 
-def _after(state: State, code: Code, large: bool = False) -> tuple[State, bool]:
+def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[State, bool]:
     """Apply an instruction. The second result tells if it uses the address to access the image.
 
-    The segment of an access is not always known. A `large` number is not an address of anything else.
+    The segment of an access is not always known. `possible` lists the segment registers for which that is enough.
     """
     values, stack = dict(state[0]), state[1]
     name, operands, kind = code.name, code.operands, code.name[:-1]
@@ -48,7 +50,8 @@ def _after(state: State, code: Code, large: bool = False) -> tuple[State, bool]:
             values[_whole(register)] = new
 
     def accessed(register: str, segment: str) -> bool:
-        return values.get(register) == ADDRESS and (segment == 'cs' or values.get(segment) == IMAGE or large and segment != 'ss')
+        known = IMAGE if segment == 'cs' else values.get(segment)
+        return values.get(register) == ADDRESS and (known == IMAGE or segment in possible and known != OTHER)
 
     used = any(accessed(register, operand.segment) for operand in operands if isinstance(operand, Memory) and name != 'lea'
                for register in _bases(operand))
@@ -76,7 +79,11 @@ def _after(state: State, code: Code, large: bool = False) -> tuple[State, bool]:
     elif name.startswith('popf'):
         stack = stack[:-1]
     elif name in ('mov', 'movzx') and isinstance(operands[0], str):
-        put(operands[0], value(operands[1]))
+        put(operands[0], OTHER if isinstance(operands[1], int) else value(operands[1]))
+    elif name in ('xor', 'sub') and operands[0] == operands[1]:
+        put(operands[0], OTHER)
+    elif name == 'shl' and operands[1] == 4 and value(operands[0]) == IMAGE:
+        put(operands[0], LINEAR)
     elif name == 'xchg' and isinstance(operands[0], str) and isinstance(operands[1], str):
         one, two = map(value, operands)
         put(operands[0], two)
@@ -173,26 +180,29 @@ class Pointers:
         """Follow a number of an instruction through registers, the stack and calls until something uses it as an address."""
         native, target = self.native, start.operands[0]
         held, stack = self.states.get(start.offset, EMPTY)
+        if start.width == 4:
+            return start.name == 'add' and isinstance(target, str) and (_whole(target), LINEAR) in held
         if isinstance(target, Memory):
             return start.name == 'mov' and self._stored(start, number, dict(held))
         if target == 'sp':
             return start.name == 'mov' and ('ss', IMAGE) in held
         if start.name not in ('mov', 'add'):
             return False
-        # The code loads addresses straight into a register that can address memory.
-        if (start.name == 'mov' or number < DATA) and target not in ('bx', 'si', 'di', 'bp') \
+        # The code loads addresses straight into a register that can address memory. In other registers, numbers such as
+        # pixel clocks look the same. The compiler lists those if they matter.
+        if (start.name == 'mov' or number < DATA) and target not in BASES \
                 or start.name == 'add' and get(native.known.get(start.offset, {}), target) is not None:
             return False
-        return self._follow(start, number)
+        return self._follow(start, number, large=start.name == 'mov' and number >= DATA)
 
     def comparisons(self, start: Code, number: int) -> set[int]:
         """Return the comparisons that a number of an instruction gets to."""
         found: set[int] = set()
-        if start.name == 'mov' and start.operands[0] in ('bx', 'si', 'di', 'bp'):
-            self._follow(start, number, found)
+        if start.name == 'mov' and start.operands[0] in BASES:
+            self._follow(start, number, comparisons=found)
         return found
 
-    def _follow(self, start: Code, number: int, comparisons: set[int] | None = None) -> bool:
+    def _follow(self, start: Code, number: int, large: bool = False, comparisons: set[int] | None = None) -> bool:
         """Return True at the first use as an address, or collect all comparisons."""
         native, target = self.native, start.operands[0]
         held, stack = self.states.get(start.offset, EMPTY)
@@ -204,7 +214,11 @@ class Pointers:
             if item in seen or code is None or ADDRESS not in stack and all(kind != ADDRESS for _, kind in held):
                 continue
             seen.add(item)
-            after, used = _after(state, code, start.name == 'mov' and number >= DATA)
+            # A large number is not an address of anything else, unless the segment is known to be another.
+            others = self.states.get(at, EMPTY)[0]
+            possible = [name for name in SEGMENTS if large and name != 'ss' and (name, OTHER) not in others]
+            after, used = _after(state, code, possible)
+            after = frozenset(item for item in after[0] if item[1] != OTHER or item[0] in SEGMENTS), after[1]
             if code.name == 'mov' and isinstance(code.operands[0], Memory) and isinstance(code.operands[1], str) \
                     and dict(held).get(code.operands[1]) == ADDRESS:
                 used |= self._stored(code, number, dict(held))

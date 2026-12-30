@@ -144,7 +144,7 @@ def decode(data: bytes | bytearray, offset: int) -> Code | None:
                         *(pair[::-1] if opcode >= 0x8a else pair), size=size)
         if opcode in (0x8c, 0x8e):
             number, other = modrm(2)
-            if number > 5:
+            if number > 5 or opcode == 0x8e and number == 1:  # CS
                 return None
             pair = other, SEGMENTS[number]
             return code('mov', *(pair[::-1] if opcode == 0x8e else pair), size=2)
@@ -215,7 +215,7 @@ def decode(data: bytes | bytearray, offset: int) -> Code | None:
                 value = read(1)
                 width = 4
                 pair = REG32[value & 7], f'cr{value >> 3 & 7}'
-                return code('mov', *(pair[::-1] if opcode == 0x22 else pair)) if value >> 6 == 3 else None
+                return code('mov', *(pair[::-1] if opcode == 0x22 else pair)) if value >> 6 == 3 and value >> 3 & 7 in (0, 2, 3, 4) else None
             if 0x80 <= opcode < 0x90:
                 return branch('j' + CONDITIONS[opcode & 15], read(width, True))
             if opcode in (0xa0, 0xa1, 0xa8, 0xa9):
@@ -303,6 +303,8 @@ def assemble(code: Code) -> tuple[bytes, ...]:
         segment, default = memory.segment, 'ss' if memory.base.startswith(('bp', 'ebp', 'esp')) else 'ds'
     elif shape[3] == ('ds',) and code.name not in ('push', 'pop'):
         segment = code.operands[0]
+    if segment and segment not in SEGMENTS:
+        return ()
     if segment and segment != default:
         prefix = bytes([next(value for value, name in PREFIXES.items() if name == segment)])
     if code.repeat:

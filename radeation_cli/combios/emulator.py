@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 
 from ..binary import BiosError
-from ..rabit_integrity import stored_key
+from ..rabit_integrity import checksums_match, stored_key
 from .source import loaded_size
 
 try:
@@ -37,6 +37,10 @@ PIXEL_FORMATS = {8: 2, 15: 3, 16: 4, 24: 5, 32: 6}
 KEEP = 0x8000  # Asks the BIOS to not clear the memory.
 SUCCESS = 0x4f  # AX after a VBE call
 VGA_INDEXES = (0x3c4, 0x3ce, 0x3d4)
+TIMER_PORTS = range(0x40, 0x44)
+FRAME_BUFFER = 0xe0000000
+# The memory model, and the sizes and positions of red, green and blue
+COLORS = {8: (4, '000000000000'), 15: (6, '050a05050500'), 16: (6, '050b06050500'), 24: (6, '081008080800'), 32: (6, '081008080800')}
 
 
 class Card:
@@ -59,12 +63,12 @@ class Card:
         self.io = address if not address & 0xff and 0x1000 <= address < 0xf000 else 0xe000
         self.config = bytearray(256)
         self.config[:6] = data[pci + 4:pci + 8] + b'\7\0'
-        self.config[0x10:0x1c] = b''.join(value.to_bytes(4, 'little') for value in (0xe0000008, self.io | 1, 0xfc000000))
+        self.config[0x10:0x1c] = b''.join(value.to_bytes(4, 'little') for value in (FRAME_BUFFER | 8, self.io | 1, 0xfc000000))
         self.config_address = 0
         # The first Radeon has 32 PLL registers. The bits above select a byte.
         self.pll_mask = 0x1f if data[pci + 6:pci + 8] in (b'DQ', b'EQ', b'FQ', b'GQ') else 0x3f
         self.registers: defaultdict[int, int] = defaultdict(int, {
-            0xf8: 64 << 20, 0xf10: 0xe0000000, 0xf18: 0xfc000000})  # Startup replaces the memory size.
+            0xf8: 64 << 20, 0xf10: FRAME_BUFFER, 0xf18: 0xfc000000})  # Startup replaces the memory size.
         self.pll: defaultdict[int, int] = defaultdict(int)
         self.controller: defaultdict[int, int] = defaultdict(int)
         self.memory: defaultdict[int, int] = defaultdict(int)
@@ -117,7 +121,7 @@ class Card:
         if address == MM_DATA:
             index = self.registers[MM_INDEX]
             if index >> 31:
-                store(self.memory, index & 0x7fffffff)
+                store(self.memory, index & 0x7fffffff, 'memory')
             elif index & ~3 != MM_DATA:
                 self.write(index & ~3, value, mask)
         elif address == CLOCK_DATA:
@@ -187,9 +191,12 @@ class Card:
                 self._out_vga(0x3c0, self.vga_index[0x3c0] & 31, value)
             else:
                 self.vga_index[0x3c0] = value
+                self.log.append(('port', port, value))  # One bit turns the picture on.
             self.attribute_data = not self.attribute_data
         else:
             self.vga[port, 0] = value
+            if port not in TIMER_PORTS:
+                self.log.append(('port', port, value))
 
     def _out_vga(self, port: int, index: int, value: int) -> None:
         self.vga[port, index] = value
@@ -239,7 +246,9 @@ class Card:
         elif 11 <= function <= 13:
             size = 1 << function - 11
             if not 0x10 <= at < 0x28:
-                self.config[at:at + size] = (self.register('ecx') & (1 << 8 * size) - 1).to_bytes(size, 'little')
+                value = self.register('ecx') & (1 << 8 * size) - 1
+                self.config[at:at + size] = value.to_bytes(size, 'little')
+                self.log.append(('config', at, value))
         else:
             return False
         self.register('ax', function)  # AH = 0
@@ -380,22 +389,21 @@ def check_image(old: bytes, new: bytes) -> list[str]:
     """Check what a system looks at before it runs an image."""
     if new[:2] != b'\x55\xaa' or not new[2]:
         return ['The image does not start with 55 AA and its size, so no system runs it']
-    problems, size, pci = [], new[2] * 512, int.from_bytes(new[0x18:0x1a], 'little')
+    problems, size = [], new[2] * 512
+    before, pci = (int.from_bytes(data[0x18:0x1a], 'little') for data in (old, new))
     if size > len(new):
         problems.append(f'The image says that it has {size:#x} bytes, but the file has {len(new):#x}')
     elif sum(new[:size]) % 256:
         problems.append('The checksum is wrong, so most systems do not run the image')
     if new[pci:pci + 4] != b'PCIR':
         return [*problems, 'The PCI data structure is missing']
-    if new[pci:pci + 8] != old[pci:pci + 8] and old[pci:pci + 4] == b'PCIR':
-        problems.append('The PCI ID is different')
-    sizes = [(data[2], int.from_bytes(data[pci + 16:pci + 18], 'little')) for data in (old, new)]
+    if new[pci:pci + 16] != old[before:before + 16] and old[before:before + 4] == b'PCIR':
+        problems.append('The PCI data structure has another device ID, class or length')
+    sizes = [(data[2], int.from_bytes(data[at + 16:at + 18], 'little')) for data, at in ((old, before), (new, pci))]
     if sizes[1][1] * 512 > len(new) or not sizes[1][1]:
         problems.append(f'The PCI data structure has a wrong image size: {sizes[1][1] * 512:#x}')
     if sizes[0][0] == sizes[0][1] and sizes[1][0] != sizes[1][1]:
         problems.append('The sizes in rom_header and pci_data are different')
-    if not problems and stored_key(old) and not stored_key(new):
-        problems.append('The integrity data does not match the image')
     return problems
 
 
@@ -407,6 +415,8 @@ def compare(old: bytes, new: bytes) -> Report:
     discover(old)  # It raises an error for another kind of file.
     if Uc is not None and (problems := check_image(old, new)):
         return Report(problems)
+    if new != old and not (checksums_match(new) and (stored_key(new) or not stored_key(old))):  # Systems run it anyway.
+        report.problems.append('The integrity data does not match the image')
     before, after = Card(old), Card(new)
     try:
         before.start()
@@ -447,6 +457,9 @@ def compare(old: bytes, new: bytes) -> Report:
         results = []
         for card in (before, after):
             information = _run(card, card.mode_information, mode)
+            # The address of a routine can change. Its segment cannot.
+            facts = information[0][:0xc] + information[0][0xe:] if isinstance(information[0], bytes) else None
+            information = information[0], facts, *information[1:]
             results.append((information, _run(card, card.set_mode, mode, _linear(information[0]) | KEEP), _run(card, card.current_mode)))
         errors = [[call[0] for call in calls if isinstance(call[0], BiosError)] for calls in results]
         crashes = [any(not isinstance(error, Refused) for error in found) for found in errors]
@@ -524,6 +537,10 @@ def _check_new_mode(card: Card, mode: int) -> tuple[Timing, int]:
         raise BiosError(f'the picture is {timing.width}x{timing.height} instead of {width}x{height}')
     if general >> 8 & 15 != PIXEL_FORMATS.get(depth):
         raise BiosError(f'the card shows pixel format {general >> 8 & 15}, which is not {depth} bpp')
+    if (information[0x1b], information[0x1f:0x25].hex()) != COLORS[depth]:
+        raise BiosError(f'the BIOS describes other colors than those of {depth} bpp')
+    if _linear(information) and information[0x28:0x2c] != FRAME_BUFFER.to_bytes(4, 'little'):
+        raise BiosError('the BIOS gives a wrong address of the frame buffer')
     pixels = (card.registers[PITCH] & 0x7ff) * 8
     if pixels < width or pixels * ((depth + 7) // 8) != pitch:
         raise BiosError(f'a line has {pitch} bytes for programs, but {pixels} pixels of {depth} bits on the card')
