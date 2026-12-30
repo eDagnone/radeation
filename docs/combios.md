@@ -40,6 +40,125 @@ Some registers are reached through an index and a data register. Decompilation n
 
 The `mc_dynamic_enable` parameter comes from bit 14 of the four-byte operand at ROM offset `0x0522`. Its field key is `combios.pll_init.001f.mc_dynamic_enable`. The corresponding X550 operand is at `0x0613`.
 
+## Edit the source and compile it
+
+`source` writes a whole image as source code, and `compile` turns the source back into an image.
+
+```sh
+python -m radeation_cli combios source input.rom bios.txt
+python -m radeation_cli combios compile bios.txt output.rom
+```
+
+The source of an image that you did not change compiles to the same bytes, for all 108 images of the test set. In a changed source, the compiler updates the checksum and the [RaBiT integrity data](rabit.md). It refuses this if the integrity data of the original image was already invalid, which is so for one image of the test set. The JSON project format does not contain changes made this way.
+
+The source consists of parts. Each has a kind, a name and usually an address:
+
+```c
+code io_base @ 0x5a9d {
+  pushf();
+  dx = u16 cs:[&combios_header+0x1a];
+  if (!dx) goto L_5aaa;
+  sub_5aac();
+L_5aaa:
+  popf();
+  return;
+}
+```
+
+| Kind | Contents |
+| --- | --- |
+| `code` | One statement for each x86 instruction, or for a comparison and the branch after it |
+| `script mmio`, `pll`, `ram`, `mmio_records`, `pll_records`, `mc_records` | Script commands, with the register names of `decompile` |
+| `table`, `data` | `u8`, `u16`, `u24`, `u32`, `bytes`, `text` and `fill` lines. The name of a line has no effect |
+| `free` | Padding of at least 256 bytes, which the compiler can use |
+
+- `&name` is the address of a part or a label, and `&name+0x2` is two bytes after it. A plain number stays as it is.
+- Instructions without a sign of their own look like calls: `push(ax);` or `rep_movsb(ds);`. A routine call has no arguments, because routines use the registers.
+- `goto near` asks for the long form of a branch that also has a short one.
+- Bytes in braces after a statement, such as `if (bx >= 0x40) goto L_1619; {81fb4000}`, choose one of several encodings. Remove them if you change the statement.
+- A part without `@` and an address is new. The compiler puts it into free space.
+
+Parts keep their addresses. If a part no longer fits its place, the compiler moves it to free space, updates every `&name`, branch and call, and leaves a jump at the old place of a routine. It prints what moved and what it updated. It also lists plain numbers that could be an address in the old place. Most of them are something else, such as a register offset, but check them: the compiler cannot know. Sizes and row counts of tables in the code are plain numbers too, and you have to change them yourself.
+
+### Example: 1920x1080 on a Radeon 9700
+
+[`add-mode`](#add-display-modes) does this for you. This example shows what it changes, and how to work with the source. The VBE modes of this BIOS (`R9700.R300.021024.rom`) end at 1280x1024. These changes add 1920x1080 at 60 Hz with 32 bits per pixel, as mode `0x1d6`:
+
+1. Add `d6 01` before the `ff ff` at the end of `mode_list`.
+2. Add a row before the `end` line of `vbe_modes`:
+
+   ```c
+     u16 vbe_mode = 0x01d6;
+     u16 controls = 0xa037;
+     u8 depth = 0x06;  // 32 bpp
+     u8 crtc_mode = 0xeb;  // The row in crtc
+     u8 last_row = 0x86;
+     u8 columns = 0xf0;  // 1920 pixels
+     u8 character_height = 0x08;
+   ```
+
+3. Add the timing at the end of `crtc`:
+
+   ```c
+     u8 mode = 0xeb;
+     bytes zeros = 00;
+     u8 refresh_mask = 0x80;
+     bytes zeros = 00 00 00;
+     u8 h_total = 0x12;  // 2200 pixels, with h_high_bits
+     u8 h_active = 0xef;  // 1920 pixels
+     u8 h_sync_start = 0xfa;
+     u8 h_sync_width = 0x06;
+     u16 v_total = 0x0464;
+     u16 v_active = 0x0437;  // 1080 lines
+     u16 v_sync_start = 0x043b;
+     u8 v_sync_width = 0x05;
+     u8 h_high_bits = 0x01;
+     u16 pixel_clock = 0x3a02;  // 148.5 MHz
+     bytes borders = 00 00 00 00 00 00 00 00 00 00;
+   ```
+
+4. Two routines search `crtc` and have its size as a number. Change `bx = 0x1c2;` and `dx = 0x1c2;` to `0x1d1`.
+
+The three tables move to free space.
+
+## Add display modes
+
+`add-mode` adds VBE modes, such as widescreen resolutions. DOS programs, boot loaders and old operating systems without a driver for the card can use them. Graphics drivers normally set modes on their own.
+
+```sh
+python -m radeation_cli combios add-mode input.rom output.rom 1920x1080 1600x900@75
+```
+
+- The refresh rate is 60 Hz unless you give one.
+- The width has to be a multiple of 8, so use 1360x768 for a 1366x768 monitor. The largest size is 2040x1536.
+- Each resolution gets a mode for 8, 15, 16, 24 and 32 bits per pixel. `--depths 16,32` adds only some of them, which saves space.
+- Common modes use the timings of the VESA and CEA standards, and others the CVT formula of VESA. The BIOS counts 8 pixels at a time, so 1280x720 runs at 60.07 Hz.
+- A BIOS has numbers for three to five more resolutions.
+- If the free space is too small, the image grows by 4 KB or more, up to 64 KB. The command says so. The flash chip of the card has to be large enough.
+- Modes above 165 MHz need a VGA monitor, because single-link DVI cannot transfer them. The command says that too.
+
+The command [tests the new image in an emulator](#test-an-image-in-an-emulator), and writes it only if there is no problem. `--untested` skips the test.
+
+## Test an image in an emulator
+
+`test` runs the original and the changed image on a model of a Radeon and compares them. It needs `pip install unicorn`, and takes from a few seconds to a few minutes.
+
+```sh
+python -m radeation_cli combios test original.rom changed.rom
+```
+
+It checks that:
+
+- Startup ends, writes the same register values and shows the same message.
+- All old VBE modes and four VGA modes write the same register values and BIOS variables.
+- Each new VBE mode is accepted and reported as the current mode, and has the right size, refresh rate and line length. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
+
+An edit that changes startup or an old mode on purpose is also reported as a problem, so read the list.
+
+The model has no display, memory chips or analog parts. It cannot tell if clocks and memory timings are stable, or if a monitor accepts a signal. It also shows only one VGA monitor, no TV and no laptop panel. **Nothing that was made with these commands has been tried on a real card.** Keep a way to restore the original BIOS, such as a second graphics card or a flash programmer.
+
+All 108 images of the test set start in the emulator and set their old modes. `add-mode` with 1920x1080 passes the test on 106 of them. One of the others has invalid integrity data, and one has no space.
+
 ## Edit recovered parameters
 
 In **Registers → Other fields**, the **COMBIOS pll_init** and **COMBIOS asic_init_2** groups expose named parameters on Radeon 9500 to 9800, X300, X550 and X600 images with a [recognized script interpreter](#supported-analysis).
@@ -194,7 +313,7 @@ What is left is 72 bytes in all 108 images together, at most 10 in one file. The
 
 In emulation, all 15 recognized images made every MMIO and PLL script register write as decoded, before and after changing every editable value. The older interpreters were checked the same way without edits, on 57 images with header revisions 4, 5, 7 and 8. In emulated startup, 12 images ran the scripts in the listed order, some only until the emulator's instruction limit. Three of them repeated the RAM reset, which the list marks as a loop. Emulating the copy of each of the 114 script sets on ThinkPads gave the same bytes as the decompiler. Edits have not been checked on real cards.
 
-Run `python -m tests test_combios test_combios_code` with the test ROMs to check edits and decompilation. The tests do not flash hardware.
+Run `python -m tests test_combios test_combios_code test_combios_source test_combios_modes` with the test ROMs to check edits, decompilation and compilation. The tests do not flash hardware.
 
 ## Controls recovered from RadEdit
 

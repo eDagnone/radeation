@@ -1,7 +1,7 @@
 """COMBIOS initialization stream decoder; all offsets are ROM file offsets."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import argparse
 from dataclasses import asdict, dataclass
 import hashlib
@@ -9,9 +9,13 @@ import json
 from pathlib import Path
 import re
 import sys
+from typing import TYPE_CHECKING
 
 from ..binary import BiosError
 from ..gcn import pci_images
+
+if TYPE_CHECKING:
+    from .emulator import Report
 
 # Header directory documented by Linux combios_get_table_offset.
 DIRECTORY = {
@@ -318,15 +322,35 @@ def disassemble(data: bytes, *, native_code: bool = False) -> dict:
     return result
 
 
-def cli(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('disasm', 'decompile'))
-    parser.add_argument('input', type=Path)
-    parser.add_argument('--json', action='store_true')
-    parser.add_argument('--native', action='store_true', help='also list the x86 code of the BIOS')
+def cli(argv: Sequence[str], write: Callable[[Path, bytes, bool], None]) -> int:
+    parser = argparse.ArgumentParser(description='Decompile, change and compile COMBIOS images')
+    commands = parser.add_subparsers(dest='operation', required=True)
+    for name, text in (('disasm', 'Print the initialization scripts'), ('decompile', 'Print everything as pseudocode')):
+        command = commands.add_parser(name, help=text)
+        command.add_argument('input', type=Path)
+        command.add_argument('--json', action='store_true')
+        command.add_argument('--native', action='store_true', help='also list the x86 code of the BIOS')
+    for name, text in (('source', 'Write source code that compile turns back into an image'),
+                       ('compile', 'Turn source code into an image'),
+                       ('add-mode', 'Add display modes, and test the result in an emulator')):
+        command = commands.add_parser(name, help=text)
+        command.add_argument('input', type=Path)
+        command.add_argument('output', type=Path)
+        command.add_argument('--force', action='store_true', help='replace an existing output')
+    command.add_argument('modes', nargs='+', help='such as 1920x1080 or 1600x900@75')
+    command.add_argument('--depths', default='8,15,16,24,32', help='bits per pixel (default: %(default)s)')
+    command.add_argument('--untested', action='store_true', help='write the image without the test in the emulator')
+    command = commands.add_parser('test', help='Compare how two images behave in an emulator')
+    command.add_argument('input', type=Path, help='the original image')
+    command.add_argument('changed', type=Path)
     args = parser.parse_args(argv)
     try:
         data = args.input.read_bytes()
+        if args.operation == 'test':
+            from .emulator import compare
+            return _print_report(compare(data, args.changed.read_bytes()))
+        if args.operation in ('source', 'compile', 'add-mode'):
+            return _convert(args, data, write)
         from .decompile import decompile, format_disassembly, format_decompilation
         if args.operation == 'decompile':
             result = decompile(data, native_code=args.native)
@@ -336,10 +360,36 @@ def cli(argv: Sequence[str] | None = None) -> int:
             rendered = format_disassembly(result)
         print(json.dumps(result, indent=2) if args.json else rendered)
         return 0
-    except (BiosError, OSError) as error:
+    except (BiosError, OSError, UnicodeDecodeError) as error:
         print(f'combios: {error}', file=sys.stderr)
         return 1
 
 
-if __name__ == '__main__':
-    sys.exit(cli())
+def _convert(args: argparse.Namespace, data: bytes, write: Callable[[Path, bytes, bool], None]) -> int:
+    if args.input.resolve() == args.output.resolve():
+        raise BiosError('Input and output must be different files')
+    if args.output.exists() and not args.force:
+        raise BiosError(f'{args.output} already exists. Use --force to replace it')
+    from . import modes, source
+    notes: list[str] = []
+    if args.operation == 'source':
+        result = source.write(data).encode()
+    elif args.operation == 'compile':
+        result, notes = source.compile_source(data.decode())
+    else:
+        wanted = [modes.parse_mode(text) for text in args.modes]
+        result, notes = modes.add_modes(data, wanted, modes.parse_depths(args.depths))
+    print('\n'.join(notes), end='\n' if notes else '')
+    if args.operation == 'add-mode' and not args.untested and _print_report(modes.check_modes(data, result, wanted)):
+        print('combios: The changed image failed the test, so it was not written', file=sys.stderr)
+        return 1
+    write(args.output, result, args.force)
+    return 0
+
+
+def _print_report(report: Report) -> int:
+    for text in report.passed:
+        print('ok      ', text)
+    for text in report.problems:
+        print('PROBLEM ', text)
+    return 1 if report.problems else 0
