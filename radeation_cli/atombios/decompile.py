@@ -1116,7 +1116,7 @@ def _rom_images(data: bytes) -> list[bytes]:
     """Return the option ROMs to decompile: the file, or each distinct one inside a flash dump."""
     if data[:2] == b'\x55\xaa':
         return [data]
-    from .modern import _instances
+    from ..modern import _instances
     return list(dict.fromkeys(image.data for _, image, _ in _instances(data))) or [data]
 
 
