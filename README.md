@@ -1,8 +1,8 @@
 # Radeation - Splitting the ATOMBIOS!
 
-Radeation reads and edits ATI and AMD video BIOS files with a Python CLI and a Qt desktop editor. It covers cards from the Radeon 7200 (released in 2000) to the RX 590 (released in 2018). It also edits clocks, memory timings and CRT modes of [PCI and AGP Rage cards and laptop chips, from the 3D Rage to the Rage 128 and Rage Mobility](docs/rage.md), and of [older cards, from the EGA Wonder 800+ to the Mach64](docs/early.md). Editable fields depend on the ROM. Newer BIOSes, up to the RX 9070 XT, are read-only except for [Navi 10 (RX 5700 series) memory timings and selected power, clock and fan limits](docs/read-only-fields.md#navi-10-write-support).
+An overkill VBIOS editor, covering the vast majority of ATI/AMD cards from the mid 90's to the 9070XT in 2025. On the best-suplorted cards (Radeon 7200 from 2000 to the RX 590 from 2018), you can generally edit clocks, memory timings, voltages, VESA modes, TV outputs, and sometimes more (ex. macOS support). Editable fields depend on the ROM.
 
-This is effectively a collection of the functionality of the following tools:
+This collects and extends the functionality of the following tools:
 
 - [Radedit](https://sourceforge.net/projects/radedit/)
 - [RaBiT 2.2.1](https://www.techpowerup.com/download/rabit-bios-editor/)
@@ -16,9 +16,7 @@ This is effectively a collection of the functionality of the following tools:
 - [YAABE](https://github.com/netblock/yaabe)
 - Zeus and the netkas.org scripts, which [make PC cards work in Macs](docs/mac.md)
 
-Plus some more added on, including the ability to edit more constants, and partial ATOMBIOS / COMBIOS decompilers.
-
-Keep the original ROM. Radeation cannot regenerate AMD signatures and does not flash hardware.
+Other fields here made available through the reasonably thorough ATOMBIOS / COMBIOS decompilers implemented here.
 
 ## Run
 
@@ -37,7 +35,7 @@ On Windows, run the desktop editor from PowerShell with `./radeation.ps1`, which
 ## Edit a BIOS
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
-2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum. **Tweaks** switches them on or off. **Memory Channels** [turns off part of the VRAM](docs/memory-channels.md) on some HD 5000 to RX 500 cards.
+2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum. **Tweaks** switches them on or off. **Memory Channels** [turns off part of the VRAM](docs/memory-channels.md) on some HD 5000 to RX 500 cards. **Shader Limits** is an [experimental option](docs/shader-limits.md) for the R9 285 and R9 290X.
 3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
 4. Export the result as a new BIOS file or JSON project.
 
@@ -76,4 +74,4 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md) and [memory timing conversions](docs/memory-timing-conversions.md).
+See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md), [shader limits](docs/shader-limits.md) and [memory timing conversions](docs/memory-timing-conversions.md).

@@ -1,10 +1,11 @@
 from dataclasses import asdict
 import hashlib
 from pathlib import Path
+import time
 import unittest
 from typing import Any
 
-from radeation_cli.atombios.decompile import decompile_rom, lift_table, render_program
+from radeation_cli.atombios.decompile import decompile_rom, lift_table, render_function, render_program
 from radeation_cli.atombios.ir import Function, Program
 from radeation_cli.atombios.meaning import FunctionSummary, Meaning, ValueFact, analyze_meaning
 
@@ -56,6 +57,39 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(f.classified_spans, [])
         self.assertEqual(f.unknown_spans[0]['raw'], '7a0100')
         self.assertTrue(f.complete)
+
+    def test_patch_stamp(self) -> None:
+        _, f = table('5b fd 41535553 0c 05 d407')
+        span, = f.classified_spans
+        self.assertEqual((span['classification'], span['stamp']), ('patch_stamp', dict(tag='ASUS', date='2004-05-12')))
+        for wrong in ('fd 41535553 0c 0d d407', 'fd 41530053 0c 05 d407'):
+            self.assertEqual(table('5b ' + wrong)[1].classified_spans, [])
+
+    def test_frame_whose_length_is_the_table_size(self) -> None:
+        _, f = table('5b 7a 0c00 aabb')
+        span, = f.classified_spans
+        self.assertEqual((span['classification'], span['payload']['raw']), ('process_ds_tail', 'aabb'))
+
+    def test_unreachable_code_must_decode_and_branch_to_instructions(self) -> None:
+        _, f = table('5b 02050002000000 5b')
+        span, = f.classified_spans
+        self.assertEqual(span['classification'], 'unreachable_code')
+        self.assertEqual([i['name'] for i in span['instructions']], ['MOVE', 'EOT'])
+        self.assertEqual((f.coverage['unreachable_code_bytes'], f.coverage['classified_data_bytes']), (8, 0))
+        self.assertIn('unreachable', render_function(f))
+        _, f = table('5b 440800 5b')  # Jumps into itself.
+        self.assertEqual((f.classified_spans, f.unknown_spans[0]['raw']), ([], '4408005b'))
+
+    def test_long_chain_of_bad_jumps_is_unknown(self) -> None:
+        # EOT, then jumps that each need the next one. The last leaves the table, which invalidates one jump per pass.
+        count = 2000
+        targets = [*range(10, 7 + 3 * count, 3), 0xfff0]
+        body = b'\x5b' + b''.join(b'\x43' + target.to_bytes(2, 'little') for target in targets)
+        raw = (len(body) + 6).to_bytes(2, 'little') + bytes((1, 1, 0, 0)) + body
+        started = time.monotonic()
+        function = lift_table(raw, dict(index=0, offset=0x1000, size=len(raw), format=1, revision=1))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(function.coverage['unknown_bytes'], 3 * count)
 
 
 class RomReadTests(unittest.TestCase):

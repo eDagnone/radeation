@@ -182,7 +182,7 @@ def _statement(instruction: Instruction, target: str, semantics: dict) -> str:
 def lift_script(script: Script, semantics: dict | None = None, family: str = '') -> dict:
     """Propagate known bits within one stream; never assume inter-table order.
 
-    `semantics` describes the interpreter: see combios_native.Native.semantics.
+    `semantics` describes the interpreter: see native.Native.semantics.
     """
     semantics = semantics or {}
     effects = semantics.get('pll', {})

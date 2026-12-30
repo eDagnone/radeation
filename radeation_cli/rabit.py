@@ -109,7 +109,7 @@ def _parse(data) -> tuple:
                                  crt_modes.pixel_clock_minimum(data, header, pll))
         return modes
 
-    modes = None
+    modes, features = None, {}
     # Some padded dumps include the padding in the legacy checksum but not PCIR.
     # Keep all decoded pointers inside the smaller PCI image.
     declared = data[2] * 512
@@ -140,6 +140,10 @@ def _parse(data) -> tuple:
                     for offset, width in protected[-1:] + [(integrity, 28)]:
                         if max(offset, item['offset']) < min(offset + width, item['offset'] + item['size']):
                             raise BiosError('Display or integrity table overlaps another ATOM table')
+            from .rabit_features import parse_fan
+            fan = parse_fan(data[:size], header, add, table)
+            if fan:
+                features['fan'] = fan
         else:
             if header_size < 0x34 or span(0x30, 10) != b' 761295520':
                 raise BiosError('Invalid early COMBIOS header')
@@ -163,7 +167,7 @@ def _parse(data) -> tuple:
             add_timings(data, image, _device_class(u16(pcir + 6)), fields.items, add)
         layout = dict(kind='ATOM' if atom else 'COMBIOS', header=header, header_size=header_size,
                       integrity=integrity, pci_images=images, tables=tables, display_only=True,
-                      features={}, clock_control=None, radedit=None, modes=modes)
+                      features=features, clock_control=None, radedit=None, modes=modes)
         if rage:
             from .combios.controls import validate_regions
             validate_regions(controls['radedit'], protected)

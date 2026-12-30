@@ -4,9 +4,10 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 try:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
 except ModuleNotFoundError as error:
     if error.name == 'PySide6':
         raise unittest.SkipTest('Install requirements-qt.txt for early fan checks') from error
@@ -14,7 +15,7 @@ except ModuleNotFoundError as error:
 
 from radeation_qt.curve_table import CurveTable
 from radeation_qt.app import MainWindow
-from radeation_qt.document import EditorDocument
+from radeation_qt.document import EditorDocument, fan_curve_falls
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,6 +65,29 @@ class EarlyFanQtTests(unittest.TestCase):
                 self.assertEqual(reopened.by_key['features.fan.0.temperature'].value, 0)
         finally:
             window.close()
+
+    def test_cards_without_decoded_clocks_show_the_fan_curve(self) -> None:
+        window = MainWindow()
+        self.assertTrue(window.open_path(ROOT / 'bios/ATI Radeon X1950 GT__sapphire_X1950GT.VBI'))
+        table, = window.findChildren(CurveTable)
+        self.assertEqual(table.series.title, 'Fan temperature / PWM')
+        table.item(2, 7).setText('80')
+        self.assertEqual(window.document.by_key['features.fan.3.duty'].value, 80)
+        # Point 4 is now slower than point 3.
+        with patch('radeation_qt.app.QMessageBox.warning', return_value=QMessageBox.Cancel) as warning, \
+                patch('radeation_qt.app.QFileDialog.getSaveFileName', return_value=('', '')) as choose:
+            window.save(rom=True)
+            self.assertEqual((warning.call_count, choose.call_count), (1, 0))
+            window.document.undo()
+            window.save(rom=True)
+            self.assertEqual((warning.call_count, choose.call_count), (1, 1))
+
+    def test_a_curve_that_falls_in_the_source_does_not_warn(self) -> None:
+        document = EditorDocument.load(ROOT / 'bios/ATI Radeon X700__Sapphire_X700_398-500mhz_256mb.VBI')
+        document.set_values({'features.fan.6.duty': 80})
+        self.assertFalse(fan_curve_falls(document))
+        document.set_values({'features.fan.7.temperature': 1})
+        self.assertTrue(fan_curve_falls(document))
 
 
 if __name__ == '__main__':

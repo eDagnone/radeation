@@ -17,11 +17,11 @@ from pathlib import Path
 import re
 from typing import Literal, NamedTuple, TYPE_CHECKING
 
-from .disasm import _TABLE_NAMES, disassemble_rom, disassemble_table
+from .disasm import _TABLE_NAMES, describe_span, disassemble_rom, disassemble_table
 from .ir import (BasicBlock, Expr, Function, Operation, Program, Source,
                  Terminator, binary, constant, intrinsic, variable)
 from ..binary import BiosError, Image
-from .rom_data import classify_spans
+from .rom_data import CODE_SPANS, classify_spans
 
 if TYPE_CHECKING:
     from .routine_summary import SummaryLimits
@@ -424,7 +424,9 @@ def lift_table(raw: bytes, table: dict | None = None, *, report: dict | None = N
         lifted_instructions=len(sources) - len({u['offset'] for u in unlifted}),
         decode_errors=len(report['errors']), unknown_bytes=sum(s['size'] for s in unknown),
         embedded_data_bytes=sum(s['size'] for s in embedded), goto_fallbacks=0,
-        classified_data_bytes=sum(s['size'] for s in classified if not s['reachable']))
+        classified_data_bytes=sum(s['size'] for s in classified
+                                  if not s['reachable'] and s['classification'] not in CODE_SPANS),
+        unreachable_code_bytes=sum(s['size'] for s in classified if s['classification'] in CODE_SPANS))
     return function
 
 
@@ -559,6 +561,7 @@ class TableSurvey(NamedTuple):
     unknown: int
     classified: int
     payload: int
+    unreachable: int
 
 
 class RomSurvey(NamedTuple):
@@ -585,7 +588,7 @@ def survey_table(raw: bytes) -> TableSurvey:
     try:
         report = disassemble_table(raw)
     except BiosError:
-        return TableSurvey(1, 0, 0, (), (), 0, 0, 0, 0, 0)
+        return TableSurvey(1, 0, 0, (), (), 0, 0, 0, 0, 0, 0)
     instructions = report['instructions']
     blocks = [BasicBlock(members[0]['offset'], [], Terminator(kind, targets, cases=_cases(members[-1])), ())
               for members, kind, targets in _split_blocks({i['offset']: i for i in instructions})]
@@ -601,14 +604,16 @@ def survey_table(raw: bytes) -> TableSurvey:
         len(report['errors']), len(instructions), sum(map(_goto_count, _regions(blocks))),
         tuple((i['offset'], i['call_table']) for i in instructions if 'call_table' in i), tuple(literals),
         sum(1 << i['offset'] for i in instructions), _mask(instructions), _mask(unknown),
-        _mask(s for s in classified if not s['reachable']), _mask(s['payload'] for s in classified))
+        _mask(s for s in classified if not s['reachable'] and s['classification'] not in CODE_SPANS),
+        _mask(s['payload'] for s in classified if 'payload' in s),
+        _mask(s for s in classified if s['classification'] in CODE_SPANS))
 
 
 def survey_rom(data: bytes) -> RomSurvey:
     """Return the status, coverage and literals of decompile_rom() without building its IR."""
     image = Image(data)
     tables = []
-    starts = decoded = unknown = classified = payload = 0
+    starts = decoded = unknown = classified = payload = unreachable = 0
     for table in image.tables:
         if table['kind'] != 'command':
             continue
@@ -622,11 +627,14 @@ def survey_rom(data: bytes) -> RomSurvey:
         unknown |= survey.unknown << offset
         classified |= survey.classified << offset
         payload |= survey.payload << offset
-    classified &= ~decoded
-    unknown &= ~(classified | decoded)
+        unreachable |= survey.unreachable << offset
+    unreachable &= ~decoded
+    classified &= ~(decoded | unreachable)
+    unknown &= ~(classified | decoded | unreachable)
     surveys = [survey for _, _, survey in tables]
     errors = sum(survey.decode_errors for survey in surveys)
     return RomSurvey(not errors, dict(classified_data_bytes=classified.bit_count(),
+        unreachable_code_bytes=unreachable.bit_count(),
         undecoded_payload_bytes=payload.bit_count(),
         source_instructions=starts.bit_count(), lifted_instructions=starts.bit_count(),
         decode_errors=errors, unknown_bytes=unknown.bit_count(),
@@ -853,9 +861,14 @@ def render_function(function: Function, annotations: dict[tuple[int, int], list[
             operations(block, 2)
             terminal(block, 2)
     for span in function.classified_spans:
-        append(f'/* PROCESS_DS container +{span["offset"]:#x}, ROM {span["rom_offset"]:#x}, '
-               f'{span["size"]} bytes; structural framing; payload meaning unknown; '
-               f'alternate entries not excluded: {span["raw"]} */')
+        for line in describe_span(span, raw=function.data_records is None):
+            append(f'/* {line} */')
+    for record in function.data_records or ():
+        for line in _render_record(record):
+            append(line)
+    for span in function.unread_spans:
+        reason = 'that no instruction reads' if span['classification'] == 'unread' else 'with an unfinished search for readers'
+        append(f'/* data +{span["offset"]:#x}, {span["size"]} bytes {reason}: {span["raw"]} */')
     for span in function.unknown_spans:
         append(f'/* unknown bytes +{span["offset"]:#x}, {span["size"]} bytes: {span["raw"]} */')
     for error in function.errors:
@@ -872,6 +885,23 @@ def render_function(function: Function, annotations: dict[tuple[int, int], list[
         raise BiosError('rendered goto has no label')
     function.coverage['goto_fallbacks'] = gotos
     return text
+
+
+def _render_record(record: dict) -> Iterator[str]:
+    """Render one array of embedded data as comments, since the pseudocode reads it by ROM address."""
+    members = '; '.join(f'u{8 * m["size"]} +{m["offset"]:#x} read at {", ".join(m["readers"])}' for m in record['members'])
+    size = f'{record["count"]} x {record["stride"]} bytes' if record['count'] > 1 else f'{record["size"]} bytes'
+    yield (f'/* data +{record["offset"]:#x}, ROM {record["rom_offset"]:#x}, {size}'
+           f'{"" if record["extent"] == "bounded" else ", extent inferred"}: {members}')
+    single = len(record['members']) == 1
+    rows = [hex(row[0]) if single else '{' + ', '.join(map(hex, row)) + '}' for row in record['values']]
+    line = ' *  '
+    for row in rows[:-1]:
+        line += ' ' + row + ','
+        if len(line) >= 100:
+            yield line
+            line = ' *  '
+    yield f'{line} {rows[-1]} */'
 
 
 def _load_profile(data: bytes, image: Image, profile: str | dict | None) -> dict | None:
@@ -895,9 +925,14 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
                   summary_parameters: dict[int, int] | None = None,
                   summary_context: dict[str, int] | None = None,
                   summary_read_constraints: dict[tuple[str, int], tuple[int, int] | int] | None = None,
-                  summary_limits: SummaryLimits | None = None) -> Program:
-    """Decompile each present table. Optional may-effects analyze only one bounded entry."""
-    image = Image(data)
+                  summary_limits: SummaryLimits | None = None,
+                  strict: bool = True, resolve_data: bool = False) -> Program:
+    """Decompile each present table. Optional may-effects analyze only one bounded entry.
+
+    `strict=False` skips tables with a damaged header and lists them in the program.
+    `resolve_data` finds the instructions that read each byte of embedded data.
+    """
+    image = Image(data, strict=strict)
     profile = _load_profile(data, image, profile)
     tables = {t['index']: t for t in image.tables if t['kind'] == 'command'}
     if table_index is not None and table_index not in tables:
@@ -945,6 +980,12 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
                            note='May-effect annotations do not establish final hardware state or decompilation completeness.')
     program = Program(hashlib.sha256(data).hexdigest(), functions, call_graph, aliases, list(_CONTRACT),
                       annotations, None if not profile else dict(chip=profile['chip'], sources=profile.get('sources', {})))
+    program.invalid_tables = [t for t in image.invalid_tables if t['kind'] == 'command']
+    if resolve_data:
+        from .payload import resolve_data as resolve_payloads
+        raws = {index: image.span(table['offset'], table['size']) for index, table in tables.items()}
+        for function in functions:
+            resolve_payloads(function, raws)
     if explain:
         from .meaning import analyze_meaning
         program.meaning = analyze_meaning(program, profile=profile, rom=data,
@@ -1006,22 +1047,34 @@ def decompile_rom(data: bytes, table_index: int | None = None, *, profile: str |
     unlifted = {u['rom_offset'] for f in functions for u in f.unlifted}
     unknown = {offset for f in functions for span in f.unknown_spans
                for offset in range(span['rom_offset'], span['rom_offset'] + span['size'])}
-    classified = {offset for f in functions for span in f.classified_spans if not span['reachable']
-                  for offset in range(span['rom_offset'], span['rom_offset'] + span['size'])}
+    classified, unreachable = ({offset for f in functions for span in f.classified_spans
+                                if not span['reachable'] and (span['classification'] in CODE_SPANS) is code
+                                for offset in range(span['rom_offset'], span['rom_offset'] + span['size'])}
+                               for code in (False, True))
     decoded = {offset for f in functions for source in f.instructions
                for offset in range(source.rom_offset, source.rom_offset + source.size)}
-    classified -= decoded
-    unknown -= classified | decoded
-    payload = {offset for f in functions for span in f.classified_spans
+    unreachable -= decoded
+    classified -= decoded | unreachable
+    unknown -= classified | decoded | unreachable
+    payload = {offset for f in functions for span in f.classified_spans if 'payload' in span
                for offset in range(span['payload']['rom_offset'],
                                    span['payload']['rom_offset'] + span['payload']['size'])}
-    program.coverage = dict(classified_data_bytes=len(classified),
+    program.coverage = dict(classified_data_bytes=len(classified), unreachable_code_bytes=len(unreachable),
         undecoded_payload_bytes=len(payload),
         source_instructions=len(all_sources), lifted_instructions=len(all_sources - unlifted),
         decode_errors=sum(f.coverage['decode_errors'] for f in functions), unknown_bytes=len(unknown),
         goto_fallbacks=sum(f.coverage['goto_fallbacks'] for f in functions), functions=len(functions),
         logical_table_instructions=sum(len(f.instructions) for f in functions),
         unlifted_instructions=len(unlifted))
+    if resolve_data:
+        def rom_bytes(spans: Iterable[dict]) -> set[int]:
+            return {offset for s in spans for offset in range(s['rom_offset'], s['rom_offset'] + s['size'])}
+        everything = rom_bytes(dict(f.table, rom_offset=f.table['offset']) for f in functions)
+        unread = rom_bytes(s for f in functions for s in f.unread_spans) - unknown
+        inferred = rom_bytes(r for f in functions for r in f.data_records if r['extent'] == 'inferred')
+        program.coverage.update(command_table_bytes=len(everything), undecoded_payload_bytes=len(unread),
+                                inferred_extent_bytes=len(inferred - unread - unknown),
+                                known_bytes=len(everything - unread - unknown))
     return program
 
 
@@ -1049,8 +1102,22 @@ def render_program(program: Program) -> str:
         + ('' if edge['present'] else ' (absent, skipped)') for edge in program.call_graph) + ' */')
     for function in program.functions:
         lines.extend(('', render_function(function, annotations)))
+    for table in program.invalid_tables:
+        lines.append(f'\n/* INCOMPLETE: {table["reason"]} */')
+    if program.coverage.get('command_table_bytes'):
+        known, total = program.coverage['known_bytes'], program.coverage['command_table_bytes']
+        lines.append(f'\n/* Known code and data: {known} of {total} command table bytes ({100 * known / total:.2f}%), '
+                     f'{program.coverage["inferred_extent_bytes"]} of them in arrays of inferred extent */')
     lines.append('\n/* Coverage: ' + json.dumps(program.coverage, sort_keys=True) + ' */')
     return '\n'.join(lines)
+
+
+def _rom_images(data: bytes) -> list[bytes]:
+    """Return the option ROMs to decompile: the file, or each distinct one inside a flash dump."""
+    if data[:2] == b'\x55\xaa':
+        return [data]
+    from .modern import _instances
+    return list(dict.fromkeys(image.data for _, image, _ in _instances(data))) or [data]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1083,17 +1150,22 @@ def main(argv: list[str] | None = None) -> int:
             mask, value = fact.split(':', 1)
             reads[(domain, int(address, 0))] = (int(mask, 0), int(value, 0))
         from .routine_summary import SummaryLimits
-        program = decompile_rom(args.rom.read_bytes(), args.table, profile=args.profile,
-                                symbolic_entry=args.symbolic_entry, max_symbolic_steps=args.max_symbolic_steps,
-                                explain=args.explain, explain_public_entry=args.explain_public_entry,
-                                summary_parameters=parameters if args.summary_parameter else None,
-                                summary_context=context, summary_read_constraints=reads,
-                                summary_limits=SummaryLimits(steps=args.summary_steps, paths=args.summary_paths))
-        output = json.dumps(program.to_dict(), indent=2) if args.format == 'json' else render_program(program)
+        programs = [decompile_rom(rom, args.table, profile=args.profile,
+                                  symbolic_entry=args.symbolic_entry, max_symbolic_steps=args.max_symbolic_steps,
+                                  explain=args.explain, explain_public_entry=args.explain_public_entry,
+                                  summary_parameters=parameters if args.summary_parameter else None,
+                                  summary_context=context, summary_read_constraints=reads,
+                                  summary_limits=SummaryLimits(steps=args.summary_steps, paths=args.summary_paths),
+                                  strict=False, resolve_data=True) for rom in _rom_images(args.rom.read_bytes())]
+        if args.format == 'json':
+            documents = [program.to_dict() for program in programs]
+            output = json.dumps(documents[0] if len(documents) == 1 else documents, indent=2)
+        else:
+            output = '\n\n'.join(map(render_program, programs))
     except (BiosError, OSError, ValueError) as error:
         parser.error(str(error))
     print(output)
-    return 0 if program.complete else 1
+    return 0 if all(program.complete for program in programs) else 1
 
 
 if __name__ == '__main__':

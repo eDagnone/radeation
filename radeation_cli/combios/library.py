@@ -273,7 +273,7 @@ def gaps(kinds: list) -> list[tuple[int, int]]:
 
 
 def coverage(native: Native, library: dict | None) -> list[dict]:
-    """Divide what follows the main image into regions, like combios_lift.coverage."""
+    """Divide what follows the main image into regions, like lift.coverage."""
     image, start = native.image, len(native.data)
     kinds: list[tuple[str, str] | None] = [None] * (len(image) - start)
 

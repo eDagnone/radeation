@@ -306,7 +306,7 @@ def discover(native: Native) -> tuple[list[dict], list[str]]:
     for match in I2C_LINES.finditer(data):
         if any(match.start() <= at < match.end() and _loads(native, at) for at in native.references):
             decoder.decode('i2c_lines', match.start(), partial(_i2c_lines, count=len(match[0]) // 13))
-    # Three images have the panel list of combios_library in the first 64 KB, with addresses instead of offsets.
+    # Three images have the panel list of library.py in the first 64 KB, with addresses instead of offsets.
     at = data.find(b'2ATI\0\0')
     if at >= 0 and native.references.get(at + 4) and (panels := _panels(data, at + 4)):
         decoder.decode('panel_list', at, lambda t: (t.string('signature', 0, 4), [

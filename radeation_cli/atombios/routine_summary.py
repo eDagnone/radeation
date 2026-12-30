@@ -1288,7 +1288,7 @@ def _validate_program_sources(program: Program, rom: bytes) -> None:
                     raise ValueError('absent-table call is not backed by a zero command-directory entry')
         for span in function.classified_spans:
             offset, length = span.get('offset', -1), span.get('size', -1)
-            if (span.get('table_index') != index or offset < 6 or length < 3 or offset + length > size or
+            if (span.get('table_index') != index or offset < 6 or length < 1 or offset + length > size or
                     span.get('rom_offset') != start + offset):
                 raise ValueError('IR data span location is outside its command table')
             raw = rom[start + offset:start + offset + length]
