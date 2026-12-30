@@ -216,8 +216,8 @@ class _Explorer:
             if start + size <= self.end(start):
                 self.reads.add(Read(start - self.origin, size, stack[-1][0], instruction['offset'],
                                     state.base - self.origin, state.bounded))
-            elif self.end(start):
-                self.lost = True  # The read ends past the data.
+            elif self.end(start) or self.end(start + size - 1):
+                self.lost = True  # The read is only partly in the data.
         return self.full(state, stack, operand).extract(operand['low'], operand['bits'])
 
     def store(self, state: State, stack: tuple, operand: dict, value: Value) -> State:

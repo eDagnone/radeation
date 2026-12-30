@@ -114,11 +114,13 @@ class ShaderLimitTests(unittest.TestCase):
                 at = data.index(start) + offset
                 data[at:at + len(value)] = value
                 self.assertEqual(limits(entries(bytes(data))), [])
-        for path in (TONGA, HAWAII):  # Table 35 leaves register block 1 selected.
-            data = bytearray(path.read_bytes())
-            offset, code = _command(Image(bytes(data)), 35)
-            data[offset + len(code) - 3] = 1
-            self.assertEqual(limits(entries(bytes(data))), [])
+        for path in (TONGA, HAWAII):
+            for old, new in (('3a00005b', '3a01005b'), ('433a00', '433d00')):  # Select block 1, or jump past the reset.
+                data = bytearray(path.read_bytes())
+                offset, _ = _command(Image(bytes(data)), 35)
+                at = data.index(bytes.fromhex(old), offset, offset + 62)
+                data[at:at + len(new) // 2] = bytes.fromhex(new)
+                self.assertEqual(limits(entries(bytes(data))), [])
         for path in (TONGA, HAWAII):  # The delay is editable, and must not hide the limit.
             data = bytearray(path.read_bytes())
             data[data.index(start) + 4] += 1

@@ -22,6 +22,9 @@ SHADERS_PER_UNIT = 64
 # Table 32 of the R9 285. It reads the fused-off units of each shader engine and turns off more until PS[0][23:16] are
 # left of PS[0][31:24].
 _HARVEST = '0e88923ed77047fa342598fc65bc08622fa2d7425ee963039a8e9c9b2ac623f4'
+# Table 35 of the R9 285 and R9 290X. It runs just before the limit and selects the register block of the registers below.
+_SELECTS_BLOCK_0 = ('868b0179fa94b11813f2712ffd77d92f10a61a9b7678694cefddaa32e7ab072d',
+                    '00676ed34295a1a1b3021e3275f598809d94b281f30704ae70a082e79917fb09')
 # The start of ASIC_Init, from the parameter size in its header to a delay, which is editable. The limit follows at once.
 _START = re.escape(bytes.fromhex('0008' '02010200' '5247' '5202' '02650207' '520d' '550002' '520d' '5223' '2c250201'
                                  '3d250206' '451700' '51')) + b'.'
@@ -35,8 +38,7 @@ _DOUBLE = re.compile(_START + re.escape(bytes.fromhex(
 def append_fields(image: Image, fields: Fields) -> None:
     start, code = _command(image, 0)
     group = 'Shader limits (experimental)'
-    # Table 35 runs just before the limit. It must end by selecting register block 0, which holds the registers below.
-    if not _command(image, 35)[1].endswith(b'\x3a\x00\x00\x5b'):
+    if hashlib.sha256(_command(image, 35)[1]).hexdigest() not in _SELECTS_BLOCK_0:
         return
     match = _HARVEST_CALL.match(code, 4)
     if match and hashlib.sha256(_command(image, 32)[1]).hexdigest() == _HARVEST:
