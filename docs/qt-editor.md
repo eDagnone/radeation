@@ -52,9 +52,13 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 **Memory Channels** turns off part of the VRAM of some HD 5000 to RX 500 cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
 
+## Shader limits (experimental)
+
+**Shader Limits** appears only for a BIOS that limits the GPU at startup. The R9 285 limits its compute units, and the R9 290X limits its double precision rate. Tick a box to remove the limit. No card is known where this worked. See [shader limits](shader-limits.md) for the evidence and risks.
+
 ## Automatic edit adjustments
 
-Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
+Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel, shader limit and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
 
 - Official core and memory overclock maxima receive at least 20 percent headroom above the highest relevant dependency frequency. Existing higher maxima remain. Each limit uses only its own policy instance and clock domain, and clamps to its storage maximum.
 - Supported internal engine and memory spread-spectrum percentages become zero. Decoded engine and memory spread-spectrum capability bits also become zero. Clock IDs 1 and 2 identify memory and engine. Display and DP assignments remain unchanged.
@@ -86,7 +90,7 @@ Edit a frequency directly in its column. All states referencing the record use t
 
 ## Early fan controllers
 
-X1800 SpeedFanControl 1.1 supplies eight LM63 lookup points. The fan table uses degrees Celsius and percent. The first temperature is fixed. Duty edits round to the LM63 PWM step. **Registers** also exposes lookup hysteresis, spin-up time, duty and fast-tachometer encodings.
+SpeedFanControl 1.1 of X700 to X1950 cards supplies eight lookup points for an LM63 or LM64 fan controller. The BIOS runs it each time the card starts. Some X1300 cards have no fan program. The fan table uses degrees Celsius and percent. The first temperature is fixed on most cards. Duty edits round to the LM63 PWM step. The editor warns before it exports a ROM if your edits make the temperature or duty fall from one point to the next. **Registers** also exposes lookup hysteresis, spin-up time, duty and fast-tachometer encodings.
 
 On supported HD2400 and HD2600 images, SpeedFanControl 1.2 exposes eight temperatures and eight raw PWM values. PWM values use controller counts. **Registers** also exposes duty, spin-up, mode, ramp and hysteresis fields. The decoder checks the command layout before exposing these controls.
 

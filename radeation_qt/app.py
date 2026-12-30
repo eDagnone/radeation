@@ -11,13 +11,14 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
 
 from radeation_cli.mach64 import memory_pll
 
-from .document import EditorDocument, FieldBinding, curves
+from .document import EditorDocument, FieldBinding, curves, fan_curve_falls
 from .display import DisplayPage
 from .tweaks import TweaksPage
 from .timing_matrix import timing_page, timing_records
 from .curve_table import CurveTable
 from .memory_channels import MemoryChannelsPage
 from .memory_pll import MemoryPllPage
+from .shader_limits import ShaderLimitsPage, document_limits
 from .widgets import FieldModel, LazyPage, LazyTabs, Spreadsheet, HIGHLIGHT, HIGHLIGHT_TEXT
 
 
@@ -91,6 +92,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(LazyPage(document, partial(DisplayPage, document)), 'Display Timings')
         self.tabs.addTab(LazyPage(document, partial(TweaksPage, document)), 'Tweaks')
         self.tabs.addTab(LazyPage(document, partial(MemoryChannelsPage, document)), 'Memory Channels')
+        if document_limits(document):
+            self.tabs.addTab(LazyPage(document, partial(ShaderLimitsPage, document)), 'Shader Limits (experimental)')
         # Few of these images have decoded PowerPlay data, but most have memory timings.
         empty = (document.data.get('bios', {}).get('display_only', False)
                  and not curves(document) and not timing_records(document))
@@ -98,7 +101,7 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(2 if empty else 0)
         info = QTextEdit()
         info.setReadOnly(True)
-        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock and fan limits on Navi 10 (RX 5700 series). Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display, memory channel and Mac driver edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Tweaks switches these on or off. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
+        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock and fan limits on Navi 10 (RX 5700 series). Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display, memory channel, shader limit and Mac driver edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Tweaks switches these on or off. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
         self.tabs.addTab(info, 'BIOS details / help')
         document.listeners.append(self.refresh)
         self.refresh()
@@ -215,7 +218,10 @@ class MainWindow(QMainWindow):
             self.document.redo()
 
     def save(self, rom: bool) -> None:
-        if not self.document:
+        if not self.document or rom and fan_curve_falls(self.document) and QMessageBox.warning(
+                self, 'Fan curve falls', 'Your edits make the temperature or duty fall from one fan point to the next. '
+                'The fan may slow down as the card gets hotter.\n\nExport anyway?',
+                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
             return
         suffix = '.edited.rom' if rom else '.edited.json'
         initial = self.document.source_path.with_suffix(suffix) if self.document.source_path else Path('bios' + suffix)

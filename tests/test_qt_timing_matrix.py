@@ -67,8 +67,9 @@ class TimingMatrixTests(unittest.TestCase):
                 self.assertTrue(window.open_path(path))
                 self.assertTrue(window.tabs.isTabEnabled(0))
                 self.assertEqual(window.tabs.currentIndex(), 0)
-                self.assertEqual(window.curve_tabs.tabText(0), 'Memory timings')
-                model = window.curve_tabs.widget(0).findChild(QTableView).model()
+                tabs = [window.curve_tabs.tabText(i) for i in range(window.curve_tabs.count())]
+                self.assertIn(tabs, (['Memory timings'], ['Values', 'Memory timings']))  # Values holds the fan curve.
+                model = window.curve_tabs.widget(len(tabs) - 1).findChild(QTableView).model()
                 index = model.index(0, model.names.index('tRP'))
                 before = window.document.values()
                 keys = {field.key for field in model.targets(index)}

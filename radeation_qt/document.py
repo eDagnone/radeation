@@ -120,7 +120,7 @@ CLOCK_PAIRS = {
 # Edits of these fields bring no automatic adjustments.
 PLAIN = (mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.', 'display.modes.', 'tv.',
          'displays/tv/', 'other/tv_standard/', 'displays/support/tv', 'other/multimedia_config_info_table/',
-         'features.tv_enabled', 'features.vivo_enabled')
+         'features.tv_enabled', 'features.vivo_enabled', 'shader/')
 
 
 def _plain(keys: Iterable[str]) -> bool:
@@ -724,8 +724,18 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
     return result
 
 
+def fan_curve_falls(document: EditorDocument) -> bool:
+    """Whether edits make the temperature or duty of an early fan curve fall, or fall further, from one point to the next."""
+    for name in ('temperature', 'duty'):
+        points = [b for index in range(8) if (b := document.by_key.get(f'features.fan.{index}.{name}'))]
+        if any(a.value - b.value > max(0, a.original - b.original) for a, b in zip(points, points[1:])):
+            return True
+    return False
+
+
 def curves(document: EditorDocument) -> list[RecordTable]:
-    if document.data.get('bios', {}).get('display_only') and 'powerplay.0.sclk' not in document.by_key:
+    if (document.data.get('bios', {}).get('display_only')
+            and not document.by_key.keys() & {'powerplay.0.sclk', 'features.fan.0.duty'}):
         return []
     if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1', 'atombios-early-v1'):
         lookup = document.by_key
