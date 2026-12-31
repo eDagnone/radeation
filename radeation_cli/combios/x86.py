@@ -95,8 +95,8 @@ def decode(data: bytes | bytearray, offset: int) -> Code | None:
     def code(name: str, *operands: str | int | Memory, target: int | None = None, size: int | None = None) -> Code:
         return Code(offset, position - offset, name, operands, target, size or width, repeat)
 
-    def branch(name: str, distance: int) -> Code:
-        return code(name, target=position + distance & 0xffff)
+    def branch(name: str, distance: int, *operands: str) -> Code:
+        return code(name, *operands, target=position + distance & 0xffff)
 
     try:
         while (opcode := read(1)) in PREFIXES or opcode in (0x66, 0x67, 0xf2, 0xf3, 0xf0):
@@ -182,12 +182,14 @@ def decode(data: bytes | bytearray, offset: int) -> Code | None:
         if opcode in (0xc6, 0xc7):
             number, other = modrm(size)
             return None if number else code('mov', other, read(size), size=size)
+        if opcode == 0xc8:
+            return code('enter', read(2), read(1))
         if opcode == 0xcd:
             return code('int', read(1))
         if opcode in (0xd4, 0xd5):
             return code('aam' if opcode == 0xd4 else 'aad', read(1))
         if 0xe0 <= opcode < 0xe4:
-            return branch(('loopne', 'loope', 'loop', 'jcxz')[opcode & 3], read(1, True))
+            return branch(('loopne', 'loope', 'loop', 'jcxz')[opcode & 3], read(1, True), *['ecx'] * (address == 4))
         if opcode in (0xe4, 0xe5, 0xe6, 0xe7, 0xec, 0xed, 0xee, 0xef):
             pair = registers(size)[0], 'dx' if opcode & 8 else read(1)
             return code('out' if opcode & 2 else 'in', *(pair[::-1] if opcode & 2 else pair), size=size)
@@ -254,9 +256,14 @@ def assembly(code: Code) -> str:
     return ' '.join(filter(None, (code.repeat, code.name, ', '.join(operands))))
 
 
+def string(name: str) -> str:
+    """Return the name of a string instruction without its size, or nothing for other instructions."""
+    return name[:-1] if name[:-1] in STRINGS.values() and name != 'movsx' else ''
+
+
 def _shape(code: Code) -> tuple:
     """Return what the opcode and the mode byte decide: everything but the numbers and prefixes."""
-    segment = isinstance(code.operands[0], str) and code.name[:-1] in STRINGS.values() if code.operands else False
+    segment = isinstance(code.operands[0], str) and bool(string(code.name)) if code.operands else False
     return code.name, code.width, code.target is not None, ('ds',) if segment else tuple(
         '#' if isinstance(value, int) else (value.base, value.size) if isinstance(value, Memory) else value
         for value in code.operands)
@@ -310,12 +317,12 @@ def assemble(code: Code) -> tuple[bytes, ...]:
     if code.repeat:
         prefix = (b'\xf3' if code.repeat == 'rep' else b'\xf2') + prefix
     found = []
-    for head, address, constant in _forms(bool(memory) and memory.base.startswith('e')).get(shape, ()):
+    for head, address, constant in _forms(memory.base.startswith('e') if memory else code.operands[:1] == ('ecx',) and code.target is not None).get(shape, ()):
         sizes = len(head) - len(head.lstrip(b'\x66\x67'))
         head = head[:sizes] + prefix + head[sizes:]
         size = len(head) + address + constant
         numbers = [value for value in code.operands if isinstance(value, int)] if code.target is None else [code.target - size]
-        sizes = [constant] if len(numbers) < 2 else [constant - 2, 2]
+        sizes = [constant] if len(numbers) < 2 else [2, 1] if code.name == 'enter' else [constant - 2, 2]
         fields = [*([(memory.offset, address)] if memory else []), *(zip(numbers, sizes) if constant else ())]
         raw = head + b''.join((value & (1 << 8 * width) - 1).to_bytes(width, 'little') for value, width in fields)
         if decode(raw, 0) == replace(code, offset=0, size=size, target=code.target if code.target is None else code.target & 0xffff):

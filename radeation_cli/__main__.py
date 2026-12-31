@@ -41,6 +41,9 @@ def main(argv: Iterable[str] | None = None) -> int:
     if argv and argv[0] == 'combios':
         from .combios.cli import cli
         return cli(argv[1:], atomic_write)
+    if argv and argv[0] == 'atombios':
+        from .atombios.cli import cli
+        return cli(argv[1:], atomic_write)
     parser = argparse.ArgumentParser(description='Read and edit ATOM BIOS files through JSON')
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('export', 'import'):
@@ -57,6 +60,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                              help='ISO local datetime for an ATOMBIOS compatibility save')
     commands.add_parser('powerplay', help='Read or edit PowerPlay JSON; run powerplay for usage')
     commands.add_parser('combios', help='Decompile or compile COMBIOS images; run combios --help for usage')
+    commands.add_parser('atombios', help='Compile ATOMBIOS images; run atombios --help for usage')
     inspect = commands.add_parser('inspect', help='List ROM headers and data/command table locations')
     inspect.add_argument('input', type=Path)
     table = commands.add_parser('extract-table')

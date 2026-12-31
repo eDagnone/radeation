@@ -65,6 +65,7 @@ class ImageTests(FixtureTests):
                 result, notes = modes.add_modes(data, [modes.parse_mode('1920x1080')], [8, 32])
                 self.assertEqual(sum(result[:result[2] * 512]) % 256, 0)
                 self.assertEqual('grew' in ' '.join(notes), len(result) != len(data))
+                self.assertIn(' moved from ', ' '.join(notes))
                 old, new = ({table['name']: table['fields'] for table in decompile(image)['tables']} for image in (data, result))
                 rows = [[field['value'] for field in new['vbe_modes'] if field['name'] == column] for column in ('columns', 'depth')]
                 self.assertEqual([row[-2:] for row in rows], [[240, 240], [2, 6]])

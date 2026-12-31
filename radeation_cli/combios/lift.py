@@ -73,7 +73,7 @@ def routine_names(native: Native) -> dict[int, str]:
         names[start] = (f'{helper.name}_{start:04x}' if used[helper.name] > 1 else helper.name) if helper \
             else f'sub_{start:04x}'
     names[3] = 'startup'
-    entry = native.word(native.word(0x48) + 8)
+    entry = native.word(native.word(0x48) + native.INT10)
     names[entry] = 'int10'
 
     def table(at: int) -> list[tuple[int, int]]:
@@ -266,8 +266,8 @@ class Lifter:
             return f'interrupt({values[0]}' + (f', ax = {ax:#06x}' if ax is not None else
                                                f', ah = {ah:#04x}' if ah is not None else '') + ');'
         if name in ('loop', 'loope', 'loopne', 'jcxz'):
-            extra = {'loope': ' && zero', 'loopne': ' && !zero'}.get(name, '')
-            return f'if ({"cx == 0" if name == "jcxz" else "--cx != 0" + extra}) goto {self.where(code.target)};'
+            extra, count = {'loope': ' && zero', 'loopne': ' && !zero'}.get(name, ''), (values or ['cx'])[0]
+            return f'if ({f"{count} == 0" if name == "jcxz" else f"--{count} != 0{extra}"}) goto {self.where(code.target)};'
         if name in x86.JUMPS:
             if code.offset in self.labels:
                 previous = None

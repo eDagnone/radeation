@@ -148,7 +148,7 @@ python -m radeation_cli combios add-mode input.rom output.rom 1920x1080 1600x900
 - If the free space is too small, the image grows, usually by 4 KB or more, up to 64 KB. The command says so. The flash chip of the card has to be large enough.
 - Modes above 165 MHz need a VGA monitor, because single-link DVI cannot transfer them. The command says that too.
 
-The command [tests the new image in an emulator](#test-an-image-in-an-emulator), and writes it only if there is no problem. `--untested` skips the test. `add-mode` has its own checks for the tables that it moves, so it does not print the numbers that `compile` would list.
+The command [tests the new image in an emulator](#test-an-image-in-an-emulator), and writes it only if there is no problem. `--untested` skips the test. `add-mode` has its own checks for the tables that it moves, so it prints what moved, but not the numbers that `compile` would list.
 
 ## Test an image in an emulator
 

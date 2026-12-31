@@ -1,7 +1,7 @@
 """Add VBE display modes to a COMBIOS image. docs/combios.md describes the tables."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 import re
 
@@ -76,28 +76,28 @@ def _cvt(width: int, height: int, refresh: int, reduced: bool = False) -> tuple:
     return int(clock * 4) * 25, h_total, start, h_width, v_total, height + 3, v_width, '+-' if reduced else '-+'
 
 
-def parse_mode(text: str) -> Mode:
+def parse_mode(text: str, largest: tuple[int, int] = (2040, 1536)) -> Mode:
     match = re.fullmatch(r'(\d{3,4})x(\d{3,4})(?:@(\d{2,3}))?', text)
     if not match:
         raise BiosError(f'{text!r} is not a mode. Write it like 1920x1080 or 1920x1080@60')
     width, height, refresh = int(match[1]), int(match[2]), int(match[3] or 60)
     if width % 8:
         raise BiosError(f'{text}: the width has to be a multiple of 8, such as {width // 8 * 8}')
-    if not 640 <= width <= 2040 or not 350 <= height <= 1536:
-        raise BiosError(f'{text}: the size has to be between 640x350 and 2040x1536')
+    if not 640 <= width <= largest[0] or not 350 <= height <= largest[1]:
+        raise BiosError(f'{text}: the size has to be between 640x350 and {largest[0]}x{largest[1]}')
     if not 50 <= refresh <= 200:
         raise BiosError(f'{text}: the refresh rate has to be between 50 and 200 Hz')
     return timing(width, height, refresh)
 
 
-def parse_depths(text: str) -> list[int]:
+def parse_depths(text: str, known: Collection[int] = DEPTHS) -> list[int]:
     depths = sorted({int(value) if value.strip().isdigit() else -1 for value in text.split(',')})
-    if not set(depths) <= DEPTHS.keys():
-        raise BiosError(f'{text!r}: the color depths are ' + ', '.join(map(str, DEPTHS)))
+    if not set(depths) <= set(known):
+        raise BiosError(f'{text!r}: the color depths are ' + ', '.join(map(str, known)))
     return depths
 
 
-def check_modes(old: bytes, new: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(DEPTHS)) -> Report:
+def check_modes(old: bytes, new: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(DEPTHS), compare: Callable = compare) -> Report:
     """Compare an image with its original in the emulator, and check that it has the wanted modes with their exact timing."""
     report = compare(old, new)
     if report.problems:
@@ -174,10 +174,8 @@ def add_modes(data: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(
         if mode.clock > DVI_CLOCK:
             notes.append(f'{mode} needs more than the 165 MHz of single-link DVI. Use a VGA monitor')
     _resize(source, len(modes))
-    result, size = _compile(source.text)
-    if size:
-        notes.append(f'The image grew to {size // 1024} KB. Check that the flash chip of the card has this size')
-    return result, notes
+    result, compiled = _compile(source.text)
+    return result, notes + compiled
 
 
 def _add(source: _Source, mode: Mode, depths: Sequence[int]) -> list[int]:
@@ -272,12 +270,16 @@ def _resize(source: _Source, added: int) -> None:
                 raise BiosError(f'This can be the address of a mode table: {line.strip()}')
 
 
-def _compile(text: str) -> tuple[bytes, int]:
-    """Compile a source. Make the image larger if its free space is too small, and return the new size then."""
+def _compile(text: str, compile_source: Callable = compile_source) -> tuple[bytes, list[str]]:
+    """Compile a source. Make the image larger if its free space is too small. Return the image, and notes about its layout."""
     size = declared = int(re.search(r'(?m)^size (\w+);', text)[1], 0)
     while True:
         try:
-            return compile_source(text)[0], size if size != declared else 0
+            result, notes = compile_source(text)
+            notes = [note for note in notes if ' moved ' in note and not note.startswith(' ')]
+            if size != declared:
+                notes.append(f'The image grew to {size // 1024} KB. Check that the flash chip of the card has this size')
+            return result, notes
         except BiosError as error:
             if 'largest free space' not in str(error):
                 raise
