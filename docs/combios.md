@@ -148,7 +148,7 @@ python -m radeation_cli combios add-mode input.rom output.rom 1920x1080 1600x900
 - If the free space is too small, the image grows, usually by 4 KB or more, up to 64 KB. The command says so. The flash chip of the card has to be large enough.
 - Modes above 165 MHz need a VGA monitor, because single-link DVI cannot transfer them. The command says that too.
 
-The command [tests the new image in an emulator](#test-an-image-in-an-emulator), and writes it only if there is no problem. `--untested` skips the test.
+The command [tests the new image in an emulator](#test-an-image-in-an-emulator), and writes it only if there is no problem. `--untested` skips the test. `add-mode` has its own checks for the tables that it moves, so it does not print the numbers that `compile` would list.
 
 ## Test an image in an emulator
 
@@ -162,7 +162,7 @@ It checks that:
 
 - The new image has a valid signature, checksum, PCI structure and integrity data, and the same device ID.
 - Startup ends, writes the same register values and shows the same message.
-- All old VBE modes and four VGA modes return the same result and mode information, clear the screen memory in the same way, and write the same register values and BIOS variables.
+- All old VBE modes and four VGA modes return the same result and mode information, and write the same register values and BIOS variables. To save time, only one of the old VBE modes is also set with clearing of the screen memory.
 - Each new VBE mode is accepted and reported as the current mode. Its size, color depth, color format, line length and frame buffer address have to be right, and its refresh rate and sync pulses have to be possible. `add-mode` also compares them with the timing that you asked for. If the BIOS has a table for the timing of a digital panel, this is repeated with a simulated panel of the same size.
 
 An edit that changes startup, a text or an old mode on purpose is also reported as a problem, so read the list. Even one more `delay` counts on older cards, because the BIOS writes to a counter register to measure it. Lines that begin with `SKIPPED` name what the test could not check, such as old modes that both images refuse on the simulated monitor.

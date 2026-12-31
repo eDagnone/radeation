@@ -403,7 +403,7 @@ def _panel(timing: Timing) -> bytes:
 
 def check_image(old: bytes, new: bytes) -> list[str]:
     """Check what a system looks at before it runs an image."""
-    if new[:2] != b'\x55\xaa' or not new[2]:
+    if new[:2] != b'\x55\xaa' or not any(new[2:3]):
         return ['The image does not start with 55 AA and its size, so no system runs it']
     problems, size = [], new[2] * 512
     before, pci = (int.from_bytes(data[0x18:0x1a], 'little') for data in (old, new))

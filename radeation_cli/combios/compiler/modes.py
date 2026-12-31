@@ -11,22 +11,16 @@ from .source import compile_source, write
 
 DEPTHS = {8: 2, 15: 3, 16: 4, 24: 5, 32: 6}  # Bits per pixel, and their number in the BIOS
 DVI_CLOCK = 16500  # 10 kHz. The limit of a single link
-# Timings of VESA (DMT) and CEA: pixel clock in 10 kHz, then total, sync start and sync width of a line and a picture,
-# then the sync polarities.
+# Timings of VESA (DMT) and CEA that differ from the CVT formula: pixel clock in 10 kHz, then total, sync start and sync
+# width of a line and a picture, then the sync polarities.
 STANDARD = {
     (848, 480, 60): (3375, 1088, 864, 112, 517, 486, 8, '++'),
     (1280, 720, 60): (7425, 1650, 1390, 40, 750, 725, 5, '++'),
-    (1280, 768, 60): (7950, 1664, 1344, 128, 798, 771, 7, '-+'),
-    (1280, 800, 60): (8350, 1680, 1352, 128, 831, 803, 6, '-+'),
     (1280, 960, 60): (10800, 1800, 1376, 112, 1000, 961, 3, '++'),
     (1360, 768, 60): (8550, 1792, 1424, 112, 795, 771, 6, '++'),
-    (1400, 1050, 60): (12175, 1864, 1488, 144, 1089, 1053, 4, '-+'),
-    (1440, 900, 60): (10650, 1904, 1520, 152, 934, 903, 6, '-+'),
     (1600, 900, 60): (10800, 1800, 1624, 80, 1000, 901, 3, '++'),
     (1600, 1200, 60): (16200, 2160, 1664, 192, 1250, 1201, 3, '++'),
-    (1680, 1050, 60): (14625, 2240, 1784, 176, 1089, 1053, 6, '-+'),
     (1920, 1080, 60): (14850, 2200, 2008, 44, 1125, 1084, 5, '++'),
-    (1920, 1200, 60): (15400, 2080, 1968, 32, 1235, 1203, 6, '+-'),
 }
 
 
@@ -165,7 +159,8 @@ class _Source:
 def add_modes(data: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(DEPTHS)) -> tuple[bytes, list[str]]:
     """Return an image with more VBE modes, and notes about them."""
     source, notes = _Source(data), []
-    resolutions = {(row['columns'] * 8, _height(source, row)) for row in source.rows}
+    heights = dict(zip(source.values('crtc', 'mode'), source.values('crtc', 'v_active')))
+    resolutions = {(row['columns'] * 8, heights.get(row['crtc_mode'], -1) + 1) for row in source.rows}
     limit = max(source.values('pll_info', 'pixel_pll_maximum'))
     for mode in modes:
         if (mode.width, mode.height) in resolutions:
@@ -183,12 +178,6 @@ def add_modes(data: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(
     if size:
         notes.append(f'The image grew to {size // 1024} KB. Check that the flash chip of the card has this size')
     return result, notes
-
-
-def _height(source: _Source, row: dict[str, int]) -> int:
-    """Return the height of a mode, from its CRTC row."""
-    heights = dict(zip(source.values('crtc', 'mode'), source.values('crtc', 'v_active')))
-    return heights.get(row['crtc_mode'], -1) + 1
 
 
 def _add(source: _Source, mode: Mode, depths: Sequence[int]) -> list[int]:
