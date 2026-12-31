@@ -47,6 +47,7 @@ class ImageTests(FixtureTests):
                 rom = _Rom(result)
                 self.assertEqual(sum(result[:rom.size]) % 256, 0)
                 self.assertEqual('grew' in ' '.join(notes), len(result) != len(data))
+                self.assertIn(' moved from ', ' '.join(notes))
                 (old_timings, old_lut), (timings, lut) = rows(data), rows(result)
                 self.assertEqual((len(timings), len(lut)), (len(old_timings) + 1, len(old_lut) + 2))
                 timing = next(row for row in timings if row not in old_timings)

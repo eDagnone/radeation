@@ -304,10 +304,10 @@ class _Writer(combios._Writer):
                 self.schema = schema_for(self.data)['fields']
             except (BiosError, KeyError, ValueError):
                 self.schema = []
-        sizes, found = {'u8': 1, 'u16': 2, 'u32': 4, 'bits': 4}, {}
+        sizes, found = {'u8': 1, 'u16': 2, 'u32': 4}, {}
         for field in self.schema:
-            size = field.get('bits', 0) // 8 if field['kind'] == 'bits' and field.get('bits', 0) >= 8 else sizes.get(field['kind'], 0)
-            if size and field['kind'] != 'bits' and start + 4 <= field['offset'] <= end - size:
+            size = sizes.get(field['kind'], 0)
+            if size and start + 4 <= field['offset'] <= end - size:
                 found.setdefault(field['offset'], (size, field))
         last = 0
         for at, (size, field) in sorted(found.items()):

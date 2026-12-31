@@ -1032,7 +1032,8 @@ class _Compiler:
             if item.name not in self.packed and self.placed[item.name] != item.address:
                 self.notes += self.describe(item)
         if self.packed:
-            self.notes.append(f'{len(self.packed)} other tables moved closer together to make space')
+            self.notes.append(f'{len(self.packed)} other tables moved closer together to make space. '
+                              'Numbers that can be their old addresses are not listed')
         self.notes += [f'{item.name} is new, at {self.placed[item.name]:#06x} ({self.offsets[item.name][-1]} bytes)'
                        for item in self.items if item.address is None]
         if hashlib.sha256(result).hexdigest() == self.options.get('unchanged'):

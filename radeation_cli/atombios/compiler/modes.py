@@ -107,10 +107,8 @@ def add_modes(data: bytes, modes: Sequence[Mode], depths: Sequence[int]) -> tupl
             notes.append('The BIOS showed no resolution that needs more than 135 MHz on a digital monitor. The limit is now 165 MHz')
         if mode.clock > DVI_CLOCK:
             notes.append(f'{mode} needs more than the 165 MHz of single-link DVI and HDMI. Use dual-link DVI, DisplayPort or VGA')
-    result, size = combios._compile(source.text, compile_source)
-    if size:
-        notes.append(f'The image grew to {size // 1024} KB. Check that the flash chip of the card has this size')
-    return result, notes
+    result, compiled = combios._compile(source.text, compile_source)
+    return result, notes + compiled
 
 
 def _timing_row(mode: Mode, number: int, revision: int) -> dict[str, tuple[int, int]]:

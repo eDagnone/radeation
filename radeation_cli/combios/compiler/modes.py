@@ -174,10 +174,8 @@ def add_modes(data: bytes, modes: Sequence[Mode], depths: Sequence[int] = tuple(
         if mode.clock > DVI_CLOCK:
             notes.append(f'{mode} needs more than the 165 MHz of single-link DVI. Use a VGA monitor')
     _resize(source, len(modes))
-    result, size = _compile(source.text)
-    if size:
-        notes.append(f'The image grew to {size // 1024} KB. Check that the flash chip of the card has this size')
-    return result, notes
+    result, compiled = _compile(source.text)
+    return result, notes + compiled
 
 
 def _add(source: _Source, mode: Mode, depths: Sequence[int]) -> list[int]:
@@ -272,12 +270,16 @@ def _resize(source: _Source, added: int) -> None:
                 raise BiosError(f'This can be the address of a mode table: {line.strip()}')
 
 
-def _compile(text: str, compile_source: Callable = compile_source) -> tuple[bytes, int]:
-    """Compile a source. Make the image larger if its free space is too small, and return the new size then."""
+def _compile(text: str, compile_source: Callable = compile_source) -> tuple[bytes, list[str]]:
+    """Compile a source. Make the image larger if its free space is too small. Return the image, and notes about its layout."""
     size = declared = int(re.search(r'(?m)^size (\w+);', text)[1], 0)
     while True:
         try:
-            return compile_source(text)[0], size if size != declared else 0
+            result, notes = compile_source(text)
+            notes = [note for note in notes if ' moved ' in note and not note.startswith(' ')]
+            if size != declared:
+                notes.append(f'The image grew to {size // 1024} KB. Check that the flash chip of the card has this size')
+            return result, notes
         except BiosError as error:
             if 'largest free space' not in str(error):
                 raise

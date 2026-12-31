@@ -77,7 +77,7 @@ Some rules:
 
 A changed part stays at its address if it fits. Otherwise the compiler moves it to free space and updates every `&name`, call and branch. It prints what moved, what it updated, and which plain numbers could be an address in the old place.
 
-Tables and command tables that move also free their old place. If no gap is large enough, the compiler closes the small gaps between all tables, which gives about 100 to 170 bytes. It says how many tables moved.
+Tables and command tables that move also free their old place. If no gap is large enough, the compiler closes the small gaps between all tables, which gives about 100 to 170 bytes. It says how many tables moved, but does not list the numbers that could be their old addresses. `add-mode` prints what moved too.
 
 `data` parts that follow each other move as one block, because the code can read past the end of one into the next. Such a block needs more free space than the part that you changed.
 
