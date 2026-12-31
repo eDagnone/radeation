@@ -2,14 +2,16 @@
 import importlib.util
 import os
 from pathlib import Path
+import tempfile
 import unittest
+from unittest import mock
 
 try:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-    from PySide6.QtCore import QEventLoop
+    from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop
     from PySide6.QtWidgets import QApplication
     from radeation_qt.app import MainWindow
-    from radeation_qt.emulator_test import DIFFERENT, DIGEST, SAME, EmulatorTest
+    from radeation_qt.emulator_test import DIFFERENT, INTEGRITY, SAME, EmulatorTest
 except ModuleNotFoundError as error:
     if not (error.name or '').startswith('PySide6'):
         raise
@@ -36,12 +38,17 @@ class EmulatorTestTests(unittest.TestCase):
         dialog = EmulatorTest(window.document, window.bios_kind, window)
         loop = QEventLoop()
         dialog.process.finished.connect(loop.quit)
-        loop.exec()
-        folder = Path(dialog.folder.path())
-        dialog.close()
-        dialog.folder.remove()
+        dialog.process.errorOccurred.connect(loop.quit)
+        if dialog.process.state() != dialog.process.ProcessState.NotRunning:
+            loop.exec()
+        folder, text = Path(dialog.folder.path()), (dialog.summary.text(), dialog.details.toPlainText())
+        self.assertTrue(folder.exists())
+        self.assertTrue(dialog.progress.isHidden())
+        dialog.reject()
         self.assertFalse(folder.exists())
-        return dialog.summary.text(), dialog.details.toPlainText()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        self.assertEqual(window.findChildren(EmulatorTest), [])
+        return text
 
     def test_button_needs_an_edit_and_a_supported_card(self) -> None:
         window = self.window('13832.rom')
@@ -61,7 +68,7 @@ class EmulatorTestTests(unittest.TestCase):
         for name, key, summary, expected in (
                 ('13832.rom', 'memory.timings.tras', DIFFERENT, 'Startup writes other register values: 1 of 1135, in mmio 0x144'),
                 ('13832.rom', 'overdrive.1.mclk', SAME, 'Startup writes the same 1135 register values'),
-                ('HD7770.Asus.2048.130410.rom', 'pp/clocks/1/VDDC', SAME, DIGEST)):
+                ('HD7770.Asus.2048.130410.rom', 'pp/clocks/1/VDDC', SAME, INTEGRITY)):
             with self.subTest(name=name, key=key):
                 window = self.window(name)
                 window.document.set_values({key: window.document.by_key[key].value - 1}, adjust=False)
@@ -76,6 +83,21 @@ class EmulatorTestTests(unittest.TestCase):
         self.assertTrue(dialog.process.waitForStarted())
         dialog.reject()
         self.assertEqual(dialog.process.state(), dialog.process.ProcessState.NotRunning)
+
+    @unittest.skipIf(os.name == 'nt', 'The stand-in is a shell script')
+    def test_failures(self) -> None:
+        window = self.window('13832.rom')
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / 'python'
+            for script, expected in ((None, ''), ('echo "ok       Startup"; echo broken >&2; exit 1', 'broken'), ('exit 0', '')):
+                with self.subTest(script=script), mock.patch('sys.executable', str(program)):
+                    if script:
+                        program.write_text(f'#!/bin/sh\n{script}\n')
+                        program.chmod(0o755)
+                    summary, details = self.result(window)
+                    self.assertEqual(summary, 'The test did not work.')
+                    self.assertIn(expected, details)
+                    self.assertTrue(details)
 
     @unittest.skipIf(HAS_UNICORN, 'Only without Unicorn')
     def test_without_unicorn(self) -> None:

@@ -65,9 +65,9 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 - **These modes are different** is normal for edits of display timings.
 - No difference does not mean that an edit is safe. The test does not run what the driver does later, such as changing clocks, voltages, memory timings or fan speeds, and it cannot tell if a setting is stable.
 
-For the HD 2000 and later, a note says that the digest in the image is out of date. The editor only updates the checksum of these images.
+For the HD 2000 and later, a note says that the integrity data in the image is out of date. The editor only updates the checksum byte of these images, which the system BIOS checks.
 
-See the details for [COMBIOS](combios.md#test-an-image-in-an-emulator) and [ATOMBIOS](atombios.md#test-an-image-in-an-emulator) images. The launchers install Unicorn, the processor emulator that this needs. There is no version of it for Python for ARM on Windows.
+See the details for [COMBIOS](combios.md#test-an-image-in-an-emulator) and [ATOMBIOS](atombios.md#test-an-image-in-an-emulator) images. The launchers install Unicorn, the processor emulator that this needs. If that fails, the editor still opens, and the next start tries again. There is no version of it for Python for ARM on Windows.
 
 ## Automatic edit adjustments
 
