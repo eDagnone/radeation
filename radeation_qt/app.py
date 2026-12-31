@@ -16,6 +16,7 @@ from .display import DisplayPage
 from .tweaks import TweaksPage
 from .timing_matrix import timing_page, timing_records
 from .curve_table import CurveTable
+from .emulator_test import EmulatorTest, bios_kind
 from .memory_channels import MemoryChannelsPage
 from .memory_pll import MemoryPllPage
 from .shader_limits import ShaderLimitsPage, document_limits
@@ -33,7 +34,7 @@ class RegisterModel(FieldModel):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.document = None
+        self.document = self.bios_kind = None
         self.setWindowTitle('Radeation BIOS Editor')
         self.resize(1280, 820)
         self.tabs = QTabWidget()
@@ -47,7 +48,7 @@ class MainWindow(QMainWindow):
                 ('Save JSON as…', lambda: self.save(False), QKeySequence.SaveAs),
                 ('Export ROM as…', lambda: self.save(True), None),
                 ('Undo', self.undo, QKeySequence.Undo), ('Redo', self.redo, QKeySequence.Redo),
-                ('Review changes', self.review, None)]:
+                ('Review changes', self.review, None), ('Test in emulator', self.test, None)]:
             action = QAction(title, self)
             action.triggered.connect(callback)
             if shortcut:
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         if self.document:
             self.document.listeners.clear()  # They keep the old pages and document alive.
         self.document = document
+        self.bios_kind = bios_kind(document.original_rom)
         self.tabs = LazyTabs()
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -216,6 +218,10 @@ class MainWindow(QMainWindow):
                 self.tabs.setCurrentIndex(selected)
                 old.deleteLater()
             count = len(self.document.changes())
+            self.actions['Test in emulator'].setEnabled(bool(self.bios_kind and count))
+            self.actions['Test in emulator'].setToolTip(
+                'Only for cards from the Radeon 7200 on' if not self.bios_kind else
+                'Compare startup and display modes with the source BIOS' if count else 'Nothing is changed')
             self.setWindowTitle(f"{'* ' if self.document.dirty else ''}{self.document.source_path.name if self.document.source_path else 'BIOS'} — Radeation BIOS Editor")
             self.statusBar().showMessage(f'{count} changed fields · {self.document.data.get("format")} · source preserved')
 
@@ -243,6 +249,12 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage('Saved ' + ' and '.join(map(str, files)))
         except Exception as error:
             QMessageBox.critical(self, 'Save failed', str(error))
+
+    def test(self) -> None:
+        try:
+            EmulatorTest(self.document, self.bios_kind, self).exec()
+        except Exception as error:
+            QMessageBox.critical(self, 'Test failed', str(error))
 
     def review(self) -> None:
         if not self.document:

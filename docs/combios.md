@@ -152,7 +152,7 @@ The command [tests the new image in an emulator](#test-an-image-in-an-emulator),
 
 ## Test an image in an emulator
 
-`test` runs the original and the changed image on a model of a Radeon and compares them. It needs `pip install unicorn`, and takes from a few seconds to a few minutes.
+`test` runs the original and the changed image on a model of a Radeon and compares them. It needs `pip install unicorn`, unless you use the launchers, and takes from a few seconds to a few minutes. The [editor](qt-editor.md#test-in-emulator) has a button for it.
 
 ```sh
 python -m radeation_cli combios test original.rom changed.rom

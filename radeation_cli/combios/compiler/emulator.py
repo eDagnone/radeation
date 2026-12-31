@@ -412,6 +412,7 @@ class Report:
     timings: dict[int, tuple[Timing, int]] = field(default_factory=dict)  # Of the new modes, with their color depth
 
 
+STALE = 'The integrity data does not match the image'
 VGA_MODES = (0x03, 0x12, 0x13, 0x6a)
 
 
@@ -460,6 +461,16 @@ def check_image(old: bytes, new: bytes) -> list[str]:
     return problems
 
 
+def _difference(old: list[tuple[str, int, int]], new: list[tuple[str, int, int]]) -> str:
+    """Describe how the register writes of two images differ."""
+    if [write[:2] for write in old] != [write[:2] for write in new]:
+        at = next((at for at, writes in enumerate(zip(old, new)) if writes[0][:2] != writes[1][:2]), min(len(old), len(new)))
+        return f'{len(new)} writes instead of {len(old)}. The order is different from number {at + 1} on'
+    changed = [f'{name} {index:#x}' for (name, index, value), other in zip(old, new) if value != other[2]]
+    places = list(dict.fromkeys(changed))
+    return f'{len(changed)} of {len(old)}, in {", ".join(places[:8])}' + (f' and {len(places) - 8} more registers' if len(places) > 8 else '')
+
+
 def compare(old: bytes, new: bytes) -> Report:
     """Start both images, set every mode, and report each difference."""
     from ..decompile import decompile
@@ -476,7 +487,7 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
         return Report(problems)
     before, after = card(old), card(new)
     if new != old and not after.intact(old, new):  # Systems run it anyway.
-        report.problems.append('The integrity data does not match the image')
+        report.problems.append(STALE)
     try:
         before.start()
     except BiosError as error:
@@ -487,7 +498,7 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
         report.problems.append(f'Startup fails: {error}')
         return report
     if before.log != after.log:
-        report.problems.append('Startup writes other register values')
+        report.problems.append(f'Startup writes other register values: {_difference(before.log, after.log)}')
     else:
         report.passed.append(f'Startup writes the same {len(before.log)} register values')
     if before.cpu.mem_read(0xb8000, 4000) != after.cpu.mem_read(0xb8000, 4000):
@@ -497,11 +508,11 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
 
     for card in (before, after):
         card.connect(CRT)
-    failed, changed, refused = [], [], []
+    failed, changed, refused, broken = [], [], [], []
     for mode in VGA_MODES:
         results = [_run(card, card.int10, mode) for card in (before, after)]
         if results[0][1:] != results[1][1:]:
-            changed.append(mode)
+            (broken if isinstance(results[1][0], BiosError) and not isinstance(results[0][0], BiosError) else changed).append(mode)
         elif isinstance(results[0][0], BiosError):
             failed.append(mode)
     try:
@@ -515,7 +526,7 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
         report.problems.append('VBE modes are missing: ' + ', '.join(f'{mode:#x}' for mode in missing))
     if repeated := sorted({mode for mode in new_modes if new_modes.count(mode) > old_modes.count(mode) and new_modes.count(mode) > 1}):
         report.problems.append('VBE modes are listed twice: ' + ', '.join(f'{mode:#x}' for mode in repeated))
-    common, broken, linear = [mode for mode in dict.fromkeys(old_modes) if mode in new_modes], 0, []
+    common, crashed, linear = [mode for mode in dict.fromkeys(old_modes) if mode in new_modes], 0, []
     for mode in common:
         results = []
         for card in (before, after):
@@ -527,15 +538,15 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
         errors = [[call[0] for call in calls if isinstance(call[0], BiosError)] for calls in results]
         crashes = [any(not isinstance(error, Refused) for error in found) for found in errors]
         if [call[1:] for call in results[0]] != [call[1:] for call in results[1]]:
-            changed.append(mode)
+            (broken if errors[1] and not errors[0] else changed).append(mode)
         elif crashes[0]:
             failed.append(mode)
         elif errors[0] or results[0][2][0] & 0x1ff != mode:
             refused.append(mode)
         elif _linear(results[0][0][0]):
             linear.append(mode)
-        broken += crashes[1] and not crashes[0]
-        if broken == 3:  # Each one takes long.
+        crashed += crashes[1] and not crashes[0]
+        if crashed == 3:  # Each one takes long.
             report.problems.append('Several VBE modes crash or do not end. The test stopped')
             return report
 
@@ -551,6 +562,8 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
     def names(modes: list[int]) -> str:
         return ', '.join(f'{mode:#x}' for mode in modes)
 
+    if broken:
+        report.problems.append(f'These modes no longer work: {names(broken)}')
     if changed:
         report.problems.append(f'These modes are different: {names(changed)}')
     if failed:
@@ -559,7 +572,7 @@ def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Repo
         report.unchecked.append(f'Both images refuse these old VBE modes on the simulated monitor: {names(refused)}')
     if len(refused) == len(common):
         report.problems.append('No old VBE mode works in the emulator, so the test means nothing')
-    if not changed and not failed:
+    if not broken and not changed and not failed:
         report.passed.append(f'{len(common) - len(refused)} old VBE modes and {len(VGA_MODES)} VGA modes work and write the same '
                              'register values')
 

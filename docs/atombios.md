@@ -158,7 +158,7 @@ You can do the same in the source. For 1920x1080 at 60 Hz with 32 bits per pixel
 
 ## Test an image in an emulator
 
-`test` runs the original and the changed image on a model of the card and compares them. It needs `pip install unicorn`, and usually takes less than a minute.
+`test` runs the original and the changed image on a model of the card and compares them. It needs `pip install unicorn`, unless you use the launchers, and usually takes less than a minute. The [editor](qt-editor.md#test-in-emulator) has a button for it.
 
 ```sh
 python -m radeation_cli atombios test original.rom changed.rom
