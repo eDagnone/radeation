@@ -1,14 +1,11 @@
 """COMBIOS initialization stream decoder; all offsets are ROM file offsets."""
 from __future__ import annotations
 
-from collections.abc import Sequence
-import argparse
 from dataclasses import asdict, dataclass
 import hashlib
 import json
 from pathlib import Path
 import re
-import sys
 
 from ..binary import BiosError
 from ..gcn import pci_images
@@ -316,30 +313,3 @@ def disassemble(data: bytes, *, native_code: bool = False) -> dict:
     if native_code:
         result['native'] = Lifter(native, scripts).routines()
     return result
-
-
-def cli(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('disasm', 'decompile'))
-    parser.add_argument('input', type=Path)
-    parser.add_argument('--json', action='store_true')
-    parser.add_argument('--native', action='store_true', help='also list the x86 code of the BIOS')
-    args = parser.parse_args(argv)
-    try:
-        data = args.input.read_bytes()
-        from .decompile import decompile, format_disassembly, format_decompilation
-        if args.operation == 'decompile':
-            result = decompile(data, native_code=args.native)
-            rendered = format_decompilation(result)
-        else:
-            result = disassemble(data, native_code=args.native)
-            rendered = format_disassembly(result)
-        print(json.dumps(result, indent=2) if args.json else rendered)
-        return 0
-    except (BiosError, OSError) as error:
-        print(f'combios: {error}', file=sys.stderr)
-        return 1
-
-
-if __name__ == '__main__':
-    sys.exit(cli())

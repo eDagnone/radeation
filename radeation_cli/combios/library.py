@@ -254,7 +254,7 @@ def spans(native: Native, library: dict | None) -> list[tuple[int, int, str, str
             trailer = script['kind'] == 'ram' and native.semantics['ram_trailer'] is not None
             result.append((script['offset'], script['end'], 'script', prefix + script['name']))
             result.append((script['end'], script['end'] + trailer, 'script', prefix + script['name']))
-            if native.image[script['end']] == 0 and script['end'] + 1 in starts:
+            if native.image[script['end']:script['end'] + 1] == b'\0' and script['end'] + 1 in starts:
                 result.append((script['end'], script['end'] + 1, 'padding', ''))
     return result
 

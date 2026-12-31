@@ -1,7 +1,9 @@
-"""Decoder for the 16-bit x86 code in video BIOSes. It covers the instructions that their code uses."""
+"""Decoder and assembler for the 16-bit x86 code in video BIOSes. They cover the instructions that their code uses."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from functools import lru_cache
 
 REG8 = ('al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh')
 REG16 = ('ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di')
@@ -142,7 +144,7 @@ def decode(data: bytes | bytearray, offset: int) -> Code | None:
                         *(pair[::-1] if opcode >= 0x8a else pair), size=size)
         if opcode in (0x8c, 0x8e):
             number, other = modrm(2)
-            if number > 5:
+            if number > 5 or opcode == 0x8e and number == 1:  # CS
                 return None
             pair = other, SEGMENTS[number]
             return code('mov', *(pair[::-1] if opcode == 0x8e else pair), size=2)
@@ -213,7 +215,7 @@ def decode(data: bytes | bytearray, offset: int) -> Code | None:
                 value = read(1)
                 width = 4
                 pair = REG32[value & 7], f'cr{value >> 3 & 7}'
-                return code('mov', *(pair[::-1] if opcode == 0x22 else pair)) if value >> 6 == 3 else None
+                return code('mov', *(pair[::-1] if opcode == 0x22 else pair)) if value >> 6 == 3 and value >> 3 & 7 in (0, 2, 3, 4) else None
             if 0x80 <= opcode < 0x90:
                 return branch('j' + CONDITIONS[opcode & 15], read(width, True))
             if opcode in (0xa0, 0xa1, 0xa8, 0xa9):
@@ -250,3 +252,74 @@ def text(value: str | int | Memory) -> str:
 def assembly(code: Code) -> str:
     operands = [text(value) for value in code.operands] + ([f'{code.target:#06x}'] if code.target is not None else [])
     return ' '.join(filter(None, (code.repeat, code.name, ', '.join(operands))))
+
+
+def _shape(code: Code) -> tuple:
+    """Return what the opcode and the mode byte decide: everything but the numbers and prefixes."""
+    segment = isinstance(code.operands[0], str) and code.name[:-1] in STRINGS.values() if code.operands else False
+    return code.name, code.width, code.target is not None, ('ds',) if segment else tuple(
+        '#' if isinstance(value, int) else (value.base, value.size) if isinstance(value, Memory) else value
+        for value in code.operands)
+
+
+@lru_cache(maxsize=2)
+def _forms(wide: bool = False) -> dict[tuple, list[tuple[bytes, int, int]]]:
+    """Run the decoder on every opcode. Return the first bytes, address size and constant size for each shape.
+
+    `wide` selects 32-bit addresses. Those with an index register are not supported.
+    """
+    zeros, forms = bytes(12), defaultdict(list)
+    opcodes = [bytes([value]) for value in range(256)
+               if value not in PREFIXES and value not in (0x0f, 0x66, 0x67, 0x82, 0xf0, 0xf2, 0xf3)]  # 82h equals 80h.
+    for head in (address + width + opcode for address in ([b'\x67'] if wide else [b'']) for width in (b'', b'\x66')
+                 for opcode in (*opcodes, *(b'\x0f' + bytes([value]) for value in range(256)))):
+        opcode = head[-1] if head[-2:-1] != b'\x0f' else 0
+        plain, other = decode(head + zeros, 0), decode(head + b'\xc0' + zeros, 0)
+        if plain and other and _shape(plain) == _shape(other):  # There is no mode byte.
+            address = 2 + 2 * wide if opcode & 0xfc == 0xa0 else 0
+            forms[_shape(plain)].append((head, address, plain.size - len(head) - address))
+            continue
+        for mode in range(256):
+            code, number = decode(head + bytes([mode]) + zeros, 0), mode >> 3 & 7
+            # Other numbers for SHL and TEST, which assemblers do not use.
+            if wide and (mode >> 6 == 3 or mode & 7 == 4):
+                continue
+            if code and not (opcode in (0xc0, 0xc1, 0xd0, 0xd1, 0xd2, 0xd3) and number == 6
+                             or opcode in (0xf6, 0xf7) and number == 1):
+                address = (4 if mode & 7 == 5 else 0, 1, 4)[mode >> 6] if wide else (2 if mode & 7 == 6 else 0, 1, 2, 0)[mode >> 6]
+                forms[_shape(code)].append((head + bytes([mode]), address, code.size - len(head) - 1 - address))
+    return forms
+
+
+@lru_cache(maxsize=1 << 16)
+def assemble(code: Code) -> tuple[bytes, ...]:
+    """Return the encodings of an instruction at offset 0, with the one that ATI's assembler chose first.
+
+    The decoder checks every result. The size of the instruction is ignored.
+    """
+    memory = next((value for value in code.operands if isinstance(value, Memory)), None)
+    shape, prefix, segment, default = _shape(code), b'', None, 'ds'
+    if memory:
+        segment, default = memory.segment, 'ss' if memory.base.startswith(('bp', 'ebp', 'esp')) else 'ds'
+    elif shape[3] == ('ds',) and code.name not in ('push', 'pop'):
+        segment = code.operands[0]
+    if segment and segment not in SEGMENTS:
+        return ()
+    if segment and segment != default:
+        prefix = bytes([next(value for value, name in PREFIXES.items() if name == segment)])
+    if code.repeat:
+        prefix = (b'\xf3' if code.repeat == 'rep' else b'\xf2') + prefix
+    found = []
+    for head, address, constant in _forms(bool(memory) and memory.base.startswith('e')).get(shape, ()):
+        sizes = len(head) - len(head.lstrip(b'\x66\x67'))
+        head = head[:sizes] + prefix + head[sizes:]
+        size = len(head) + address + constant
+        numbers = [value for value in code.operands if isinstance(value, int)] if code.target is None else [code.target - size]
+        sizes = [constant] if len(numbers) < 2 else [constant - 2, 2]
+        fields = [*([(memory.offset, address)] if memory else []), *(zip(numbers, sizes) if constant else ())]
+        raw = head + b''.join((value & (1 << 8 * width) - 1).to_bytes(width, 'little') for value, width in fields)
+        if decode(raw, 0) == replace(code, offset=0, size=size, target=code.target if code.target is None else code.target & 0xffff):
+            found.append(raw)
+    # The assembler picked the form with the register first, except when it compared bytes.
+    reverse = -1 if code.name == 'cmp' and code.width == 1 else 1
+    return tuple(sorted(found, key=lambda raw: (len(raw), [-reverse * value for value in raw])))

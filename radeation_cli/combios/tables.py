@@ -160,6 +160,8 @@ def _vbe_modes(t: _Table) -> None:
         t.add('columns', at + 7, 1, lambda value: f'{value * 8} pixels')
         t.add('character_height', at + 8, 1)
         at += 9
+    if mode == 0xffff:
+        t.add('end', at, 2)
 
 
 def _pmid(t: _Table) -> None:
