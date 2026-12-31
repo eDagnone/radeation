@@ -196,9 +196,13 @@ class CorpusTests(unittest.TestCase):
     def test_other_segments_keep_their_addresses(self) -> None:
         at = int(re.search(r'table text_modes @ (\w+)', self.source)[1], 0)
         body = ''.join(f'  {line};\n' for line in ('ax = 0xb800', 'ds = ax', f'si = {at:#x}', 'al = u8 ds:[si]', f'dx = {at:#x}', 'bx = dx',
-                                                  'al = u8 cs:[bx]', f'si = {at:#x}', 'al = u8 cs:[si]'))
+                                                  'al = u8 cs:[bx]', f'si = {at:#x}', 'al = u8 cs:[si]',
+                                                  # The segment can come after the number, or after a check of its value.
+                                                  f'bx = {at:#x}', 'ax = 0xa000', 'es = ax', 'al = u8 es:[bx]',
+                                                  f'di = {at:#x}', 'ax = 0xa000', 'ax |= ax', 'es = ax', 'al = u8 es:[di]'))
         source = write(compile_source(insert(self.source, 'code startup', '  goto code_0666;', body))[0])
-        self.assertEqual(source.count(f'  si = {at:#x};\n'), 1)
+        for register in ('si', 'bx', 'di'):
+            self.assertEqual(source.count(f'  {register} = {at:#x};\n'), 1, register)
         self.assertIn('  si = &text_modes;\n  al = u8 cs:[si];\n', source)
         _, notes = compile_source(insert(source, 'table text_modes', '}', '  u8 x = 0;\n'))
         self.assertRegex('\n'.join(notes), f'line .*: si = {at:#x}\n(?s:.*)line .*: dx = {at:#x}')

@@ -55,8 +55,10 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
 
     used = any(accessed(register, operand.segment) for operand in operands if isinstance(operand, Memory) and name != 'lea'
                for register in _bases(operand))
-    used |= kind in ('movs', 'cmps', 'lods', 'outs') and accessed('si', operands[0] if operands else 'ds')
-    used |= kind in ('movs', 'cmps', 'stos', 'scas', 'ins') and accessed('di', 'es')
+    string = kind in ('movs', 'cmps', 'lods', 'outs', 'stos', 'scas', 'ins')
+    if string:
+        used |= kind in ('movs', 'cmps', 'lods', 'outs') and accessed('si', operands[0] if operands else 'ds')
+        used |= kind in ('movs', 'cmps', 'stos', 'scas', 'ins') and accessed('di', 'es')
     used |= name == 'int' and accessed('bp', 'es')  # INT 10h writes the text at ES:BP.
     used |= name in ('jmp', 'call') and bool(operands) and value(operands[0]) == ADDRESS
 
@@ -91,7 +93,10 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
     elif name in ('add', 'sub', 'inc', 'dec') and isinstance(operands[0], str):  # The sum with a distance is an address too.
         if value(operands[0]) != ADDRESS:
             put(operands[0], ADDRESS if name == 'add' and value(operands[1]) == ADDRESS else None)
-    else:
+    elif string:  # SI and DI only move on.
+        for register in ('ax',) * (kind == 'lods') + ('cx',) * bool(code.repeat):
+            put(register, None)
+    elif not (name in ('or', 'and') and operands[0] == operands[1]):
         for register in written(code):
             put(register, None)
     return (frozenset(values.items()), stack), used
@@ -208,7 +213,8 @@ class Pointers:
                 continue
             seen.add(item)
             # A large number is not an address of anything else, unless the segment is known to be another.
-            possible = [name for name in SEGMENTS if large and name != 'ss']
+            others = self.states.get(at, EMPTY)[0]
+            possible = [name for name in SEGMENTS if large and name != 'ss' and (name, OTHER) not in others]
             after, used = _after(state, code, possible)
             after = frozenset(item for item in after[0] if item[1] != OTHER or item[0] in SEGMENTS), after[1]
             if code.name == 'mov' and isinstance(code.operands[0], Memory) and isinstance(code.operands[1], str) \
