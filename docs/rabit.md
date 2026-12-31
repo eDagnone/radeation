@@ -110,6 +110,8 @@ The output ends with the share of command table bytes that are known code or dat
 - **No instruction reads** marks leftover data, such as unused record members. It does not count as known.
 - Code that no path reaches is listed separately. In damaged dumps, so is code that follows destroyed bytes. The exit status is 1 when any instruction is lost.
 
+To change the command tables, [write the image as source code](atombios.md).
+
 ## Scope
 
 Hardware access, real-time register writes and flashing are outside this editor. Other early images require matching validated layouts.

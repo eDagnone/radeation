@@ -6,7 +6,9 @@ display, memory chips or analog parts, so it finds broken code and wrong setting
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from functools import partial
 
 from ...binary import BiosError
 from ...rabit_integrity import checksums_match, stored_key
@@ -23,6 +25,7 @@ STACK = 0x7000
 BUFFER = 0x5000  # Segment for the results of VBE calls
 INSTRUCTIONS = 100_000_000  # Startup needs up to 60 million.
 CRT, DVI = 0x02, 0x08  # Monitors in the BIOS scratch registers
+SINGLE_LINK = 165  # MHz. DVI needs a second link above it.
 POST_DIVIDERS = {0: 1, 1: 2, 2: 4, 3: 8, 4: 3, 5: 16, 6: 6, 7: 12}
 REFERENCE = 2700  # 10 kHz. All known COMBIOS cards have a 27 MHz crystal.
 
@@ -30,10 +33,11 @@ MM_INDEX, MM_DATA, CLOCK_INDEX, CLOCK_DATA = 0x0, 0x4, 0x8, 0xc
 SCRATCH_4, SCRATCH_5 = 0x20, 0x24
 VIP_DATA, MEM_STATUS, GUI_STATUS = 0x84, 0x150, 0xe40
 MC_INDEX, MC_DATA = 0x1f8, 0x1fc
+BEAM = 0x5c
 GENERAL, H_TOTAL, H_SYNC, V_TOTAL, V_SYNC, PITCH = 0x50, 0x200, 0x204, 0x208, 0x20c, 0x22c  # CRT controller
 PINS = 0x1b4
 GPIO = (0x60, 0x64, 0x68, 0x6c)
-PIXEL_FORMATS = {8: 2, 15: 3, 16: 4, 24: 5, 32: 6}
+PIXEL_FORMATS = {2: 8, 3: 15, 4: 16, 5: 24, 6: 32}
 KEEP = 0x8000  # Asks the BIOS to not clear the memory.
 SUCCESS = 0x4f  # AX after a VBE call
 VGA_INDEXES = (0x3c4, 0x3ce, 0x3d4)
@@ -45,11 +49,15 @@ COLORS = {8: (4, '000000000000'), 15: (6, '050a05050500'), 16: (6, '050b06050500
 
 
 class Card:
-    """A Radeon with an image in its ROM, and the parts of a PC that the BIOS uses."""
+    """A Radeon with an image in its ROM, and the parts of a PC that the BIOS uses.
 
-    def __init__(self, data: bytes) -> None:
+    `buffer` is the place in the image where the BIOS keeps the timing of a digital panel. Some images have none.
+    """
+
+    def __init__(self, data: bytes, buffer: int | None = None) -> None:
         if Uc is None:
             raise BiosError('The emulator needs Unicorn. Install it with: pip install unicorn')
+        self.buffer = buffer
         self.cpu = cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x110000)
         cpu.mem_write(0xc0000, data[:loaded_size(data)].ljust(0x10000, b'\xff'))
@@ -76,7 +84,7 @@ class Card:
         self.vga: dict[tuple[int, int], int] = {}
         self.vga_index: dict[int, int] = {}
         self.attribute_data = False
-        self.reads, self.timer, self.timer_high = 0, 0xffff, False
+        self.reads, self.beam, self.timer, self.timer_high = 0, 0, 0xffff, False
         self.log: list[tuple[str, int, int]] = []
         self.fault = ''
         cpu.hook_add(UC_HOOK_INSN, self._in, None, 1, 0, x86_const.UC_X86_INS_IN)
@@ -103,8 +111,9 @@ class Card:
             return self.registers[address] | 0xf  # All channels are ready.
         if address == PINS:
             return 0xffffffff  # Nothing pulls the pins of the board down.
-        if address == 0x5c:
-            return self.reads * 9  # The position of the beam
+        if address == BEAM:
+            self.beam += 9
+            return self.beam  # Its position on the screen
         if address == 0xf00:
             return int.from_bytes(self.config[:4], 'little')
         value = self.registers[address]
@@ -281,10 +290,27 @@ class Card:
 
     # ---- What the BIOS did ----
 
+    @staticmethod
+    def intact(old: bytes, new: bytes) -> bool:
+        """Check the integrity data of a changed image."""
+        return checksums_match(new) and bool(stored_key(new) or not stored_key(old))
+
     def connect(self, monitor: int) -> None:
         """Mark a monitor as found and in use, as the BIOS does at startup."""
         self.registers[SCRATCH_4] = monitor << 24 | monitor << 16 | monitor  # Old cards use the third byte.
         self.registers[SCRATCH_5] = monitor << 24
+
+    def panel_only(self, mode: int) -> Timing | None:
+        """Return the timing of a new mode if only a monitor with this resolution can show it."""
+        return None
+
+    def panel(self, timing: Timing) -> Card | None:
+        """Return the card with a digital panel, if the emulator knows how to connect one to it."""
+        if self.buffer is None:
+            return None
+        self.cpu.mem_write(0xc0000 + self.buffer, _panel(timing))
+        self.connect(DVI)
+        return self
 
     def vbe_modes(self) -> list[int]:
         self.controller_information()
@@ -324,10 +350,21 @@ class Card:
     def screen(self) -> bytes:
         return bytes(self.cpu.mem_read(SCREEN, 0x20000))
 
+    def spoil(self) -> None:
+        """Put something into the memory of the screen, which setting a mode should clear."""
+        self.cpu.mem_write(SCREEN, b'X' * 0x10000)
+
+    def cleared(self, size: int) -> bool:
+        return not any(self.screen()[:0x10000])
+
     def state(self) -> tuple:
         """Return what the last call wrote, and the variables of the BIOS."""
         # The address of the save table at 0x4a8 can change. Its segment cannot.
         return tuple(self.log), bytes(self.cpu.mem_read(0x449, 0x5f)), bytes(self.cpu.mem_read(0x4aa, 2))
+
+    def scanout(self) -> tuple[int, int | None]:
+        """Return how many pixels of the memory make a line, and the bits of a pixel."""
+        return (self.registers[PITCH] & 0x7ff) * 8, PIXEL_FORMATS.get(self.registers[GENERAL] >> 8 & 15)
 
     def timing(self) -> Timing:
         """Return the picture that the CRT controller makes."""
@@ -416,7 +453,7 @@ def check_image(old: bytes, new: bytes) -> list[str]:
     if old[before:before + 4] == b'PCIR' and any(new[pci + at:pci + end] != old[before + at:before + end] for at, end in ((0, 16), (20, 22))):
         problems.append('The PCI data structure has another device ID, class, length or code type')
     sizes = [(data[2], int.from_bytes(data[at + 16:at + 18], 'little')) for data, at in ((old, before), (new, pci))]
-    if sizes[1][1] * 512 > len(new) or not sizes[1][1]:
+    if sizes[1][1] != sizes[0][1] and not 0 < sizes[1][1] * 512 <= len(new):
         problems.append(f'The PCI data structure has a wrong image size: {sizes[1][1] * 512:#x}')
     if sizes[0][0] == sizes[0][1] and sizes[1][0] != sizes[1][1]:
         problems.append('The sizes in rom_header and pci_data are different')
@@ -427,13 +464,19 @@ def compare(old: bytes, new: bytes) -> Report:
     """Start both images, set every mode, and report each difference."""
     from ..decompile import decompile
     from ..scripts import discover
-    report = Report()
     discover(old)  # It raises an error for another kind of file.
+    buffer = next((table['offset'] for table in decompile(new)['tables'] if table['name'] == 'panel_timing_buffer'), None) \
+        if Uc is not None and not check_image(old, new) else None
+    return compare_cards(old, new, partial(Card, buffer=buffer))
+
+
+def compare_cards(old: bytes, new: bytes, card: Callable[[bytes], Card]) -> Report:
+    report = Report()
     if Uc is not None and (problems := check_image(old, new)):
         return Report(problems)
-    if new != old and not (checksums_match(new) and (stored_key(new) or not stored_key(old))):  # Systems run it anyway.
+    before, after = card(old), card(new)
+    if new != old and not after.intact(old, new):  # Systems run it anyway.
         report.problems.append('The integrity data does not match the image')
-    before, after = Card(old), Card(new)
     try:
         before.start()
     except BiosError as error:
@@ -500,7 +543,7 @@ def compare(old: bytes, new: bytes) -> Report:
     if linear:
         results = []
         for card in (before, after):
-            card.cpu.mem_write(SCREEN, b'X' * 0x10000)
+            card.spoil()
             results.append((_run(card, card.set_mode, linear[-1], 0x4000)[1:], card.screen()))
         if results[0] != results[1]:
             report.problems.append(f'Setting mode {linear[-1]:#x} leaves other data in the screen memory')
@@ -520,28 +563,30 @@ def compare(old: bytes, new: bytes) -> Report:
         report.passed.append(f'{len(common) - len(refused)} old VBE modes and {len(VGA_MODES)} VGA modes work and write the same '
                              'register values')
 
-    # Find the place for the timing of a digital panel. Some images have none.
-    buffer = next((table['offset'] for table in decompile(new)['tables'] if table['name'] == 'panel_timing_buffer'), None)
     for mode in new_modes:
         if mode in old_modes:
             continue
         try:
-            timing, depth = report.timings[mode] = _check_new_mode(after, mode)
-            text = f'{timing}, {depth} bpp'
-            if buffer is not None:
-                after.cpu.mem_write(0xc0000 + buffer, _panel(timing))
-                after.connect(DVI)
+            wanted = after.panel_only(mode)
+            timing, depth = report.timings[mode] = (wanted, 0) if wanted else _check_new_mode(after, mode)
+            where = ''
+            if panel := after.panel(timing):
                 try:
-                    other = _check_new_mode(after, mode)[0]
-                    # The code for panels can pick another clock divider.
+                    other, depth = _check_new_mode(panel, mode)
+                    report.timings[mode] = timing, depth
+                    # The code for panels can pick another clock divider. ATOMBIOS cards can also move the sync pulses.
+                    if panel is not after:
+                        other = replace(timing, width=other.width, height=other.height, h_total=other.h_total, v_total=other.v_total, clock=other.clock)
                     if replace(other, clock=timing.clock) != timing or abs(other.clock / timing.clock - 1) > .01:
                         raise BiosError(f'it is {other} instead of {timing}, or has another sync')
+                    where = f', {"" if wanted else "also "}on a digital panel of this size'
                 except BiosError as error:
-                    raise BiosError(f'on a digital panel, {error}') from None
+                    if timing.clock <= SINGLE_LINK:
+                        raise BiosError(f'on a digital panel, {error}') from None
+                    report.unchecked.append(f'New VBE mode {mode:#x} does not work on the simulated digital panel: {error}')
                 finally:
                     after.connect(CRT)
-                text += ', also on a digital panel of this size'
-            report.passed.append(f'New VBE mode {mode:#x}: {text}')
+            report.passed.append(f'New VBE mode {mode:#x}: {timing}, {depth} bpp{where}')
         except BiosError as error:
             report.problems.append(f'New VBE mode {mode:#x}: {error}')
     return report
@@ -560,22 +605,23 @@ def _check_new_mode(card: Card, mode: int) -> tuple[Timing, int]:
     if not information[0] & 1:
         raise BiosError('the BIOS says that the card or the monitor does not support it')
     # Setting a mode normally clears the memory, with code that the comparison of the old modes skips.
-    card.cpu.mem_write(SCREEN, b'X' * 0x10000)
+    card.spoil()
     card.set_mode(mode, _linear(information))
-    if any(card.screen()[:0x10000]):
+    if not card.cleared(pitch * height):
         raise BiosError('the old picture stays in the memory')
-    timing, general = card.timing(), card.registers[GENERAL]
+    timing, (pixels, shown) = card.timing(), card.scanout()
     if (found := card.current_mode() & 0x1ff) != mode:
         raise BiosError(f'the BIOS then reports mode {found:#x}')
     if (timing.width, timing.height) != (width, height):
         raise BiosError(f'the picture is {timing.width}x{timing.height} instead of {width}x{height}')
-    if general >> 8 & 15 != PIXEL_FORMATS.get(depth):
-        raise BiosError(f'the card shows pixel format {general >> 8 & 15}, which is not {depth} bpp')
+    if depth == 16 and information[0x21] == 5:  # Some BIOSes count the unused bit.
+        depth = 15
+    if shown != depth:
+        raise BiosError(f'the card shows {shown} bpp instead of {depth}')
     if (information[0x1b], information[0x1f:0x25].hex()) != COLORS[depth]:
         raise BiosError(f'the BIOS describes other colors than those of {depth} bpp')
     if _linear(information) and information[0x28:0x2c] != FRAME_BUFFER.to_bytes(4, 'little'):
         raise BiosError('the BIOS gives a wrong address of the frame buffer')
-    pixels = (card.registers[PITCH] & 0x7ff) * 8
     if pixels < width or pixels * ((depth + 7) // 8) != pitch:
         raise BiosError(f'a line has {pitch} bytes for programs, but {pixels} pixels of {depth} bits on the card')
     if not (width <= timing.h_sync_start < timing.h_sync_start + timing.h_sync_width <= timing.h_total

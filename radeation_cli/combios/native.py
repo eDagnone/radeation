@@ -57,9 +57,9 @@ def written(code: Code) -> tuple[str, ...]:
         result += ['ax'] if code.width == 1 else ['eax', 'edx']
     if name in ('les', 'lds'):
         result.append(name[1:])
-    if name[:-1] in ('movs', 'cmps', 'stos', 'scas', 'lods', 'ins', 'outs'):
+    if kind := x86.string(name):
         result += {'lods': ['si', x86.registers(code.width)[0]], 'outs': ['si'], 'stos': ['di'], 'scas': ['di'],
-                   'ins': ['di']}.get(name[:-1], ['si', 'di'])
+                   'ins': ['di']}.get(kind, ['si', 'di'])
         if code.repeat:
             result.append('cx')
         result = [register for register in result if register not in x86.SEGMENTS]
@@ -67,7 +67,7 @@ def written(code: Code) -> tuple[str, ...]:
         result.append('cx')
     result += {'cbw': ['ah'], 'cwde': ['eax'], 'cwd': ['dx'], 'cdq': ['edx'], 'lahf': ['ah'], 'xlat': ['al'],
                'daa': ['al'], 'das': ['al'], 'aaa': ['ax'], 'aas': ['ax'], 'aam': ['ax'], 'aad': ['ax'],
-               'leave': ['bp', 'sp']}.get(name, [])
+               'leave': ['bp', 'sp'], 'enter': ['bp', 'sp']}.get(name, [])
     if name.startswith('popa') or name in ('call', 'callf', 'int'):
         result += [register for register in x86.REG32 if register != 'esp']
         if name in ('callf', 'int'):
@@ -197,6 +197,8 @@ class ScriptCall:
 
 class Native:
     """The reachable x86 code of one image."""
+    INT10 = 8  # Position in the ROM header of the address of the INT 10h code.
+    SEGMENTS = ('cs',)  # The code uses these for jump tables in the image.
 
     def __init__(self, data: bytes | bytearray) -> None:
         pcir = int.from_bytes(data[0x18:0x1a], 'little')
@@ -247,7 +249,7 @@ class Native:
 
     def _walk(self) -> None:
         self._add(3, 'entry point')
-        self._add(self.word(self.word(0x48) + 8), 'INT 10h entry of the header')
+        self._add(self.word(self.word(0x48) + self.INT10), 'INT 10h entry of the header')
         for at in (0x64, 0x68):
             if self.data[at] == 0xe9:
                 self._add(at, 'fixed entry point')
@@ -274,7 +276,7 @@ class Native:
                 if code.name in ('jmp', 'call', 'push') and target.segment == 'cs' and not target.base:
                     if self._add(self.word(target.offset), f'pointer {target.offset:#06x}'):
                         self.pointers.add(target.offset)
-                elif code.name in ('jmp', 'call') and target.segment == 'cs' and target.base:
+                elif code.name in ('jmp', 'call') and target.segment in self.SEGMENTS and target.base:
                     if table := target.offset & 0xffff or self._loaded(code, target.base):
                         self.dispatches[code.offset] = table
                         self._jump_table(table)

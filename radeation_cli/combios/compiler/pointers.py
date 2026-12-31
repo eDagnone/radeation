@@ -6,12 +6,13 @@ from collections.abc import Collection
 from functools import cached_property
 
 from ..native import Native, get, written
-from ..x86 import Code, Memory, SEGMENTS
+from ..x86 import SEGMENTS, Code, Memory, string
 
 STEPS = 4000  # Limit of instructions for each number
 DATA = 0x1000  # Offsets in the BIOS data area are smaller, and so are registers of the card.
-# The number that is followed, the segment of the image, its place in memory, and any other number
-ADDRESS, IMAGE, LINEAR, OTHER = 'address', 'image', 'linear', 'other'
+# The number that is followed, the segment of the image, its place in memory, a far pointer without its lower half, and any
+# other number
+ADDRESS, IMAGE, LINEAR, FAR, OTHER = 'address', 'image', 'linear', 'far', 'other'
 BASES = 'bx', 'si', 'di', 'bp'  # The registers that can address memory
 PUSHA = ('ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di')
 
@@ -37,7 +38,7 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
     The segment of an access is not always known. `possible` lists the segment registers for which that is enough.
     """
     values, stack = dict(state[0]), state[1]
-    name, operands, kind = code.name, code.operands, code.name[:-1]
+    name, operands, kind = code.name, code.operands, string(code.name)
 
     def value(operand: object) -> str | None:
         if not isinstance(operand, str) or code.width == 1:
@@ -55,8 +56,7 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
 
     used = any(accessed(register, operand.segment) for operand in operands if isinstance(operand, Memory) and name != 'lea'
                for register in _bases(operand))
-    string = kind in ('movs', 'cmps', 'lods', 'outs', 'stos', 'scas', 'ins')
-    if string:
+    if kind:
         used |= kind in ('movs', 'cmps', 'lods', 'outs') and accessed('si', operands[0] if operands else 'ds')
         used |= kind in ('movs', 'cmps', 'stos', 'scas', 'ins') and accessed('di', 'es')
     used |= name == 'int' and accessed('bp', 'es')  # INT 10h writes the text at ES:BP.
@@ -82,8 +82,8 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
         put(operands[0], OTHER if isinstance(operands[1], int) else value(operands[1]))
     elif name in ('xor', 'sub') and operands[0] == operands[1]:
         put(operands[0], OTHER)
-    elif name == 'shl' and operands[1] == 4 and value(operands[0]) == IMAGE:
-        put(operands[0], LINEAR)
+    elif name == 'shl' and value(operands[0]) == IMAGE and (operands[1] == 4 or operands[1] == 16 and code.width == 4):
+        put(operands[0], LINEAR if operands[1] == 4 else FAR)
     elif name == 'xchg' and isinstance(operands[0], str) and isinstance(operands[1], str):
         one, two = map(value, operands)
         put(operands[0], two)
@@ -95,8 +95,9 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
     elif name in ('add', 'sub', 'inc', 'dec') and isinstance(operands[0], str):  # The sum with a distance is an address too.
         if value(operands[0]) != ADDRESS:
             put(operands[0], ADDRESS if name == 'add' and value(operands[1]) == ADDRESS else None)
-    elif string:  # SI and DI only move on.
-        for register in ('ax',) * (kind == 'lods') + ('cx',) * bool(code.repeat):
+    elif kind:  # SI and DI only move on. DI is still an address only if it was one for the write.
+        elsewhere = kind in ('stos', 'movs') and values.get('es') != IMAGE
+        for register in ('ax',) * (kind == 'lods') + ('cx',) * bool(code.repeat) + ('di',) * elsewhere:
             put(register, None)
     elif not (name in ('or', 'and') and operands[0] == operands[1]):
         for register in written(code):
@@ -104,9 +105,22 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
     return (frozenset(values.items()), stack), used
 
 
+def _merge(one: State, two: State) -> State:
+    """Return what is true in both states. The stacks can have different lengths, but the last values are at the same place."""
+    size = min(len(one[1]), len(two[1]))
+    return one[0] & two[0], tuple(a if a == b else None for a, b in zip(one[1][len(one[1]) - size:], two[1][len(two[1]) - size:]))
+
+
 class Pointers:
+    called: dict[int, list[int]] = {}  # The routines that a call can reach through a table
+
     def __init__(self, native: Native, tables: Collection[int]) -> None:
         self.native, self.tables = native, tables
+
+    @staticmethod
+    def in_image(memory: Memory, state: State) -> bool:
+        """Check if an access is to the image, because the code cannot be sure of any segment but its own."""
+        return memory.segment == 'cs'
 
     @cached_property
     def callers(self) -> dict[int, set[int]]:
@@ -121,28 +135,35 @@ class Pointers:
                 found.setdefault(at, set()).update(ends.get(start, ()))
         return found
 
+    def following(self, state: State, code: Code) -> list[tuple[int, State]]:
+        """Return the instructions that can run next, with what is known then."""
+        if code.name != 'call':
+            after = _after(state, code)[0]
+            return [(other, after) for other in self.native.successors(code)]
+        # A routine restores the segments and the stack.
+        back = code.end, (frozenset(item for item in state[0] if item[0] in SEGMENTS), state[1])
+        return [back] if code.target is None else [back, (code.target, (state[0], ()))]
+
+    def roots(self) -> dict[int, State]:
+        """Return the code that something else than this code calls."""
+        return {start: EMPTY for start, routine in self.native.routines.items() if routine.source != 'call'}
+
     @cached_property
     def states(self) -> dict[int, State]:
         """Return what is known to hold the segment of the image before each instruction, on every path to it."""
-        native = self.native
-        states = {start: EMPTY for start, routine in native.routines.items() if routine.source != 'call'}
+        return self.find_states()
+
+    def find_states(self) -> dict[int, State]:
+        native, states = self.native, self.roots()
         todo = list(states)
         while todo:
             at = todo.pop()
-            state, code = states[at], native.code[at]
-            if code.name == 'call':  # A routine restores the segments and the stack.
-                following = [(code.end, (frozenset(item for item in state[0] if item[0] in SEGMENTS), state[1]))]
-                if code.target is not None:
-                    following.append((code.target, (state[0], ())))
-            else:
-                after = _after(state, code)[0]
-                following = [(other, after) for other in native.successors(code)]
-            for other, new in following:
+            for other, new in self.following(states[at], native.code[at]):
                 if other not in native.code:
                     continue
                 old = states.get(other)
                 if old is not None:
-                    new = old[0] & new[0], old[1] if old[1] == new[1] else ()
+                    new = _merge(old, new)
                 if new != old:
                     states[other] = new
                     todo.append(other)
@@ -188,6 +209,8 @@ class Pointers:
             return start.name == 'mov' and ('ss', IMAGE) in held
         if start.name not in ('mov', 'add'):
             return False
+        if start.name == 'mov' and (_whole(target), FAR) in held:  # The code pushes or stores both halves at once.
+            return True
         # The code loads addresses straight into a register that can address memory. In other registers, numbers such as
         # pixel clocks look the same. The compiler lists those if they matter.
         if (start.name == 'mov' or number < DATA) and target not in BASES \
@@ -214,6 +237,8 @@ class Pointers:
             if item in seen or code is None or ADDRESS not in stack and all(kind != ADDRESS for _, kind in held):
                 continue
             seen.add(item)
+            if code.name == 'shl' and code.operands[1] == 16 and code.width == 4 and (_whole(code.operands[0]), ADDRESS) in held:
+                return False  # The code clears the upper half to make the number of a register of the card larger.
             # A large number is not an address of anything else, unless the segment is known to be another.
             others = self.states.get(at, EMPTY)[0]
             possible = [name for name in SEGMENTS if large and name != 'ss' and (name, OTHER) not in others]
@@ -222,6 +247,7 @@ class Pointers:
             if code.name == 'mov' and isinstance(code.operands[0], Memory) and isinstance(code.operands[1], str) \
                     and dict(held).get(code.operands[1]) == ADDRESS:
                 used |= self._stored(code, number, dict(held))
+            used |= code.offset in self.called and {('bp', ADDRESS), ('es', IMAGE)} <= held  # Some BIOSes do INT 10h like this.
             if code.name == 'ret':
                 if not stack:
                     registers = dict(held)

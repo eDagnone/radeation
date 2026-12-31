@@ -64,7 +64,7 @@ The default `lossless` mode preserves bytes outside edited fields and required r
 .venv/bin/python -m tests test_rabit   # Run one module, class or method
 ```
 
-Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation`, `test_early_emulation` and parts of `test_combios_modes` also need `pip install unicorn` and are skipped without it.
+Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation`, `test_early_emulation` and parts of `test_combios_modes` and `test_atombios_modes` also need `pip install unicorn` and are skipped without it.
 
 ## Subsystems
 
@@ -73,6 +73,7 @@ Failures are printed in full. Many tests need the BIOS files in `bios/`, which a
 - **Firmware readers and writers** — COMBIOS, ATOMBIOS, PowerPlay, memory timings, and display tables.
 - **Decompilers** — ATOMBIOS commands and legacy COMBIOS routines.
 - **COMBIOS compiler** — [change the code, scripts and tables](docs/combios.md#edit-the-source-and-compile-it) of a Radeon 7200 to X600 BIOS, or [add display modes](docs/combios.md#add-display-modes) such as 1920x1080 and test them in an emulator.
+- **ATOMBIOS compiler** — [the same](docs/atombios.md) for the X700, X800 and later cards, with command tables as source code.
 - **Verification tools** — format checks, round-trip tests, and comparisons with other BIOS tools.
 
-See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md), [shader limits](docs/shader-limits.md) and [memory timing conversions](docs/memory-timing-conversions.md).
+See [early ATI BIOS support](docs/rabit.md), [Rage support](docs/rage.md), [support for cards before the Rage](docs/early.md), [COMBIOS analysis](docs/combios.md), [ATOMBIOS source code](docs/atombios.md), [VBE7 compatibility](docs/vbe7.md), [PowerPlay](docs/powerplay.md), [Mac compatibility](docs/mac.md), [memory channels](docs/memory-channels.md), [shader limits](docs/shader-limits.md) and [memory timing conversions](docs/memory-timing-conversions.md).
