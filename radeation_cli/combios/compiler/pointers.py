@@ -88,6 +88,8 @@ def _after(state: State, code: Code, possible: Collection[str] = ()) -> tuple[St
         one, two = map(value, operands)
         put(operands[0], two)
         put(operands[1], one)
+    elif name == 'lea':
+        put(operands[0], ADDRESS if any(values.get(register) == ADDRESS for register in _bases(operands[1])) else None)
     elif name in ('add', 'sub') and operands[0] == 'sp' and isinstance(operands[1], int):  # Space for variables
         stack = stack[:-(operands[1] // 2)] if name == 'add' else (*stack, *(None,) * (operands[1] // 2))
     elif name in ('add', 'sub', 'inc', 'dec') and isinstance(operands[0], str):  # The sum with a distance is an address too.
@@ -232,6 +234,8 @@ class Pointers:
                 elif isinstance(stack[-1], int):
                     arguments = code.operands[0] // 2 if code.operands else 0
                     todo.append((stack[-1], (held, stack[:max(len(stack) - 1 - arguments, 0)])))
+                else:
+                    used |= stack[-1] == ADDRESS
             elif code.name == 'call' and code.target is not None:
                 helper = native.helpers.get(code.target)
                 if helper and helper.name.startswith('mmio_') and ('bx', ADDRESS) in held:
