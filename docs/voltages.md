@@ -2,7 +2,13 @@
 
 What you can change depends on how the card makes its voltages. The controls of the X1600 to X1950, the regulator levels and the signed cards have not been checked on real cards. Change a voltage in small steps and measure it.
 
-In the Qt editor, all of them are under **Overclocking**. Several PowerPlay states can share one voltage, so a state shows a reference and its voltage, such as `Ref 3 · 1262.5`. Choose another reference in the state, or change the voltage of the reference for all states in the **voltage lookup** table below. The same fields are under **Registers**.
+In the Qt editor, all of them are under **Overclocking**. Several PowerPlay states can share one voltage, so a state shows the name of a level and its voltage, such as `VDDC-3 · 1262.5`. Each name has its own color, which is the same in all tables. Choose another level in the state, or change the voltage of the level for all states in the **voltage lookup** table below. The same fields are under **Registers**.
+
+`ID 0xff01` and similar values stand for a voltage that the driver sets for each chip. Type a number in mV over one to use the same voltage on all chips. Choose the ID from the list, or clear the cell, to go back to it.
+
+- On the R9 290X to RX 590, the number is the core voltage.
+- On the HD 7970, pins select one of the voltages in the list. The Linux driver takes the next one that is not lower than the number.
+- On cards with regulator levels, the number only selects a level. `1100 → VDDC-2 · 1150` means that the BIOS stores 1100 mV and the card gets the 1150 mV of VDDC-2. To get another voltage, change the level.
 
 | Cards | Control |
 | --- | --- |
@@ -34,8 +40,10 @@ The fields are `voltage/regulator_levels/<rail>_level_<n>` up to the HD 6970, an
 
 Other BIOSes of the same cards can have another regulator. The fields only appear for the ones in this table.
 
-- The PowerPlay states store the name of a level, such as 1263 mV, and the driver looks for the pins with that name. It still shows this name after a change. The lookup table lists the names. A state without a reference has a voltage that is not in this list.
-- `ID 0xff01` and `ID 0xff02` stand for a voltage that depends on the leakage of the chip. On the HD 7000 and R9 200 series, the lookup table has them too.
+- The PowerPlay states store the name of a level, such as 1263 mV, and the driver looks for the pins with that name. It still shows this name after a change. The lookup table lists the names.
+- The Linux driver takes the first level in the BIOS with at least the stored voltage. It does not accept a voltage above all levels, which the editor shows as `→ none`. At startup, the BIOS of the HD 4870 and HD 4890 rounds down instead.
+- On the ATI HD 6970, VDDCI-2 and VDDCI-3 have the same name, 1150. VDDCI-3 comes first, so VDDCI-2 is never used.
+- On the HD 7000 and R9 200 series, the lookup table also has `ID 0xff01` and `ID 0xff02`. They are only there while a clock record uses them, and a changed voltage of an ID blocks the removal of its last use.
 - Some levels have one value for chips with a certain leakage ID and one for all others. If you do not know the ID, change both.
 - On the HD 7000 and R9 200 series, levels that depend on the leakage of the chip are not here. Use [`voltage/vddc_mv`](vbe7.md) for them.
 - The HD 4890 BIOS does not say what its second regulator supplies. Its fields are `regulator_2_level_<n>`.

@@ -138,7 +138,11 @@ class MainWindow(QMainWindow):
             content.setStyleSheet('QWidget#curveContent {background:#152231}')
             content.setObjectName('curveContent')
             stack = QVBoxLayout(content)
-            stack.addWidget(QLabel('Current values on the left, change from source BIOS on the right. Double-click a writable value to edit.'))
+            hint = QLabel('Current values on the left, change from source BIOS on the right. Double-click a writable value to edit. '
+                          'Cells with the same color share a voltage.' if any(series.lookup for series in series_list) else
+                          'Current values on the left, change from source BIOS on the right. Double-click a writable value to edit.')
+            hint.setStyleSheet('color:#c3d3e3')
+            stack.addWidget(hint)
             for series in series_list:
                 title = QLabel(series.title)
                 title.setStyleSheet('color:#75dfcd; font-size:16px; font-weight:bold; padding-top:6px')

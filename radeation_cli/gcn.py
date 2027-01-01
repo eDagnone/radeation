@@ -230,7 +230,11 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     refreshed = export_document(output)
     from .atombios import regulators
     # The regulator levels follow from the raw fields of the same table, so edits to these can add or remove levels.
-    old_fields, new_fields = ([field for field in document['fields'] if not field['path'].startswith(regulators.PREFIX)]
+    # The VBE7 voltages disappear when no clock record uses their IDs.
+    paths = [{field['path'] for field in document['fields']} for document in (baseline, refreshed)]
+    optional = (paths[0] ^ paths[1]) & set(vbe7.PATHS)
+    old_fields, new_fields = ([field for field in document['fields']
+                               if not field['path'].startswith(regulators.PREFIX) and field['path'] not in optional]
                               for document in (baseline, refreshed))
     from .gcn_tables import validate_edits
     validate_edits(old_fields, new_fields)

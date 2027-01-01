@@ -6,7 +6,12 @@ from PySide6.QtWidgets import (QComboBox, QHeaderView, QMessageBox, QStyledItemD
                                QTableWidgetItem)
 
 from .clock_context import clock_record_labels
+from .document import CellName
 from .memory_pll import needs_pll_change
+
+
+# Backgrounds that show which cells use the same voltage reference, in the order of their first use
+REFERENCES = ('#7a3a2c', '#2c6540', '#5a4391', '#6f5a17', '#1d6872', '#86316a', '#35599c', '#52611c', '#8a4512', '#4d5068')
 
 
 class NameDelegate(QStyledItemDelegate):
@@ -69,6 +74,11 @@ class CurveTable(QTableWidget):
         self.setItem(row, col, item)
         return item
 
+    def mark(self, item, reference):
+        if reference:
+            colors = self.document.reference_colors
+            item.setBackground(QColor(REFERENCES[colors.setdefault(reference, len(colors)) % len(REFERENCES)]))
+
     def refresh(self):
         with QSignalBlocker(self):
             self.populate()
@@ -106,7 +116,9 @@ class CurveTable(QTableWidget):
             self.setSpan(0, col, 1, 2)
             role = roles.get(index, '')
             title = (s.columns or {}).get(index, str(index))
-            self.cell(0, col, f'{title}\n{role}' if role else title, role)
+            item = self.cell(0, col, f'{title}\n{role}' if role else title, role)
+            if s.lookup:
+                self.mark(item, title.split('\n')[0])
         for row, (label, scale, voltage, cells, trace) in enumerate(rows, 1):
             self.cell(row, 0, label)
             for i, key in enumerate(self.columns):
@@ -118,17 +130,22 @@ class CurveTable(QTableWidget):
                     continue
                 virtual = voltage and b.value >= 0xff00
                 names = trace.names(b) if trace and trace.names else {}
+                if voltage and b.original >= 0xff00 and b.original not in names:
+                    names = names | {b.original: CellName(f'ID {b.original:#x}')}  # To go back to it
                 name, default = names.get(b.value), names.get(b.original)
                 value = name.text if name else f'ID {b.value:#x}' if virtual else f'{b.value / scale:.12g}'
                 tip = (f'{b.key}\nDefault: {default.text if default else f"{b.original / scale:.12g}"}\n'
                        + ('Editable' if b.editable else b.reason))
-                if name and trace.free and not virtual:
-                    tip += f'\nThe driver looks for {b.value} mV and selects this reference.'
-                editable = b.editable and not (virtual and b.value == b.original)
-                item = self.cell(row, col, value, tip, editable)
-                if editable:
+                if name and name.note:
+                    tip += f'\n{name.note}'
+                if virtual and b.editable:
+                    tip += ('\nThe driver sets this voltage for each chip. Enter a number in mV to use the same voltage for all.')
+                item = self.cell(row, col, value, tip, b.editable)
+                if name:
+                    self.mark(item, name.reference)
+                if b.editable:
                     self.targets[row, col] = b, scale
-                    self.names[row, col] = names, trace is None or trace.free or not names
+                    self.names[row, col] = names, trace is None or trace.free or not trace.names
                 if b.automatically_changed:
                     item.setBackground(QColor('#ffe066'))
                     item.setForeground(QColor('#172637'))
@@ -173,7 +190,13 @@ class CurveTable(QTableWidget):
         names, free = self.names[item.row(), item.column()]
         text = item.text().strip()
         try:
-            named = [value for value, name in names.items() if text.lower() in (name.text.lower(), name.text.lower().split(' · ')[0])]
+            same = binding.value in names and text == names[binding.value].text
+            entries = [(value, name) for value, name in names.items() if '→' not in name.text]
+            named = ([binding.value] if same else
+                     [value for value, name in entries if text.lower() in (
+                         name.text.lower(), name.text.lower().split(' · ')[0], name.reference.lower())]
+                     or [value for value, name in entries if value < 0xff00 and name.voltage is not None
+                         and text == f'{name.voltage:g}']) if text else []
             if named:
                 raw = binding.value if binding.value in named else named[0]
             elif text and not free:

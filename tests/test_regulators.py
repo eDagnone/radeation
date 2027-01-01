@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 from radeation_cli import engine
-from radeation_cli.atombios.regulators import levels
+from radeation_cli.atombios.regulators import labels, levels
 from radeation_cli.binary import BiosError, Image
 from radeation_qt.document import EditorDocument
 
@@ -37,12 +37,13 @@ class RegulatorTests(unittest.TestCase):
         for path in find('*'):
             data = path.read_bytes()
             try:
-                found = levels(Image(data, strict=False))
+                found, names = levels(Image(data, strict=False)), labels(Image(data, strict=False))
             except BiosError:
                 continue
             cards += bool(found)
-            near = [min(abs(level.voltages[data[level.offset]] - name) for name in level.names) <= 20
-                    for level in found if level.names]
+            near = [any(abs(level.voltages[data[level.offset]] - label.voltage) <= 20
+                        for label in names[level.rail] if label.number == level.number)
+                    for level in found if level.rail in names]
             with self.subTest(path.name):
                 self.assertLessEqual(near.count(False), 2)  # Two cards have levels with another label.
         self.assertGreaterEqual(cards, 13)

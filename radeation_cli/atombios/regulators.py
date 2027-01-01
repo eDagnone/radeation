@@ -14,8 +14,14 @@ class Level(NamedTuple):
     number: int
     offset: int  # In the image, one byte
     voltages: dict[int, float]  # mV for each code from 800 to 1400 mV, and for the stored code
-    names: list[int]  # Voltages in mV that the driver expects from this level
     leakage: int | None  # The level is for chips with this leakage ID. 255 means all others.
+
+
+class Label(NamedTuple):
+    """A voltage that PowerPlay states can ask for. The driver takes the first one that is not lower than the request."""
+    voltage: int  # In mV
+    number: int  # Of the level
+    leakage_id: int | None  # PowerPlay states can use this value, such as 0xff01, for a level that depends on the chip.
 
 
 class _Chip(NamedTuple):
@@ -50,24 +56,19 @@ def _objects(raw: bytes, revision: tuple[int, int]) -> Iterator[tuple[int, int, 
         at += size
 
 
-def _names(raw: bytes, revision: tuple[int, int], at: int, end: int) -> dict[int, list[int]]:
-    """Read the voltages in mV of a GPIO object by level."""
+def _labels(raw: bytes, revision: tuple[int, int], at: int, end: int) -> list[tuple[int, int]]:
+    """Read the level and the voltage in mV of each row of a GPIO object."""
     def word(offset: int, size: int = 2) -> int:
         return int.from_bytes(raw[offset:offset + size], 'little')
 
     if revision == (3, 1):
         mask = word(at + 8, 4)
         pins = [bit for bit in range(32) if mask >> bit & 1]
-        rows = [(sum((word(row, 4) >> bit & 1) << i for i, bit in enumerate(pins)), word(row + 4))
+        return [(sum((word(row, 4) >> bit & 1) << i for i, bit in enumerate(pins)), word(row + 4))
                 for row in range(at + 12, end - 5, 6)]
-    elif revision == (1, 2):
-        rows = [(word(row), word(row + 2)) for row in range(at + 22, end - 3, 4)]
-    else:
-        rows = [(code, word(at + 18) + i * word(at + 20)) for i, code in enumerate(raw[at + 26:end])]
-    names = {}
-    for code, voltage in rows:
-        names.setdefault(code, []).append(voltage)
-    return names
+    if revision == (1, 2):
+        return [(word(row), word(row + 2)) for row in range(at + 22, end - 3, 4)]
+    return [(code, word(at + 18) + i * word(at + 20)) for i, code in enumerate(raw[at + 26:end])]
 
 
 def _blocks(raw: bytes, revision: tuple[int, int], at: int, end: int) -> Iterator[tuple[tuple[int, int], dict]]:
@@ -85,23 +86,23 @@ def _blocks(raw: bytes, revision: tuple[int, int], at: int, end: int) -> Iterato
         at += raw[at + skip - 4]
 
 
-def levels(image: Image) -> list[Level]:
+def _read(image: Image) -> tuple[list[Level], dict[str, list[Label]]]:
     table = next((item for item in image.tables if (item['kind'], item['index']) == ('data', 32)), None)
     revision = table and (table['format'], table['revision'])
     if revision not in ((1, 1), (1, 2), (3, 1)):
-        return []
+        return [], {}
     raw = image.span(table['offset'], table['size'])
-    names, chips = {}, []
+    rows, chips = {}, []
     for kind, mode, at, end in _objects(raw, revision):
         gpio = mode == 0 if revision == (3, 1) else raw[at + 2] == 0x80
         if kind in _RAILS and gpio:
-            names[_RAILS[kind]] = _names(raw, revision, at, end)
+            rows[_RAILS[kind]] = _labels(raw, revision, at, end)
         elif (kind in _RAILS and mode == 3) if revision == (3, 1) else kind == 5:
             for i, block in enumerate(_blocks(raw, revision, at, end)):
                 # The HD 4890 does not say what its second chip supplies.
-                rail = _RAILS[kind] if revision == (3, 1) else 'VDDC' if not i else 'VDDCI' if 'VDDCI' in names else 'Regulator 2'
+                rail = _RAILS[kind] if revision == (3, 1) else 'VDDC' if not i else 'VDDCI' if 'VDDCI' in rows else 'Regulator 2'
                 chips.append((rail, *block))
-    result = []
+    found, leakage_ids = [], {}
     for rail, key, registers in chips:
         chip = _CHIPS.get(key)
         if chip is None or not all(register in registers for register in chip.registers):
@@ -109,14 +110,25 @@ def levels(image: Image) -> list[Level]:
         for number, register in enumerate(chip.registers):
             for at in registers[register]:
                 value, high = raw[at], raw[at + 1] if revision != (1, 1) else 0
-                if revision == (3, 1) and high:
-                    continue  # SetVoltage replaces it with a voltage of the leakage object
+                if revision == (3, 1) and high:  # SetVoltage replaces it with a voltage of the leakage object
+                    leakage_ids[rail, number] = 0xff12 - high  # Object 17 is for 0xff01, object 16 for 0xff02.
+                    continue
                 part = raw[registers[register + 1][0]] / 256 if chip.fraction and register + 1 in registers else 0
                 voltages = {code: chip.base + chip.step * (code + part) for code in range(256)}
-                result.append(Level(rail, number, table['offset'] + at,
-                                    {code: mv for code, mv in voltages.items() if 800 <= mv <= 1400 or code == value},
-                                    names.get(rail, {}).get(number, []), high or None))
-    return result
+                found.append(Level(rail, number, table['offset'] + at,
+                                   {code: mv for code, mv in voltages.items() if 800 <= mv <= 1400 or code == value},
+                                   high or None))
+    return found, {rail: [Label(voltage, number, leakage_ids.get((rail, number))) for number, voltage in items]
+                   for rail, items in rows.items()}
+
+
+def levels(image: Image) -> list[Level]:
+    return _read(image)[0]
+
+
+def labels(image: Image) -> dict[str, list[Label]]:
+    """Return the voltages that PowerPlay states can ask for by rail, in the order of the BIOS."""
+    return _read(image)[1]
 
 
 def describe(level: Level) -> dict:
