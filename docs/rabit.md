@@ -10,7 +10,7 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 | Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
 | Radeon 9600 XT, 9800 XT and X600 | R300 and RV370 COMBIOS | [Overdrive states](combios.md#voltage-and-power-tables), plus the fan curve on the 9800 XT |
 | Mobility Radeon | COMBIOS | [PowerPlay states](combios.md#voltage-and-power-tables), including the voltage switch |
-| X700, X800, X1300, X1600, X1650, X1800 XL and GTO, X1950 GT and Pro | Early ATOMBIOS | Memory timings on most cards, [core and memory voltages](#x1800-and-x1900-voltages) on the X1800, [fan curve](qt-editor.md#early-fan-controllers), delays in commands, boot clocks with FirmwareInfo 1.4; other fields depend on the FirmwareInfo revision |
+| X700, X800, X1300, X1600, X1650, X1800 XL and GTO, X1950 GT and Pro | Early ATOMBIOS | Memory timings on most cards, [core and memory voltages](#x1800-and-x1900-voltages) on the X1800, a [possible voltage pin](voltages.md#x1600) on the X1600, [fan curve](qt-editor.md#early-fan-controllers), delays in commands, boot clocks with FirmwareInfo 1.4; other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
 
@@ -101,7 +101,7 @@ These fields select a step in the voltage tables of the BIOS. The BIOS sends the
 - Memory voltages are listed by the vendor ID that the memory reports, like the memory timings. A card uses only the ones for its own memory. If you do not know the vendor, change them all.
 - The X1800 BIOS does not give the voltages of its four memory steps, so the choices show the converter codes. The X1900 BIOS uses the same converter address, and a higher code gives a higher voltage there. In that order the steps are 3, 2, 0 and 1. Measure the voltage on the card.
 - Core steps 0 to 7 are not offered. Their codes need six bits, and the LM64 chip that sets the core voltage has [five outputs](https://www.ti.com/lit/ds/symlink/lm64.pdf). The lost bit would raise the voltage instead.
-- X1300, X1600, X1650, X1950 GT and X1950 Pro BIOSes contain the same tables, but their cards do not have these converters, so they have no voltage fields.
+- X1300, X1600, X1650, X1950 GT and X1950 Pro BIOSes contain the same tables, but their cards do not have these converters, so these tables do nothing there. The X1600 has a [possible voltage pin](voltages.md#x1600) instead.
 
 The emulated BIOS sent the changed codes to the converters after edits to an X1800 GTO, X1900 XT and X1950 XTX.
 

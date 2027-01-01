@@ -1,4 +1,4 @@
-"""Core and memory voltages of X1800 and X1900 cards."""
+"""Core and memory voltages of X1000 cards."""
 from pathlib import Path
 import unittest
 
@@ -15,6 +15,10 @@ def export(name: str) -> tuple[bytes, dict, dict[str, dict]]:
     data = (BIOS / name).read_bytes()
     document = rabit.export_document(data)
     return data, document, {field['path']: field for field in document['fields']}
+
+
+def export_data(data: bytes) -> dict[str, dict]:
+    return {field['path']: field for field in rabit.export_document(data)['fields']}
 
 
 def voltages(fields: dict[str, dict]) -> dict[str, dict]:
@@ -82,8 +86,23 @@ class EarlyVoltageTests(unittest.TestCase):
                      'ATI Radeon X1600 PRO__X1600PRO.VBI', 'ATI Radeon X1300 LE__X1300asus.VBI'):
             with self.subTest(name):
                 self.assertEqual(voltages(export(name)[2]), {})
+            self.assertEqual('boot.voltage_pin' in export(name)[2], 'X1600' in name)
         # This one has a PowerPlay voltage step, which the LM64 does not limit.
         self.assertNotIn('minimum', export('X1600Pro.Palit.128.051215.rom')[2]['powerplay.0.voltage_index'])
+
+    def test_x1600_voltage_pin(self) -> None:
+        cards = sorted(path.name for path in BIOS.glob('*X1600*') if path.suffix.lower() in ('.rom', '.vbi', '.bin'))
+        self.assertGreaterEqual(len(cards), 7)
+        for name in cards:
+            with self.subTest(name):
+                data, document, fields = export(name)
+                pin = fields['boot.voltage_pin']
+                self.assertEqual(label(pin), 'High')
+                pin['value'] ^= 0x80
+                output = rabit.import_document(document)
+                self.assertEqual(data[pin['offset']] ^ output[pin['offset']], 0x80)
+                reopened = export_data(output)['boot.voltage_pin']
+                self.assertEqual(label(reopened), 'Low')
 
 
 if __name__ == '__main__':

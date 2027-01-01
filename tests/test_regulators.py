@@ -1,0 +1,82 @@
+"""Voltage levels in the regulator chips of HD 4800 to R9 200 cards."""
+from pathlib import Path
+import unittest
+
+from radeation_cli import engine
+from radeation_cli.atombios.regulators import levels
+from radeation_cli.binary import BiosError, Image
+from radeation_qt.document import EditorDocument
+
+BIOS = Path(__file__).resolve().parents[1] / 'bios'
+# The voltages that the chips give at levels 0 to 3
+CARDS = {
+    'ATI Radeon HD 4870__RV770_sapphire.rom': {'VDDC': [1100, 1162.5, 1200, 1262.5]},
+    'ATI Radeon HD 4890__ATI Radeon HD 4890.rom': {'VDDC': [925, 1050, 1187.5, 1312.5], 'Regulator 2': [1200] * 4},
+    'HD5870.Asus.1024.090914.rom': {'VDDC': [1150, 950, 1062.5, 1162.5, 1125], 'VDDCI': [1150, 1100, 1000, 950]},
+}
+
+
+def find(pattern: str) -> list[Path]:
+    return sorted(path for path in BIOS.glob(pattern) if path.suffix.lower() in ('.rom', '.bin', '.vbi'))
+
+
+@unittest.skipUnless((BIOS / 'HD5870.Asus.1024.090914.rom').exists(), 'The reference BIOS files are optional')
+class RegulatorTests(unittest.TestCase):
+
+    def test_stock_voltages(self) -> None:
+        for name, expected in CARDS.items():
+            data = (BIOS / name).read_bytes()
+            rails = {}
+            for level in levels(Image(data)):
+                rails.setdefault(level.rail, []).append(level.voltages[data[level.offset]])
+            with self.subTest(name):
+                self.assertEqual(rails, expected)
+
+    def test_voltages_match_the_labels_of_the_bios(self) -> None:
+        cards = 0
+        for path in find('*'):
+            data = path.read_bytes()
+            try:
+                found = levels(Image(data, strict=False))
+            except BiosError:
+                continue
+            cards += bool(found)
+            near = [min(abs(level.voltages[data[level.offset]] - name) for name in level.names) <= 20
+                    for level in found if level.names]
+            with self.subTest(path.name):
+                self.assertLessEqual(near.count(False), 2)  # Two cards have levels with another label.
+        self.assertGreaterEqual(cards, 13)
+
+    def test_edits_change_only_the_levels(self) -> None:
+        for name in ('ATI Radeon HD 4870__RV770_sapphire.rom', 'HD5870.Asus.1024.090914.rom',
+                     'HD6970.ATI.2048.101124.rom', 'HD7870.Sapphire.2048.original.rom', 'R9280X.Sapphire.3072.140727.rom'):
+            data = (BIOS / name).read_bytes()
+            document = EditorDocument(engine.export_document(data))
+            fields = [binding for binding in document.bindings
+                      if 'voltage/levels/' in binding.key or 'voltage/regulator_levels/' in binding.key]
+            found = levels(Image(data))
+            with self.subTest(name):
+                self.assertEqual([binding.value for binding in fields], [data[level.offset] for level in found])
+                edits = {binding.key: next(code for code in level.voltages if code != data[level.offset])
+                         for binding, level in zip(fields, found)}
+                document.set_values(edits, adjust=False)
+                output = document.build()
+                expected = bytearray(data)
+                for level, code in zip(found, edits.values()):
+                    expected[level.offset] = code
+                expected[0x21] = output[0x21]
+                self.assertEqual(output, bytes(expected))
+                self.assertEqual(sum(output[:output[2] * 512]) % 256, 0)
+                reopened = EditorDocument(engine.export_document(output))
+                self.assertEqual({key: reopened.by_key[key].value for key in edits}, edits)
+                with self.assertRaises(ValueError):
+                    document.set_values({next(iter(edits)): 255})
+
+    def test_cards_without_levels(self) -> None:
+        for name in ('RX480.MSI.8192.161128_1.rom', 'ATI Radeon X1600 PRO__X1600PRO.VBI'):
+            with self.subTest(name):
+                self.assertEqual(levels(Image((BIOS / name).read_bytes())), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

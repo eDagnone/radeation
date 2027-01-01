@@ -146,7 +146,7 @@ class BiosCliTests(unittest.TestCase):
         document = export_document(output)
         self.assertTrue(document['fields'])
         fields = [field for field in schema_for(output)['fields'] if field['path'][0] != 99]
-        self.assertTrue(all(field.get('anchor', [])[:2] == ['data', 4]
+        self.assertTrue(all(field.get('anchor', [])[:2] == ['data', 4] or field['function'] == 'Regulator levels'
                             or field.get('identification') in ('date', 1, 2, 3, 7, 9, 10, 12, 'copyright')
                             for field in fields))
         self.assertFalse(any(field.get('anchor', [])[:2] == ['command', 57] for field in fields))

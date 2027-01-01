@@ -27,7 +27,7 @@ The CLI and Qt editor use the same field permissions. The [inventory tool](../to
 | Reserved storage, conjectural MR7 locations, unknown register/access layouts | No reliable independent setting is established. Preserve the original bytes |
 | Missing tables, damaged-ROM command fields, native runtime rows outside the image | No valid writable ROM location exists under the selected parser |
 | Hardware Clock Limitation “Voltage” rows | The voltage location has not been verified for these revisions |
-| Modern firmware data, policy and memory tables | The importer has no authenticated write or redundant-slot update. The Navi 10 fields listed below are the only exception |
+| Modern firmware data, policy and memory tables | The importer has no authenticated write or redundant-slot update. The fields listed [below](#signed-cards-write-support) are the only exception |
 
 Many retained restrictions reflect missing editing support rather than immutable hardware. Removing them requires evidence for the writer and its coupled fields. A correctly encoded number alone does not establish a valid firmware update.
 
@@ -35,9 +35,9 @@ Many retained restrictions reflect missing editing support rather than immutable
 
 The [MPT manifest](../tools/gcn_oracle/mpt_field_manifest.json) records selected MorePowerTool reads and writes. The [coverage checker](../tools/gcn_oracle/check_mpt_field_coverage.py) compares them with Navi10, Vega20, Navi22 and shared Navi24 layouts. Field mappings do not establish signature authenticity or how to update a flash container.
 
-### Navi 10 write support
+### Signed cards: write support
 
-[modern_edit.py](../radeation_cli/modern_edit.py) allows the following edits on PCI device `1002:731f` (RX 5700 series) when the ROM contains one detected instance at offset zero.
+[modern_edit.py](../radeation_cli/modern_edit.py) allows the following edits on PCI device `1002:731f` (RX 5700 series), and only the voltages on `1002:73df` (RX 6700 XT) and `1002:687f` (Vega 64), when the ROM contains one detected instance at offset zero.
 
 | Area | Writable | Evidence for the field |
 | --- | --- | --- |
@@ -45,13 +45,14 @@ The [MPT manifest](../tools/gcn_oracle/mpt_field_manifest.json) records selected
 | Power and current | Socket power (AC and DC), GFX and SoC TDC | MorePowerTool writes |
 | Clocks | GFX, SoC and memory frequency entries in use, DC-mode and power-saving limits | MorePowerTool writes |
 | Fan | Start and stop temperature, minimum PWM, RPM limits, targets, zero-RPM switch | MorePowerTool writes |
-| Overdrive limits | Clock, power and fan-speed limits | MorePowerTool writes |
+| Overdrive limits | Clock, power and fan-speed limits, voltages of the curve | MorePowerTool writes |
+| Voltages | Lowest and highest GFX and SoC voltage, the four VDDCI and MVDD memory voltages. On Vega 64, the core, memory and VDDCI voltage tables | MorePowerTool writes on Navi 10 and Navi 22. On Vega 64, the [Linux structures](https://github.com/torvalds/linux/blob/v6.12/drivers/gpu/drm/amd/pm/powerplay/hwmgr/vega10_pptable.h) |
 
-Voltages, feature masks, overdrive capabilities, guard-band coefficients and thermal limits stay locked, although MorePowerTool writes some of them. PowerPlay edits also require a single decoded Navi 10 policy with an `smc_pptable` section and `pplib_pptable_id` set to zero. A nonzero ID selects the driver's table. Edits must preserve ascending frequency tables and ordered pairs such as fan stop and start temperatures. Minimum PWM cannot exceed 100 and the zero-RPM switch accepts 0 or 1.
+Feature masks, overdrive capabilities, guard-band coefficients and thermal limits stay locked, although MorePowerTool writes some of them. On Navi cards, PowerPlay edits also require a single decoded policy with an `smc_pptable` section and `pplib_pptable_id` set to zero. A nonzero ID selects the driver's table. Edits must preserve ascending frequency tables and ordered pairs such as fan stop and start temperatures. Minimum PWM cannot exceed 100 and the zero-RPM switch accepts 0 or 1. Voltages on Navi cards are stored in 0.25 mV, so `4800` means 1200 mV. They cannot be zero or exceed 1550 mV.
 
 A save changes the edited bits and the checksum byte at `0x21`. The CRC block addressed by the ROM header is not updated because its algorithm was not identified.
 
-**The image is signed.** The PSP directory entry for the signed VBIOS spans every writable field. Its RSA-2048 signature chains to AMD's root key, so Radeation cannot regenerate it. Hashing the entry does not reproduce the signed digest, so the exact coverage is unknown. Saving a ROM does not establish that a card will accept it. Radeation does not flash hardware.
+**The image is signed.** The PSP directory entry for the signed VBIOS spans every writable field. Its RSA-2048 signature chains to AMD's root key, so Radeation cannot regenerate it. Hashing the entry does not reproduce the signed digest, so the exact coverage is unknown. Saving a ROM does not establish that a card will accept it. Radeation does not flash hardware. On Linux, the PowerPlay edits also work [without a flash](voltages.md#signed-cards).
 
 Users in a [Hive OS thread](https://hiveon.com/forum/t/instructions-to-bios-mod-rx-5700-xt-on-hive-os/23707) report RX 5700 XT cards running with edited memory timings. No equivalent report was found for edited PowerPlay values. This project has not flashed a card.
 
