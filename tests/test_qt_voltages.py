@@ -128,7 +128,7 @@ class OverclockingVoltageTests(unittest.TestCase):
                 ('HD5870.Asus.1024.090914.rom', 'pp/clocks/0/VDDC', 1140, 'VDDC-3 · 1137.5'),
                 ('HD6970.ATI.2048.101124.rom', 'pp/clocks/0/VDDC', 1100, '1100 → VDDC-2 · 1150'),
                 ('HD7870.Sapphire.2048.original.rom', 'pp/clocks/0/VDDC', 900, 'VDDC-2 · 900'),
-                ('HD7970.XFX.3072.120715.rom', 'pp/clocks/0/VDDC', 1100, '1100'),
+                ('HD7970.XFX.3072.120715.rom', 'pp/clocks/0/VDDC', 1100, '1100 → 1125'),
                 ('R9290X.Asus.4096.140805.rom', 'pp/vddc_sclk_dependency/7/Voltage', 1100, '1100'),
                 ('R9380X.Asus.4096.151105.rom', 'pp/vddgfx_lookup/7/Vdd', 1100, '1100'),
                 ('RX580.Asus.8192.170328.rom', 'pp/vddc_lookup/7/Vdd', 1100, '1100')):
@@ -479,6 +479,22 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950 (video 1150)')
         self.assertIn('During video playback, the driver uses the voltage of this record.', table.item(*cell).toolTip())
 
+    def test_what_an_id_gives_follows_from_the_bytes(self) -> None:
+        document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
+        document.set_values({'voltage/vddc_boost_mv': 1150})
+        # The first level with at least 1150 mV is the one of the other ID, which still depends on the chip.
+        self.assertEqual(self.values(tables['Core / memory clock records'], 'VDDC (mV)')[0], 'ID 0xff02 · ≤ 1200')
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        document.set_values({'voltage/vddc_mv': 1154})
+        for document in (document, EditorDocument._from_rom(document.build())):
+            tables = {series.title: CurveTable(document, series) for series in curves(document)}
+            self.assertEqual(self.values(tables['Core / memory clock records'], 'VDDC (mV)')[0], 'ID 0xff01 · 1156.25')
+            self.assertEqual(self.values(tables['VDDC voltage lookup'], 'Regulator output (mV)')[3], '1154 → 1156.25')
+        document, tables = self.open('HD7970.XFX.3072.120715.rom')
+        table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
+        table.item(*cell).setText('1100')
+        self.assertEqual(self.values(table, 'VDDC (mV)')[:3], ['1100 → 1125', '850', '950 (video 1125)'])
+
     def test_any_raw_regulator_code_has_a_voltage(self) -> None:
         for code, voltage in ((78, '793.75'), (255, '1900')):
             document, tables = self.open('HD7870.Sapphire.2048.original.rom')
@@ -527,7 +543,7 @@ class OverclockingVoltageTests(unittest.TestCase):
         states = tables['Core / memory clock records']
         cell = self.row(states, 'VDDC (mV)'), 1
         states.item(*cell).setText('1100')
-        self.assertIn('1125 mV', states.item(*cell).toolTip())
+        self.assertEqual(states.item(*cell).text(), '1100 → 1125')
         self.assertIn(1175, states.names[cell][0])
 
     def test_early_cards(self) -> None:

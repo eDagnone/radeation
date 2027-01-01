@@ -208,11 +208,11 @@ class CurveTable(QTableWidget):
         names, free = self.names[item.row(), item.column()]
         text = item.text().strip()
         try:
-            same = binding.value in names and text == names[binding.value].text
+            same = [value for value, name in names.items() if text == name.text]
             entries = [(value, name._replace(text=name.text.split(' (video')[0])) for value, name in names.items() if '→' not in name.text]
-            if binding.value >= 0xff00 and text.lower() == f'id {binding.value:#x}':
-                same = True  # The name of an ID that gives another voltage is longer.
-            named = ([binding.value] if same else
+            # The name of an ID that gives another voltage is longer.
+            same = same or [value for value in names if value >= 0xff00 and text.lower() == f'id {value:#x}']
+            named = (same or
                      [value for value, name in entries if text.lower() in (
                          name.text.lower(), name.text.lower().split(' · ')[0], name.reference.lower())]
                      or [value for value, name in entries if value < 0xff00 and name.voltage is not None
