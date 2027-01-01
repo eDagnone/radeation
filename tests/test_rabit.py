@@ -119,7 +119,7 @@ class RabitTests(unittest.TestCase):
             data[offset:offset + len(payload)] = payload
             with self.subTest(offset=offset):
                 document = engine.export_document(bytes(data))
-                self.assertEqual(field(document, 'boot.sclk')['editable'], offset != 0x400)
+                self.assertEqual(field(document, 'boot.sclk')['editable'], offset == 0x100)
                 self.assertEqual(engine.import_document(document), bytes(data))
 
     def test_unknown_combios_device_keeps_clock_controls_readonly(self) -> None:

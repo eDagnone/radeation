@@ -1,4 +1,6 @@
 """Memory modules decoded from VRAM_Info 1.3, 1.4 and 2.1."""
+import contextlib
+import json
 from pathlib import Path
 import unittest
 
@@ -25,8 +27,8 @@ class LegacyMemoryTests(unittest.TestCase):
         for name in ('HD3850.RV670sapphire.bin', 'HD5870.Asus.1024.090914.rom', 'HD6970.ATI.2048.101124.rom'):
             with self.subTest(name):
                 data = rom(name)
-                places = {(field['name'].strip(), field['offset'], field['kind'])
-                          for field in timings(engine.schema_for(data))}
+                captured = json.loads((ROOT / f'radeation_cli/legacy_layouts/{name}.json').read_text())
+                places = {(field['name'].strip(), field['offset'], field['kind']) for field in timings(captured)}
                 self.assertEqual({(field['name'], field['offset'], field['kind'])
                                   for field in module_fields(Image(data)) if field['tab'] == 'MemInfo'}, places)
 
@@ -68,6 +70,20 @@ class LegacyMemoryTests(unittest.TestCase):
                 document['fields'][schema['fields'].index(found[-1])]['value'] ^= 1
                 output = engine.import_document(document)
                 self.assertEqual({i for i, (a, b) in enumerate(zip(output, data)) if a != b} - {0x21}, {found[-1]['offset']})
+
+    def test_reserved_flag_of_hd_6000_cards_is_read_only(self) -> None:
+        # Linux's atombios.h: ucFlag at offset 15 of ATOM_VRAM_MODULE_V4, ucReserve in ATOM_VRAM_MODULE_V7
+        for name, editable in (('HD5870.Asus.1024.090914.rom', True), ('HD6970.ATI.2048.101124.rom', False),
+                               ('Radeon HD 6870 (6738)__kernel-bug-attachment-124081.rom', False)):
+            if not (ROOT / 'bios' / name).exists():
+                continue
+            with self.subTest(name):
+                data = rom(name)
+                document, fields = engine.export_document(data), engine.schema_for(data)['fields']
+                field = next(field for field in timings(dict(fields=fields)) if field['name'].strip() == 'Enable/Disable Flag')
+                document['fields'][fields.index(field)]['value'] ^= 1
+                with contextlib.nullcontext() if editable else self.assertRaises(engine.BiosError):
+                    engine.import_document(document)
 
     def test_unknown_structure_adds_nothing(self) -> None:
         data = rom('ATI Radeon HD 4870__RV770_sapphire.rom')

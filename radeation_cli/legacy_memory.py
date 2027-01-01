@@ -15,6 +15,8 @@ DENSITIES = {2: '4Mx16', 3: '4Mx32', 18: '8Mx16', 19: '8Mx32', 34: '16Mx16', 35:
              50: '32Mx16', 51: '32Mx32', 65: '64Mx8', 66: '64Mx16', 67: '64Mx32',
              81: '128Mx8', 82: '128Mx16'}
 CHANNELS = {0: 'One', 1: 'Two', 2: 'Four', 3: 'Eight'}
+MODULE = 'Memory Information Block #'
+CLOCK = 'Clock dependent memory parameters adjustment for block #'
 WIDTHS = {5: '32 bit per channel', 6: '64 bit per channel'}
 
 # Name, offset, kind, then optional low bit, high bit, choices and radix.
@@ -60,6 +62,8 @@ _V4_GDDR5 = _V4_MR2 + (
     ('Write CDR bandwidth', 31, 'bits', dict(low=4, high=7)),
     ('Read CDR bandwidth', 31, 'bits', dict(low=0, high=3)),
 )
+# The flag byte of V4 is reserved in V7.
+_V7 = tuple((*item[:3], dict(read_only=True)) if item[0] == 'Enable/Disable Flag' else item for item in _V4)
 _TIMING = (
     ('Clock Range', 0, 'u32', dict(radix=10)), ('MR1 (MRS)', 4, 'u16'), ('MR0 (EMRS)', 6, 'u16'),
     *((name, 8 + index, 'u8') for index, name in enumerate((
@@ -121,7 +125,7 @@ def _clock_fields(table: dict, data: bytes) -> list[dict]:
             if register in _CLOCK_REGISTERS:
                 fields.append(_field(
                     table, [TAB + 1, module, len(fields)], 'MemAdjustment',
-                    f'Clock dependent memory parameters adjustment for block #{module}',
+                    f'{CLOCK}{module}',
                     f'mm{_CLOCK_REGISTERS[register]}[MEM:{register * 4:04x}:31:0] at {clock} Mhz', row + 4 + 4 * index, 'u32', {}))
         row += stride
     return fields
@@ -149,19 +153,21 @@ def module_fields(image: Image) -> list[dict]:
             return []
         size = int.from_bytes(header[4:6], 'little')
         memory_type = header[24 if revision == 3 else 11] >> 4
-        if table['format'] == 2:  # The part number follows the header.
-            header_size, stride, timing_fields = 32, size - 32, ()
-            header_fields = _V4 + (_V4_GDDR5 if memory_type == 5 else _V4_MR2)
+        if memory_type not in TYPES or size <= 32 or position + size > end:
+            return []
+        if table['format'] == 2:  # The part number follows the header. The timings are in the list of registers.
+            header_size, stride, count, timing_fields = size, 0, 0, ()
+            header_fields = _V7 + (_V4_GDDR5 if memory_type == 5 else _V4_MR2)
         else:
             header_size, stride, header_fields, timing_fields = _module_layout(revision, memory_type, device)
-        count, remainder = divmod(size - header_size, stride) if stride > 0 else (0, 0)
-        if memory_type not in TYPES or count < 1 or remainder or position + size > end:
-            return []
+            count, remainder = divmod(size - header_size, stride)
+            if count < 1 or remainder:
+                return []
         items = [(position, item) for item in header_fields]
         items += [(position + header_size + index * stride, item)
                   for index in range(count) for item in timing_fields]
         for index, (base, (name, relative, kind, *options)) in enumerate(items):
-            fields.append(_field(table, [TAB, module, index], 'MemInfo', f'Memory Information Block #{module}',
+            fields.append(_field(table, [TAB, module, index], 'MemInfo', f'{MODULE}{module}',
                                  name, base + relative, kind, options[0] if options else {}))
         position += size
         module += 1
@@ -180,10 +186,13 @@ def refresh_fields(image: Image, fields: list[dict]) -> list[dict]:
         return fields
 
     def places(entries):
-        return {(field['name'].strip(), field['offset']) for field in entries
-                if field['function'].startswith('Memory Information Block')}
+        return {(field['name'].strip(), field['offset']): field for field in entries
+                if field['function'].startswith(MODULE)}
 
-    if places(fields) == places(modules):
+    captured, decoded = places(fields), places(modules)
+    if captured.keys() == decoded.keys():
+        for place, field in captured.items():
+            field['read_only'] = field['read_only'] or decoded[place]['read_only']
         return fields
-    replaced = tuple({' '.join(field['function'].split()[:2]) for field in modules})
+    replaced = tuple(prefix for prefix in (MODULE, CLOCK) if any(field['function'].startswith(prefix) for field in modules))
     return [field for field in fields if not field['function'].startswith(replaced)] + modules

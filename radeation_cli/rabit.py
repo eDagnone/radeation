@@ -251,10 +251,12 @@ def _parse(data) -> tuple:
         span(header, header_size)
         protected.append((header, header_size))
         clock = table('PLL_Info', u16(header + 0x30), 0x20)
-        if u16(pcir + 6) & 0xfff8 in (0x4e40, 0x4e50, 0x5b60) and header_size >= 0x48 and u16(clock + 14):
+        known_pll = data[clock] == 10 or (data[header], data[clock]) in ((4, 8), (5, 9))  # Revisions of PLL_Info
+        if (known_pll and u16(pcir + 6) & 0xfff8 in (0x4e40, 0x4e50, 0x5b60)
+                and header_size >= 0x48 and u16(clock + 14)):
             clock_control = _find_pll_script(span, u16(header + 0x46), table)
         radedit = discover(data, header, size)
-        if (clock_control is None and radedit is not None and radedit['feedback'] is not None
+        if (known_pll and clock_control is None and radedit is not None and radedit['feedback'] is not None
                 and u16(pcir + 6) in (0x5144, 0x4242, 0x514c, 0x4966, 0x4150, 0x4e48)):
             feedback = radedit['feedback']
             if data[feedback] and u16(clock + 14):
