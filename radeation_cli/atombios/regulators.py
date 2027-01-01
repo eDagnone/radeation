@@ -13,7 +13,8 @@ class Level(NamedTuple):
     rail: str
     number: int
     offset: int  # In the image, one byte
-    voltages: dict[int, float]  # mV for each code from 800 to 1400 mV, and for the stored code
+    code: int
+    voltages: dict[int, float]  # mV for each code
     leakage: int | None  # The level is for chips with this leakage ID. 255 means all others.
 
 
@@ -114,8 +115,7 @@ def _read(image: Image) -> tuple[list[Level], dict[str, list[Label]]]:
                 value, high = raw[at], raw[at + 1] if revision != (1, 1) else 0
                 part = raw[registers[register + 1][0]] / 256 if chip.fraction and register + 1 in registers else 0
                 voltages = {code: chip.base + chip.step * (code + part) for code in range(256)}
-                level = Level(rail, number, table['offset'] + at,
-                              {code: mv for code, mv in voltages.items() if 800 <= mv <= 1400 or code == value}, high or None)
+                level = Level(rail, number, table['offset'] + at, value, voltages, high or None)
                 if revision == (3, 1) and high:  # SetVoltage replaces it with a voltage of the leakage object
                     leakage_ids[rail, number] = 0xff12 - high, level  # Object 17 is for 0xff01, object 16 for 0xff02.
                 else:
@@ -150,7 +150,7 @@ def select(names: list[tuple[int, int]], voltage: int) -> int | None:
 
 
 def describe(level: Level) -> dict:
-    """Return the name, the description and the choices of a field for this level."""
+    """Return the name, the description and the choices, from 800 to 1400 mV, of a field for this level."""
     name = f'{level.rail} level {level.number}'
     if level.leakage is not None:
         name += ' (other chips)' if level.leakage == 255 else f' (leakage ID {level.leakage})'
@@ -160,7 +160,8 @@ def describe(level: Level) -> dict:
     else:
         text += ' The driver and the PowerPlay states still show the old voltage after a change.'
     choices = [dict(label=f'{voltage:g} mV', value=code)
-               for code, voltage in sorted(level.voltages.items(), key=lambda item: item[1])]
+               for code, voltage in sorted(level.voltages.items(), key=lambda item: item[1])
+               if 800 <= voltage <= 1400 or code == level.code]
     return dict(name=name, description=text, choices=choices, allowed_values=[choice['value'] for choice in choices])
 
 

@@ -35,6 +35,11 @@ def _voltages_of_id(document: EditorDocument, value: int, names: list[tuple[int,
     return set(range(lowest + 1, names[-1][0] + 1))  # The BIOS does not say, so keep all levels above the fixed voltages.
 
 
+def usable(level: Level) -> dict[int, float]:
+    """Return the codes of a level that the editor offers, with their voltages in mV."""
+    return {code: voltage for code, voltage in level.voltages.items() if 800 <= voltage <= 1400}
+
+
 Names = list[tuple[int, int]]  # A voltage in mV and its level for each row, in the order of the BIOS
 
 
@@ -80,7 +85,7 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     without = {binding.key: 0}  # To find the records that get their voltage from this one
     without |= document._linked_voltages(without)
     boot = next(b.value for b in document.bindings if _is_boot_voltage(b))
-    fixed = [voltage for i in range(len(records)) if document.uses_voltage(i) and (voltage := document.driver_voltage(i)[0]) < 0xff00]
+    fixed = [voltage for i in range(len(records)) if document.uses_voltage(i) and (voltage := document.driver_voltage(i, 'VDDC').value) < 0xff00]
 
     def output(direct: Mapping[str, int], number: int | None) -> tuple:
         return tuple(direct.get(field.key, field.value) for _, field in registers.get(number, []))
@@ -99,11 +104,11 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     for i, record in enumerate(records):
         if record['VDDC'] is binding or not document.uses_voltage(i):
             continue
-        before, now = document.driver_voltage(i)[0], document.driver_voltage(i, after)[0]
-        follows = document.driver_voltage(i, without)[0] != before
+        before, now = document.driver_voltage(i, 'VDDC'), document.driver_voltage(i, 'VDDC', after, [name for name, _ in new]).value
+        follows = bool(before.source) and document.driver_voltage(i, 'VDDC', without).value != before.value
         if follows and now == edits[binding.key]:
             continue  # It got the voltage of this record before, and still does.
-        if outputs(names, {}, now if follows else before) != outputs(new, edits, now):
+        if outputs(names, {}, now if follows else before.value) != outputs(new, edits, now):
             return f'clock record {i}'
     # The Linux driver also asks for up to 900 mV at high display clocks.
     floors = {900} | {record['Voltage'].value for record in document._pp_records('vce_limits') if 'Voltage' in record}
@@ -168,7 +173,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
     registers, names = _registers(document), _names(document.voltage_labels())
 
     def nearest(level: Level) -> int:
-        return min(level.voltages, key=lambda code: abs(level.voltages[code] - voltage))
+        return min(usable(level), key=lambda code: abs(level.voltages[code] - voltage))
 
     def attempt(new: Names, name: int, codes: dict[str, int]) -> tuple[dict[str, int] | None, str]:
         if document.voltage_problem(binding, name):
@@ -187,7 +192,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
                       'another chip. Change a level in the lookup table only if you know the chip.')
     level = registers[names[0][1]][0][0]
     if abs(level.voltages[nearest(level)] - voltage) > 6.25:  # Half of the largest step
-        return None, f'The regulator can give {min(level.voltages.values()):g} to {max(level.voltages.values()):g} mV.'
+        return None, f'The regulator can give {min(usable(level).values()):g} to {max(usable(level).values()):g} mV.'
     fields = _name_fields(document)
     rename = [field.value for _, field in fields] == [name for name, _ in names]
     outputs = {number: items[0][0].voltages.get(items[0][1].value, 0) for number, items in registers.items()}

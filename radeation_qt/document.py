@@ -15,6 +15,7 @@ from radeation_cli.binary import Image
 from radeation_cli.combios import startup as combios_startup
 from radeation_cli import engine, mac, project as projects
 from radeation_cli.memory_channels import is_channel_field
+from .driver_voltages import CLOCKS, Voltage, driver_voltages
 
 LEVEL_PREFIXES = PREFIX, 'voltage/regulator_levels/'
 
@@ -721,6 +722,11 @@ class EditorDocument:
                         targets[voltage.key] = numbers.get(voltage.original, voltage.original)
         return {key: value for key, value in targets.items() if self.by_key[key].editable}
 
+    @property
+    def _is_hd7000(self) -> bool:
+        """Return whether the driver limits the clocks of a state to those in the dependency tables."""
+        return self.data['powerplay']['table']['format_revision'] >= 6
+
     def _dependencies(self, state: dict[str, FieldBinding], direct: Mapping[str, object]) -> list[FieldBinding | None]:
         """Return the voltages that the driver compares with that of a clock record, or None for a clock above a table."""
         result = []
@@ -728,70 +734,71 @@ class EditorDocument:
             rows = [row for row in self._pp_records(section) if 'Clock' in row and 'Voltage' in row]
             clock = direct.get(state[name].key, state[name].value)
             if rows:
-                result.append(next((row['Voltage'] for row in rows if direct.get(row['Clock'].key, row['Clock'].value) >= clock), None))
+                result.append(next((row['Voltage'] for row in rows if direct.get(row['Clock'].key, row['Clock'].value) >= clock),
+                                   rows[-1]['Voltage'] if self._is_hd7000 else None))
         return result
 
-    def _states(self) -> list[tuple[int, int, list[int]]]:
-        """Return both classifications and the clock records, from low to high, of each PowerPlay state."""
+    def _states(self) -> list[tuple[dict[str, int], list[int]]]:
+        """Return the fields and the clock records, from low to high, of each PowerPlay state."""
         kinds, count = self._pp_records('nonclock'), len(self._pp_records('clocks'))
         result = []
         for state in self._pp_records('states'):
             kind = state['NonClockInfoIndex'].value if 'NonClockInfoIndex' in state else count
-            fields = kinds[kind] if kind < len(kinds) else {}
             levels = [field.value for name, field in state.items() if name.startswith('ClockInfoIndex')]
-            result.append((*(fields[name].value if name in fields else 0 for name in ('Classification', 'Classification2')),
+            result.append(({name: field.value for name, field in kinds[kind].items()} if kind < len(kinds) else {},
                            [level for level in levels if level < count]))
         return result
 
-    def _levels_of_states(self) -> list[tuple[bool, list[int]]]:
-        """Return the clock records of each state, and whether it is a performance state.
-
-        The driver gives the boot state the startup voltage and the ultra low voltage state its own, so they are not here.
-        """
-        return [(first & 7 == 5, levels) for first, second, levels in self._states() if not (first & 8 or second & 2)]
-
     def uses_voltage(self, index: int) -> bool:
         """Return whether the driver uses the voltage of a clock record. For video encoding it takes only the clocks."""
-        return any(index in levels for first, _, levels in self._states() if not first & 8)
+        return any(index in levels for state, levels in self._states() if not state.get('Classification', 0) & 8)
 
-    def driver_voltage(self, index: int, direct: Mapping[str, object] = {}) -> tuple[int, str]:
+    def driver_voltage(self, index: int, rail: str, direct: Mapping[str, object] = {}, names: list[int] | None = None) -> Voltage:
         """Return the voltage or ID that the driver uses for a clock record, and what asks for it if not the record.
 
-        The driver takes the highest one of the record, the lower levels of the same state and the dependency tables.
-        It limits those of the tables to the voltage of the fastest state. An ID counts as the highest voltage it can give.
+        The result is for the current values, or for these new ones of fields and of the names of the VDDC levels.
         """
-        voltages = [direct.get(record['VDDC'].key, record['VDDC'].value) for record in self._pp_records('clocks')]
-        states = self._levels_of_states()
-        dependencies = self._dependencies(self._pp_records('clocks')[index], direct)
-        found = [(voltages[index], '')]
-        if not dependencies or not any(index in levels for _, levels in states):
-            return found[0]
-        found += [(voltages[level], f'clock record {level}, which is a lower level of the same state') for _, levels in states
-                  if index in levels for level in levels[:levels.index(index)]]
-        top = next((levels[-1] for performance, levels in reversed(states) if performance and levels), index)
-        for voltage in dependencies:
-            value = direct.get(voltage.key, voltage.value) if voltage else voltages[top]
-            if voltage is None or (value > voltages[top] and value < 0xff00):
-                found.append((voltages[top], f'clock record {top}, because the clocks of this record are above those in '
-                              'a VDDC dependency table' if voltage is None else f'clock record {top}'))
-            else:
-                found.append((value, 'a VDDC dependency table at the clocks of this record'))
-        limits = {label.leakage_id: label.voltage for label in self.voltage_labels().get('VDDC', []) if label.leakage_id}
-        limits |= {value: field.value for value, field in _leakage_voltages(self).items()}
-        return max(found, key=lambda item: (limits.get(item[0], item[0]), item[0] < 0xff00))
+        def current(binding: FieldBinding) -> int:
+            return direct.get(binding.key, binding.value)
+
+        records = [{name: current(field) for name, field in record.items()} | {'index': i}
+                   for i, record in enumerate(self._pp_records('clocks'))]
+        own = Voltage(records[index][rail])
+        tables = {(rail, clock): [(current(row['Clock']), current(row['Voltage']))
+                                  for row in self._pp_records(f"{rail.lower()}_{'sclk' if clock == 'EngineClock' else 'mclk'}_dependency")
+                                  if 'Clock' in row and 'Voltage' in row]
+                  for rail, clocks in CLOCKS.items() for clock in clocks}
+        if not tables['VDDC', 'EngineClock'] and not tables['VDDC', 'MemoryClock']:
+            return own  # Before the HD 6000, the driver uses each voltage as it is.
+        # The driver gives the startup state the startup voltage, and the ultra low voltage state its own.
+        states = [(state, levels) for state, levels in self._states()
+                  if levels and not (state.get('Classification', 0) & 8 or state.get('Classification2', 0) & 2)]
+        fastest = next((levels[-1] for state, levels in reversed(states) if state.get('Classification', 0) & 7 == 5), index)
+        ids = {label.leakage_id: label.voltage for label in self.voltage_labels().get('VDDC', []) if label.leakage_id}
+        ids |= {value: current(field) for value, field in _leakage_voltages(self).items()}
+        outputs = {rail: [label.voltage for label in items] for rail, items in self.voltage_labels().items()}
+        outputs |= {'VDDC': names} if names else {}
+        used = [item for item in states if index in item[1]]
+        # Video playback alone does not decide what a record of other states gets.
+        found = [driver_voltages([records[level] for level in levels], records[fastest], tables, outputs, ids, self._is_hd7000,
+                                 bool(state.get('DCLK')))[levels.index(index)][rail]
+                 for state, levels in [item for item in used if not item[0].get('DCLK')] or used]
+        return max(found, key=lambda voltage: (bool(voltage.source), ids.get(voltage.value, voltage.value)), default=own)
 
     def voltage_problem(self, binding: FieldBinding, number: int) -> str:
         """Return why the driver would not use this number in a clock record, if so."""
-        index = next((i for i, record in enumerate(self._pp_records('clocks')) if record.get('VDDC') is binding), None)
+        index, rail = next(((i, rail) for i, record in enumerate(self._pp_records('clocks')) for rail in CLOCKS
+                            if record.get(rail) is binding), (None, ''))
         if index is None or number >= 0xff00:
             return ''
         direct = {binding.key: number}
-        voltage, source = self.driver_voltage(index, direct | self._linked_voltages(direct))
+        voltage, source = self.driver_voltage(index, rail, direct | self._linked_voltages(direct))
         if voltage == number:
             return ''
         if voltage >= 0xff00:
             return f'The driver would use the ID {voltage:#x} of {source}. Replace that one first.'
-        return f'The driver would use the {voltage} mV of {source}. Enter at least {voltage}, or change that first.'
+        return (f'The driver would use the {voltage} mV of {source}. '
+                f"Enter at {'least' if voltage > number else 'most'} {voltage}, or change that first.")
 
     def follows(self, binding: FieldBinding) -> str:
         """Return why a number instead of this voltage ID has no effect on its own, if so."""
@@ -928,11 +935,12 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
     def names(binding: FieldBinding) -> dict[int, CellName]:
         voltages = _reference_voltages(document, rail)
         rows = document.voltage_labels().get(rail, [])
-        records = document._pp_records('clocks') if binding.key.startswith('pp/clocks/') and rail == 'VDDC' else []
+        records = document._pp_records('clocks') if binding.key.startswith('pp/clocks/') else []
 
         def name(value: int) -> CellName | None:
-            row = (next((row for row in rows if row.leakage_id == value), None)
-                   or next((row for row in rows if value <= row.voltage), None))
+            leakage = next((row for row in rows if row.leakage_id == value), None)
+            asked = leakage.voltage if leakage else value
+            row = next((row for row in rows if asked <= row.voltage), None)
             if row is None:
                 if not rows or value >= 0xff00:
                     return None
@@ -947,14 +955,15 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
             reference = f'{rail}-{row.number}'
             now, stock = (list(dict.fromkeys(items)) for items in zip(*voltages[row.number]))
             output, problem = ' / '.join(f'{voltage:g}' for voltage in now), ''
-            if value == row.leakage_id:
-                text, note = _leakage_name(value, *voltages[row.number][0]), f'This is {reference}.'
+            if leakage:
+                stock = [voltages[leakage.number][0][1]]
+                text, note = _leakage_name(value, now[0], stock[0]), f'This is {reference}.'
             elif value == row.voltage:
                 text, note = f'{reference} · {output}', f'The BIOS stores {value} mV, which is the name of {reference}.'
             else:
                 text, note = f'{value} → {reference} · {output}', (
                     f'The regulator has no level for {value} mV. The Linux driver takes the first level with at least this voltage.')
-            if value != row.leakage_id and (row.leakage_id or len(now) > 1):
+            if not leakage and (row.leakage_id or len(now) > 1):
                 problem = (f'{value} mV selects {reference}, and the voltage of {reference} depends on the chip. '
                            f'For one voltage on all chips, change {reference} in the {rail} voltage lookup table.')
             return CellName(text, now[0] if len(now) == 1 else None, stock[0] if len(stock) == 1 else None, reference, note, problem)
@@ -966,15 +975,15 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
         if rail == 'VDDC':
             for value, field in _leakage_voltages(document).items():
                 result.setdefault(value, CellName(_leakage_name(value, field.value, field.original), field.value, field.original, f'ID {value:#x}'))
-        index = next((i for i, record in enumerate(records) if record['VDDC'].key == binding.key), None)
-        if index is not None and binding.value < 0xff00:
-            voltage, source = document.driver_voltage(index, {binding.key: binding.value})
+        index = next((i for i, record in enumerate(records) if record[rail].key == binding.key), None)
+        if index is not None:
+            voltage, source = document.driver_voltage(index, rail, {binding.key: binding.value})
             if voltage != binding.value:
-                used = result.get(voltage) or name(voltage) or CellName(f'ID {voltage:#x}')
+                used = result.get(voltage) or name(voltage) or CellName(f'ID {voltage:#x}' if voltage >= 0xff00 else str(voltage))
                 stored = result.get(binding.value)
-                text = used.text.split(' → ')[-1] if voltage < 0xff00 else used.text
-                result[binding.value] = used._replace(text=f'{binding.value} → {text}', problem=stored.problem if stored else '', note=(
-                    f'The Linux driver uses the higher voltage of {source}.'))
+                asked = f'ID {binding.value:#x}' if binding.value >= 0xff00 else binding.value
+                result[binding.value] = used._replace(text=f"{asked} → {used.text.split(' → ')[-1]}", problem=stored.problem if stored else '', note=(
+                    f'The Linux driver uses the voltage of {source}.'))
         if index is not None and not document.uses_voltage(index):
             result = {value: found._replace(note='The Linux driver does not use the voltage of this record.') for value, found in result.items()}
         return result
@@ -983,9 +992,17 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
 
 def _level_tables(document: EditorDocument) -> list[RecordTable]:
     """Make the tables with the voltages behind the references in PowerPlay states."""
-    by_rail = {}
+    by_rail, outputs = {}, {}
     for level, binding in document.voltage_levels():
         by_rail.setdefault(level.rail, []).append((level.number, level.leakage, binding))
+        outputs[binding.key] = level.voltages
+
+    def output_names(binding: FieldBinding) -> dict[int, CellName]:
+        names = _choice_names(binding)
+        for value in {binding.value, binding.original} - names.keys() if binding.key in outputs else ():
+            names[value] = CellName(f'{outputs[binding.key][value]:g}', *[outputs[binding.key][value]] * 2)
+        return names
+
     rows = document.voltage_labels() if by_rail else {}
     for value, binding in _leakage_voltages(document).items():
         number = next((row.number for row in rows.get('VDDC', []) if row.leakage_id == value), None)
@@ -1001,7 +1018,7 @@ def _level_tables(document: EditorDocument) -> list[RecordTable]:
                     voltage = level.voltages[field.value]
                     return {binding.value: CellName(f'{voltage:g}', voltage, binding.original, note=(
                         'A clock record replaced the ID, so this level no longer depends on the chip. Change the clock record.'))}
-            return _choice_names(binding)
+            return output_names(binding)
 
         for i, (number, leakage, _) in enumerate(items):
             title = f"{'REG2' if rail == 'Regulator 2' else rail}-{number}" if number is not None else f'ID {leakage:#x}'
@@ -1013,13 +1030,13 @@ def _level_tables(document: EditorDocument) -> list[RecordTable]:
         if rail in rows:
             def name(binding: FieldBinding, rail: str = rail, numbers: tuple = tuple(item[0] for item in items)) -> dict[int, CellName]:
                 rows = document.voltage_labels().get(rail, [])
-                number, seen, found = numbers[binding.value], set(), []
+                number, highest, found = numbers[binding.value], 0, []
                 for row in rows:
                     if row.number == number:
-                        found.append(f'{row.voltage} (never used)' if row.voltage in seen else str(row.voltage))
-                    seen.add(row.voltage)
+                        found.append(f'{row.voltage} (never used)' if row.voltage <= highest else str(row.voltage))
+                    highest = max(highest, row.voltage)
                 return {binding.value: CellName(' / '.join(found) or '—', note=(
-                    'PowerPlay states select a level by this name. The Linux driver takes the first level if two have the same name.'))}
+                    'PowerPlay states select a level by this name. The Linux driver takes the first level in the BIOS with at least the voltage of the state.'))}
 
             traces.append(TableRow('Name in the driver and PowerPlay', [
                 RecordCell(None, FieldBinding('', dict(value=i, reason='Read-only here'), 'Name', '', '', False, i), i)
