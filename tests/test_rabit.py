@@ -104,13 +104,23 @@ class RabitTests(unittest.TestCase):
 
     def test_bounded_combios_pointers_and_revisions(self) -> None:
         for offset, payload in ((0x106, b'\x20'), (0x130, b'\xff\x7f'),
-                                (0x132, b'\xff\x7f'), (0x280, b'\x09'),
+                                (0x132, b'\xff\x7f'),
                                 (0x300, b'bad'), (0x10e, b'\x80\x02'),
                                 (0x190, b'\x41\x00')):
             data = bytearray(combios())
             data[offset:offset + len(payload)] = payload
             with self.subTest(offset=offset), self.assertRaises(BiosError):
                 engine.export_document(bytes(data))
+
+    def test_unknown_revisions_open(self) -> None:
+        # Revisions of the header and PLL_Info, and a PLL setup without the clock registers
+        for offset, payload in ((0x100, b'\x09'), (0x280, b'\x0b'), (0x280, b'\x09'), (0x400, b'\0')):
+            data = bytearray(combios())
+            data[offset:offset + len(payload)] = payload
+            with self.subTest(offset=offset):
+                document = engine.export_document(bytes(data))
+                self.assertEqual(field(document, 'boot.sclk')['editable'], offset == 0x100)
+                self.assertEqual(engine.import_document(document), bytes(data))
 
     def test_unknown_combios_device_keeps_clock_controls_readonly(self) -> None:
         data = bytearray(combios())

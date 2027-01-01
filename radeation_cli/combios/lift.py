@@ -9,21 +9,12 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 import re
 
-from . import x86
+from .. import x86
+from ..x86 import ASSIGN, CONDITIONAL, FLAGS, SIGNED, TYPES, UNSIGNED, Code, Memory
 from .scripts import Script
 from .library import gaps as free_ranges
 from .native import IO, Native, get
-from .x86 import Code, Memory
 
-UNSIGNED = {'b': '<', 'ae': '>=', 'e': '==', 'ne': '!=', 'be': '<=', 'a': '>'}
-SIGNED = {'l': '<', 'ge': '>=', 'le': '<=', 'g': '>'}
-FLAGS = {'o': 'overflow', 'no': '!overflow', 'b': 'carry', 'ae': '!carry', 'e': 'zero', 'ne': '!zero',
-         'be': 'carry || zero', 'a': '!carry && !zero', 's': 'negative', 'ns': '!negative', 'p': 'parity',
-         'np': '!parity', 'l': 'negative != overflow', 'ge': 'negative == overflow',
-         'le': 'zero || negative != overflow', 'g': '!zero && negative == overflow'}
-CONDITIONAL = frozenset('j' + kind for kind in x86.CONDITIONS)
-ASSIGN = {'add': '+=', 'sub': '-=', 'and': '&=', 'or': '|=', 'xor': '^=', 'shl': '<<=', 'shr': '>>='}
-TYPES = {1: 'u8', 2: 'u16', 4: 'u32', 8: 'u64'}
 PORTS = {
     0x40: 'PIT_0', 0x42: 'PIT_2', 0x43: 'PIT_CONTROL', 0x60: 'KEYBOARD_DATA', 0x61: 'SYSTEM_CONTROL_B',
     0x80: 'POST_CODE', 0x3b4: 'CRTC_INDEX_MONO', 0x3b5: 'CRTC_DATA_MONO', 0x3ba: 'INPUT_STATUS_1_MONO',

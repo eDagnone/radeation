@@ -47,15 +47,13 @@ def _instances(data):
         if data[offset:offset + 2] != b'\x55\xaa':
             continue
         try:
-            image = Image(data[offset:])
-            if tuple(image.span(image.header + 2, 2)) not in ((2, 2), (2, 3)):
-                continue
+            image = Image(data[offset:], strict=False)
             masters = [image.u16(image.header + slot) for slot in (30, 32)]
             if not masters[1] or any(master and image.span(master + 2, 2) != b'\x02\x01'
                                      for master in masters):
                 continue
             firmware = image.table('data', 4)
-            if firmware['format'] != 3:
+            if firmware['format'] < 3:
                 continue
             images = pci_images(data[offset:])
             legacy_end = images[0]['size']
@@ -72,7 +70,7 @@ def _instances(data):
         except BiosError:
             continue
         chain_size = images[-1]['offset'] + images[-1]['size']
-        result.append((offset, Image(data[offset:offset + chain_size]), images))
+        result.append((offset, Image(data[offset:offset + chain_size], strict=False), images))
     return result
 
 

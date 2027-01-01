@@ -4,7 +4,6 @@ import struct
 
 from ..binary import BiosError
 
-HEADER_REVISIONS = (b'\x04\xa0', b'\x05\xa0', b'\x07\xa0', b'\x08\xa0')
 PLL_INTERPRETER = bytes.fromhex('b9e8032eac8ad80adb7503e9')
 REFRESH = (
     ('640x480', (0, 1, 2, 16), (60, 72, 75, 85)),
@@ -44,6 +43,14 @@ def discover_display(data, size) -> dict:
     if match is not None:
         native_regions.append((match, 21))
         for name, relative, width in (('8x8', 6, 2048), ('8x16', 14, 4096)):
+            offset = word(match + relative)
+            span(offset, width)
+            fonts[name] = dict(offset=offset, size=width)
+    # The EGA Wonder has no 8x16 font.
+    match = unique(b'\x8e\xc0\xbd..\xb9\x0e\x00\xeb.\x8c\xc8\x8e\xc0\xbd..\xb9\x08\x00\xeb', 'EGA font')
+    if match is not None:
+        native_regions.append((match, 20))
+        for name, relative, width in (('8x14', 3, 3584), ('8x8', 15, 2048)):
             offset = word(match + relative)
             span(offset, width)
             fonts[name] = dict(offset=offset, size=width)

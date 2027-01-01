@@ -16,7 +16,7 @@ from radeation_qt.curve_table import CurveTable
 from radeation_qt.display import DisplayPage
 from radeation_qt.document import EditorDocument
 from radeation_qt.vesa_editor import ModeEditor
-from tests.test_early import BIOS, GX, HALVES, MACH32, WINDOW, WONDER
+from tests.test_early import BIOS, EGA, GX, HALVES, MACH32, WINDOW, WONDER
 
 
 class EarlyWindowTests(unittest.TestCase):
@@ -62,7 +62,9 @@ class EarlyWindowTests(unittest.TestCase):
                          ['256Kx4 DRAM', '256Kx4 VRAM', '256Kx16 VRAM', '256Kx16 DRAM'])
 
     def test_display_only_cards(self) -> None:
-        for name, note in ((WONDER, 'does not set the memory clock'), (WINDOW[0], 'lacks some pages')):
+        for name, note in ((WONDER, 'does not set the memory clock'), (WINDOW[0], 'lacks some pages'),
+                           (EGA[0], 'does not set the memory clock'),
+                           ('ATI 8514 Ultra (113-01113-140) (1991-11-11).bin', 'in an EEPROM')):
             window = self.open(name)
             self.assertFalse(window.tabs.isTabEnabled(0))
             page = DisplayPage(window.document)
@@ -87,6 +89,21 @@ class EarlyWindowTests(unittest.TestCase):
         self.assertEqual([page.table.item(row, column).text() for column in range(2, 5)], ['74 Hz', '32.00 MHz', '832 × 520'])
         document.undo()
         self.assertFalse(document.dirty)
+
+    def test_ega_mode_editor(self) -> None:
+        """The horizontal sync pulse of EGA modes can end in the next line."""
+        document = EditorDocument.load(BIOS / EGA[0])
+        page = DisplayPage(document)
+        self.assertEqual([page.table.item(2, column).text() for column in range(5)],
+                         ['0x02', '640 × 200', '60 Hz', '14.32 MHz', '912 × 262'])
+        page.table.setCurrentCell(2, 0)
+        for start, message in ((824, ''), (888, 'Sync must'), (912, 'Sync must')):
+            editor = ModeEditor(document, page.selected_record(), page.limit)
+            editor.inputs['h_sync_start'].setValue(start)
+            editor.inputs['h_sync_width'].setValue(136)
+            editor.accept()
+            self.assertTrue(editor.error.text().startswith(message) and bool(editor.error.text()) == bool(message),
+                            (start, editor.error.text()))
 
     def test_halves(self) -> None:
         document = EditorDocument.load(BIOS / HALVES[1])

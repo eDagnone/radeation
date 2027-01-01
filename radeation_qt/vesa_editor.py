@@ -160,7 +160,10 @@ class ModeEditor(QDialog):
             self.error.setText('Active dimensions, sync widths and pixel clock must be positive.')
             return
         if 'h_total' in v:
-            if (not v['h_active'] <= v['h_sync_start'] <= v['h_total'] - v['h_sync_width']
+            # The sync pulse of EGA modes can end in the next line.
+            wrap = self.record['h_total'].entry.get('sync_wrap', 0)
+            if (not v['h_active'] <= v['h_sync_start'] < v['h_total']
+                    or v['h_sync_start'] + v['h_sync_width'] > v['h_total'] + wrap
                     or not v['v_active'] <= v['v_sync_start'] <= v['v_total'] - v['v_syncwidth']):
                 self.error.setText('Sync must start after the active area and finish within the total.')
                 return

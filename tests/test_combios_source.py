@@ -10,8 +10,10 @@ import unittest
 
 from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
-from radeation_cli.combios import scripts as combios, x86
-from radeation_cli.combios.compiler.source import Symbol, _read_operand, compile_source, loaded_size, write
+from radeation_cli import x86
+from radeation_cli.combios import scripts as combios
+from radeation_cli.combios.compiler.source import compile_source, write
+from radeation_cli.compiler.source import Symbol, _read_operand, loaded_size
 from radeation_cli.combios.decompile import decompile
 from radeation_cli.rabit_integrity import normalize, stored_key
 

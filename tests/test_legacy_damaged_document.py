@@ -2,7 +2,7 @@ from pathlib import Path
 import unittest
 import datetime as dt
 from radeation_cli import engine, codec
-from radeation_cli.binary import BiosError
+from radeation_cli.binary import BiosError, Image
 from tests.legacy_checksum import with_checksum
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,9 +37,9 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
                 schema = engine.schema_for(data)
                 # Memory modules are decoded from the ROM itself, so they survive an unknown layout.
                 modules = [f for f in schema['fields'] if f['function'].startswith('Memory Information Block')]
-                self.assertEqual(bool(modules), not sample.startswith('HD6970'))
-                data_fields = [f for f in schema['fields']
-                               if f.get('anchor', [''])[0] == 'data' and f not in modules]
+                self.assertTrue(modules)
+                data_fields = [f for f in schema['fields'] if f.get('anchor', [''])[0] == 'data'
+                               and f not in modules and f['tab'] != 'MemAdjustment']
                 self.assertEqual({f['name']: f['anchor'] for f in data_fields}, {
                     'Engine Clock': ['data', 4, 8],
                     'Memory Clock': ['data', 4, 12],
@@ -61,6 +61,15 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
         from radeation_cli.powerplay import extract_table
         with self.assertRaisesRegex(BiosError, 'normalization metadata'):
             replace(data, 'data', 15, extract_table(data)[0])
+
+    def test_unknown_firmware_revision_opens_without_clocks(self) -> None:
+        data = bytearray((ROOT / 'bios/HD5870.Asus.1024.090914.rom').read_bytes())
+        data[Image(data).table('data', 4)['offset'] + 3] = 9
+        document = engine.export_document(bytes(data))
+        names = {field['name'] for field in document['fields']}
+        self.assertNotIn('Engine Clock', names)
+        self.assertIn('Memory Density', names)
+        self.assertEqual(engine.import_document(document), bytes(data))
 
     def test_compatibility_saved_rom_retains_fields_on_reopen(self) -> None:
         data = (ROOT / 'bios/HD6770.172721.rom').read_bytes()

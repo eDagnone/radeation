@@ -218,9 +218,9 @@ def discover(data: bytes) -> tuple[list[Script], list[str]]:
         return int.from_bytes(data[at:at + width], 'little')
 
     header = read(0x48, 2)
-    from .controls import HEADER_REVISIONS
-    if data[0x30:0x3a] != b' 761295520' or data[header:header + 2] not in HEADER_REVISIONS:
-        raise BiosError('Unsupported COMBIOS signature or header revision')
+    # Rage BIOSes have header revisions 0 and 2.
+    if data[0x30:0x3a] != b' 761295520' or read(header, 1) < 4 or read(header + 1, 1) != 0xa0:
+        raise BiosError('Not a Radeon COMBIOS')
     header_size = read(header + 6, 1)
     if header < 0x50 or header_size < 0x34 or header + header_size > size:
         raise BiosError('Invalid COMBIOS header bounds')

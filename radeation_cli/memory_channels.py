@@ -1,6 +1,6 @@
 """Turn off memory channels, to work around a bad memory chip or to keep only the best ones.
 
-This covers HD 5000, HD 6900 and GCN cards. A channel is 32 bits wide. It drives one GDDR5 chip, or more if the chips
+This covers HD 5000, some HD 6800, HD 6900 and GCN cards. A channel is 32 bits wide. It drives one GDDR5 chip, or more if the chips
 are narrower or on both sides of the board. The memory controller only supports some channel counts, so turning off one
 channel usually means turning off more. docs/memory-channels.md lists the evidence for each field written here.
 """
@@ -48,7 +48,7 @@ _FIELDS = re.compile(r'vram/(modules/\d+/(ChannelMapCfg1?/|EnableChannels|Channe
                      r'|header/McPhyTileNum|channel_map/|two_channel_rows/)'
                      r'|memory/modules/module_\d+/(channel_map_configuration|number_of_channel|disabled_channels)$')
 _UNSUPPORTED = ('The memory initialization of this BIOS is not supported. Turning off channels works on the HD 5000, '
-                'HD 6900, HD 7700 to 7900, R7 260 and 370, R9 270, 280, 290 and 390, and RX 470 to 590.')
+                'some HD 6800, HD 6900, HD 7700 to 7900, R7 260 and 370, R9 270, 280, 290 and 390, and RX 470 to 590.')
 _REDUCED = ('This BIOS does not use all {} memory channels of its GPU. If they were turned off by an edit, open the '
             'original BIOS to choose other channels.')
 _UNKNOWN_MAP = 'The memory channel map of this BIOS is not supported.'
