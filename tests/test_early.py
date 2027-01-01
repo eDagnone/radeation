@@ -15,6 +15,10 @@ GX = 'video__mach64__M64-1994.VBI'
 WONDER = 'video__ati28800__ATI_VGAWonder_XL.bin'
 MACH32 = 'video__mach32__Mach32_ISA.BIN'
 HALVES = 'video__mach32__GUP_106_even.bin', 'video__mach32__GUP_106_odd.bin'
+CHIPS = 'ATI VGA Wonder 16 (BIOS V3-1.02) chip even.bin', 'ATI VGA Wonder 16 (BIOS V3-1.02) chip odd.bin'
+EGA = ('ATI EGA Wonder (BIOS 3.06) (1987-09-29).bin', 'ATI EGA Wonder (BIOS 4.03) (1987-07-10).bin',
+       'ATI EGA Wonder 800 (BIOS 1.03) (1987-11-16).bin', 'ATI EGA Wonder 480 (BIOS 4.01) (1988-08-26).bin',
+       'ATI VIP (BIOS 1.03) (1987-12-11).bin')
 WINDOW = 'video__mach32__MACH32ISA.VBI', 'video__mach32__ATi Mach32 Graphics Pro ISA.BIN'
 CARDS = {  # Kind of card and number of modes
     'video__mach64__bios.bin': ('MACH64GX', 31),
@@ -42,6 +46,15 @@ CARDS = {  # Kind of card and number of modes
     'video__ati18800__vga88.bin': ('VGAWONDER', 44),
     'video__ati18800__vgaedge16.vbi': ('VGAWONDER', 44),
     'video__ega__ATI EGA Wonder 800+ N1.00.BIN': ('EGAWONDER', 42),
+    'ATI Mach64 GX (ISA) (112-28124-102) (1995-11-17) even.bin': ('MACH64GX', 29),
+    'ATI Mach32 (EISA) (1993-12-01) even.bin': ('MACH32', 52),
+    'ATI Graphics Ultra Plus (ISA) (1993-07-16) even.bin': ('MACH32', 52),
+    'ATI Graphics Ultra (ISA) (113-11504-001) (1991-12-13).bin': ('MACH8', 56),
+    'ATI VGA Wonder XL (1991-09-18) even.bin': ('VGAWONDER', 168),
+    'ATI VGA Wonder Plus (BIOS 1.03) (1990-07-16) even.bin': ('VGAWONDER', 55),
+    'ATI VGA Wonder 16 (BIOS 1.06) (1989-10-04) even.bin': ('VGAWONDER', 44),
+    CHIPS[0]: ('VGAWONDER', 41),
+    **{name: ('EGAWONDER', count) for name, count in zip(EGA, (82, 92, 82, 82, 67))},
 }
 
 
@@ -90,7 +103,9 @@ class EarlyTests(unittest.TestCase):
                         'h_total', 'v_total', 'h_active', 'v_active', 'pixclk', 'interlace')}
                     rate = record['pixclk'] * 10000 / record['h_total'] / record['v_total'] * (1 + record['interlace'])
                     line = record['pixclk'] * 10 / record['h_total']
-                    self.assertTrue(30 < line < 65 and 49 < rate < 101, (index, record, line, rate))
+                    # The EGA cards also have modes for CGA, EGA and MDA monitors.
+                    good = 15.5 < line < 34 and 43 < rate < 72 if name in EGA else 30 < line < 65 and 49 < rate < 101
+                    self.assertTrue(good, (index, record, line, rate))
                 if name in WINDOW:
                     self.assertFalse(any(field['editable'] for field in document['fields']))
 
@@ -124,8 +139,55 @@ class EarlyTests(unittest.TestCase):
                     self.assert_checksums(data, output)
                     original = values(data)
                     restored = edit(output, {path: original[path] for path in changes})
-                    # Two encodings can select the same clock.
-                    self.assertEqual(*((values(restored), original) if 'clock_select' in str(changes) else (restored, data)))
+                    # Two encodings can select the same clock. The blanking of the VIP is at its longest, so it cannot grow.
+                    exact = 'clock_select' not in str(changes) and name != EGA[-1]
+                    self.assertEqual(*((restored, data) if exact else (values(restored), original)))
+
+    def test_unknown_cards(self) -> None:
+        """Neither the PCI ID nor the chip decides whether a BIOS opens."""
+        pci = 'video__mach32__MACH32PCI.BIN'
+        cases = [(name, early._u16(load(name), 0x18) + 6, count) for name, count in ((GX, 31), (pci, 45))]
+        for name, offset, count in (*cases, (WONDER, 0x43, 168), (EGA[0], 0x42, 0)):
+            with self.subTest(name):
+                data = bytearray(load(name))
+                data[offset] = 0x39
+                start, end, correction = early._regions(data)[0]
+                data[correction] = data[correction] - sum(data[start:end]) & 255
+                modes = engine.export_document(bytes(data))['bios']['modes']
+                self.assertEqual(modes and len(modes['records']), count)
+
+    def test_8514_ultra(self) -> None:
+        data = load('ATI 8514 Ultra (113-01113-140) (1991-11-11).bin')
+        document = engine.export_document(data)
+        self.assertEqual([document['bios'][key] for key in ('kind', 'chip', 'date')], ['8514ULTRA', '38800', '1991/11/11'])
+        self.assertIn('EEPROM', document['bios']['display_note'])
+        self.assertEqual(document['fields'], [])
+        self.assertEqual(engine.import_document(document), data)
+
+    def test_ega_modes(self) -> None:
+        found = {number: values(load(EGA[0]))[mode(load(EGA[0]), number) + 'pixclk'] for number in ('03', '07', '0E', '10')}
+        self.assertEqual(found, {'03': 1432, '07': 1626, '0E': 1432, '10': 1626})
+        data = load(EGA[0])
+        prefix = mode(data, '03')
+        original = values(data)
+        # The sync pulse of this mode ends in the next line.
+        changes = {'h_total': 920, 'h_sync_start': 800, 'h_sync_width': 136, 'v_total': 270, 'v_sync_start': 230}
+        with self.assertRaisesRegex(BiosError, 'must not precede'):
+            edit(data, {prefix + 'h_sync_width': 248})
+        found = values(edit(data, {prefix + key: value for key, value in changes.items()}))
+        self.assertEqual({key: found[prefix + key] for key in changes}, changes)
+        self.assertEqual({path: value for path, value in found.items() if not path.startswith(prefix)},
+                         {path: value for path, value in original.items() if not path.startswith(prefix)})
+        self.assertEqual({path for path in original if path.startswith('display.font.')}, {'display.font.8x8', 'display.font.8x14'})
+
+    def test_bios_in_the_upper_part_of_the_chips(self) -> None:
+        data = load(CHIPS[0])
+        self.assertEqual(data[0x8000:], load('video__ati18800__VGA_Wonder_V3-1.02.bin')[:0x8000])
+        self.assertEqual(data, (BIOS / 'ATI VGA Wonder 16 (BIOS V3-1.02) chips.bin').read_bytes())
+        self.assertEqual(early.split(data), tuple((BIOS / name).read_bytes() for name in CHIPS))
+        output = edit(data, {mode(data, '12') + 'h_sync_start': 664})
+        self.assertEqual((output[:0x8000], len(output)), (data[:0x8000], len(data)))
+        self.assertEqual(sum(output[0x8000:]) % 256, 0)
 
     def test_gx_clocks(self) -> None:
         found = values(load(GX))

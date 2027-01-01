@@ -10,9 +10,9 @@ except ModuleNotFoundError:
     raise unittest.SkipTest('Unicorn required')
 
 from radeation_cli import engine
-from tests.test_early import GX, HALVES, MACH32, WONDER, edit, load, mode, values
+from tests.test_early import EGA, GX, HALVES, MACH32, WONDER, edit, load, mode, values
 
-INDEXED = 0x3c4, 0x3ce, 0x3d4, 0x1ce  # Index ports whose data port follows them
+INDEXED = 0x3c4, 0x3ce, 0x3b4, 0x3d4, 0x1ce  # Index ports whose data port follows them
 CRTC, ATI = 0x3d4, 0x1ce
 STOP = 0x10  # Offset in segment 0xF000 where calls return
 
@@ -65,6 +65,8 @@ class Card:
             return self.pll[self.ports[self.pll_port] >> 2]
         if port in (0x3ba, 0x3da):  # Retrace status
             return (0, 9, 1, 8, 0xff)[self.reads % 5]
+        if port == 0x3cd:  # Extended registers of the EGA Wonder, with their index in port 0x3cb
+            return self.registers[0x3cb, self.ports[0x3cb]]
         if port in (*range(0x40, 0x44), 0x61):  # Timer
             return self.reads * 37 & 255
         if port == 0x3c2:  # The comparator finds a color monitor.
@@ -83,6 +85,8 @@ class Card:
                 self.registers[port + at - 1, self.ports[port + at - 1]] = byte
             if self.pll_port and port + at == self.pll_port + 1 and self.ports[self.pll_port] & 2:
                 self.pll[self.ports[self.pll_port] >> 2] = byte
+            if port + at == 0x3cd:
+                self.registers[0x3cb, self.ports[0x3cb]] = byte
             if port + at == 0x3c9:
                 self.palette = self.palette[1:] + [byte]
             self.ports[port + at] = byte
@@ -174,6 +178,40 @@ class ModeTests(unittest.TestCase):
                 self.assertEqual((crtc[6] | (crtc[7] & 1) << 8 | (crtc[7] >> 5 & 1) << 9) + 2, 530)
                 self.assertEqual(crtc[0x10] | (crtc[7] >> 2 & 1) << 8 | (crtc[7] >> 7) << 9, 492)
                 self.assertEqual(card.ports[0x3c2] >> 6, 1)
+
+    def test_ega_modes_use_their_records(self) -> None:
+        """Edited records reach the sequencer, the Misc output and the CRT controller, except cursor and address."""
+        later = {0x00: 0, 0x03: 2, 0x04: 4, 0x06: 6, 0x07: 7, 0x0d: 10, 0x0e: 11, 0x0f: 14, 0x10: 15, 0x23: 31, 0x51: 72, 0x52: 73}
+        vip = {0x00: 20, 0x03: 21, 0x04: 4, 0x06: 6, 0x0d: 10, 0x0e: 11, 0x10: 13, 0x11: 23, 0x12: 24}
+        for name, numbers in zip(EGA, ({0: 0}, {0: 0}, later, later, vip)):
+            document = engine.export_document(load(name))
+            output = edit(load(name), {field['path']: field['value'] + field.get('divisor', 1) for field in document['fields']
+                                       if field['path'].endswith('.v_total') and field['value'] < field['maximum']})
+            card = Card(output, {0x3c2: 0x10})
+            for number, index in numbers.items():
+                with self.subTest(name, mode=hex(number)):
+                    at = document['bios']['modes']['records'][index]['offset']
+                    record = output[at:at + 64]
+                    card.set_mode(number)
+                    port = CRTC if record[9] & 1 else 0x3b4
+                    self.assertEqual([card.registers[0x3c4, at] for at in (1, 2)], [value & 0x7f for value in record[5:7]])
+                    self.assertEqual(card.ports[0x3c2] & 0xe3, record[9] & 0xe3)
+                    self.assertEqual([card.registers[port, at] for at in range(0x19) if not 0xa <= at < 0x10],
+                                     [record[10 + at] for at in range(0x19) if not 0xa <= at < 0x10])
+
+    def test_ega_clock_selection(self) -> None:
+        for name, number, index in ((EGA[2], 0x10, 15), (EGA[3], 0x10, 15), (EGA[4], 0x12, 24)):
+            data = load(name)
+            path = f'display.modes.{index}.clock_select'
+            field = next(field for field in engine.export_document(data)['fields'] if field['path'] == path)
+            for choice in field['choices']:
+                with self.subTest(name, clock=choice['label']):
+                    card = Card(edit(data, {path: choice['value']}), {0x3c2: 0x10})
+                    card.set_mode(number)
+                    divider = 2 if card.registers[0x3cb, 0xb] & 2 else 3
+                    clock = (5664 / divider if card.registers[0x3cb, 1] & 0x80 else
+                             (1432, 3251 if card.registers[0x3cb, 3] & 0x10 else 1626, 2518)[card.ports[0x3c2] >> 2 & 3])
+                    self.assertEqual(choice['clock'], round(clock))
 
     def test_clock_selection(self) -> None:
         """Each choice sets the bits that select the clock source and the divider."""

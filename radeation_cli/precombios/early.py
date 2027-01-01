@@ -1,7 +1,8 @@
-"""ATI cards from before the Rage: mach64 GX and CX, Mach32, Mach8, VGA Wonder and EGA Wonder 800+.
+"""ATI cards from before the Rage: mach64 GX and CX, Mach32, 8514/Ultra, Mach8, VGA Wonder and EGA Wonder.
 
-Most of these are ISA and VLB cards without PCI data, so ATI's signature and chip byte identify them. The header bytes
-are described in VGADOC's ATI.TXT. docs/early.md lists the sources of each register.
+Most of these are ISA and VLB cards without PCI data. ATI's signature and the family in the header identify all of
+them, whatever their PCI ID or chip is. The header bytes are described in VGADOC's ATI.TXT. docs/early.md lists the
+sources of each register.
 """
 import base64
 import hashlib
@@ -17,7 +18,7 @@ from ..gcn_fields import Fields
 SCHEMA = 'atombios-early-v1'
 SIGNATURE = b' 761295520'
 PAGE = 0x1000
-CHIPS = {0x31: '18800', 0x32: '18800-1', 0x33: '28800-2', 0x34: '28800-4', 0x35: '28800-5', 0x36: '28800-6',
+CHIPS = {0x30: '38800', 0x31: '18800', 0x32: '18800-1', 0x33: '28800-2', 0x34: '28800-4', 0x35: '28800-5', 0x36: '28800-6',
          0x61: '68800', 0x62: '68800', 0x63: '68800', 0x20: '88800'}
 
 # Frequencies of the pixel clock sources in 10 kHz. 0 is an external input, or differs between ATI's clock chips.
@@ -25,6 +26,12 @@ CHIPS = {0x31: '18800', 0x32: '18800-1', 0x33: '28800-2', 0x34: '28800-4', 0x35:
 CRYSTALS = (5018, 5664, 0, 4490, 4490, 5018, 0, 3600, 0, 0, 0, 0, 0, 0, 0, 0)
 WONDER_CLOCKS = (4295, 4877, 0, 3600, 5035, 5664, 0, 4490, 3024, 3200, 0, 0, 4000, 0, 7500, 6500)
 MACH32_CLOCKS = (0, 0, 0, 3600, 5035, 5664, 0, 4490, 0, 3200, 11000, 8000, 3991, 0, 7500, 6500)
+# The EGA Wonders have several crystals. Bits 2 and 3 of the Misc output select one. The BIOS moves bit 7 of the
+# sequencer byte to a divider (3 or 2) and bit 7 of the map mask to another crystal. The keys are the map mask bit,
+# bits 7 and 4 of the sequencer byte and the Misc bits. Combinations that no BIOS uses are left out.
+# First card: 14.318 MHz, 48.771 / 3 or 2, 54 / 3 or 2. Later cards: 14.318, 16.257, 25.175, 32.514, 56.644 / 3 or 2.
+EGA_CLOCKS = {ord('N'): {0: 1432, 1: 1626, 2: 1800, 3: 1800, 9: 2439, 11: 2700, 27: 2700},
+              ord('S'): {0: 1432, 1: 1626, 2: 2518, 3: 1888, 6: 2518, 14: 2518, 15: 2832, 21: 3251, 29: 3251}}
 # Code that sets the pixel clock divider of a record if its bits 6 and 7 of the sequencer byte are 0
 DIVIDER = re.compile(rb'\x26\x8a\x67\x05\x80\xe4\xc0(?:\x0a\xe4|\x80\xfc\0)\x75.\x26\x8a\x47\x09\x24\x0c\x3c\x04\x7f.'
                      rb'\x26\xf6\x47\x08(?P<select>.)\x75.(?:\x26\xf6\x47\x37(?P<extension>.)\x75.)?\x8a\xe1\xb0\xb8',
@@ -77,10 +84,12 @@ def _u16(data, offset: int) -> int:
 
 def half(data) -> str | None:
     """Return 'even' or 'odd' for one of the two chips of a 16-bit BIOS."""
-    for at in (0x18, 0x1a):
+    for start in range(0, len(data), 0x400):
         for name, first in (('even', 0x55), ('odd', 0xaa)):
-            if data[:1] == bytes([first]) and data[at:at + 5] == SIGNATURE[name == 'odd'::2]:
+            if data[start] == first and SIGNATURE[name == 'odd'::2] in (data[start + at:start + at + 5] for at in (0x18, 0x1a)):
                 return name
+        if data[start] in (0x55, 0xaa):
+            break
     return None
 
 
@@ -91,7 +100,7 @@ def join(first: bytes, second: bytes) -> bytes:
     result = bytearray(2 * len(first))
     result[half(first) == 'odd'::2] = first
     result[half(second) == 'odd'::2] = second
-    if not supports(result) or not _valid(result):
+    if not supports(result) or not _valid(result[_start(result):]):
         raise BiosError('These halves belong to different BIOSes, or one of them is damaged')
     return bytes(result)
 
@@ -129,16 +138,25 @@ def _device(data) -> int | None:
     return _u16(data, pcir + 6) if data[pcir:pcir + 6] == b'PCIR\x02\x10' else None
 
 
+def _start(data) -> int | None:
+    """Return the offset of the BIOS. Some cards have it in the upper part of a larger chip.
+
+    The family in the header is 2x for EGA, 31 to 34 for VGA up to the mach64 GX, and 40 for the 8514/Ultra. Later cards
+    have a question mark or a number that is not text.
+    """
+    start = next((at for at in range(0, len(data), 0x800) if data[at:at + 2] == b'\x55\xaa'), 0)
+    header = data[start:start + 0x50]
+    known = SIGNATURE[1:] in (header[0x31:0x3a], header[0x35:0x3e]) and re.match(rb'[234]\d', header[0x40:0x42])
+    return start if known else None
+
+
 def supports(data) -> bool:
-    from . import mach64
-    return (data[:2] == b'\x55\xaa' and SIGNATURE in (data[0x30:0x3a], data[0x34:0x3e])
-            and data[0x40:0x42] in (b'31', b'32') and data[0x43] in CHIPS and not mach64.supports(data)
-            and _device(data) in (None, 0x4158, 0x4758, 0x4358))
+    return _start(data) is not None
 
 
 def _paged(data) -> bool:
     """Whether the BIOS switches parts of the ROM into a 4 KB window."""
-    return bool(data[0x44] & 0x10) and data[0x43] != 0x20
+    return bool(data[0x44] & 0x10) and data[0x43] != 0x20 and data[0x40] == ord('3')
 
 
 def _regions(data) -> list[tuple[int, int, int]]:
@@ -163,13 +181,16 @@ def _incomplete(data) -> bool:
 
 def _valid(data) -> bool:
     size = data[2] * 512
-    return (0x8000 <= size <= len(data) and not sum(data[:size]) % 256
+    return (0 < size <= len(data) and not sum(data[:size]) % 256
             and (not _paged(data) or _incomplete(data)
                  or not any(sum(data[page * PAGE:(page + 1) * PAGE]) % 256 for page in (6, 7))))
 
 
 def _clock(image, chip: int) -> dict | None:
     """Return how the VGA records select a pixel clock."""
+    if image[0x40] == ord('2'):
+        known = EGA_CLOCKS.get(image[0x42], {})
+        return dict(kind='ega', divider=1, masks=[0, 0], frequencies=[known.get(index, 0) for index in range(32)])
     if chip == 0x20:
         return vga_modes.find_sources(image, LOAD_SOURCES)
     found = {(match['select'], match['extension'] or b'\0') for match in DIVIDER.finditer(image)}
@@ -195,21 +216,26 @@ def _parse(data) -> tuple[dict, list[dict]]:
             kwargs.update(editable=False, reason=locked)
         return fields.add(path, group, name, offset, size, **kwargs)
 
-    kind = ('MACH64GX' if chip == 0x20 else 'MACH32' if chip > 0x60 else 'EGAWONDER' if data[0x41] == 0x32
-            else 'VGAWONDER' if data[0x44] & 0x40 else 'MACH8')
-    layout = dict(kind=kind, chip=CHIPS[chip], size=size, paged=paged, incomplete=incomplete, modes=None)
+    ega = data[0x40] == ord('2')
+    kind = ('EGAWONDER' if ega or data[0x40:0x42] == b'32' else '8514ULTRA' if data[0x40] == ord('4')
+            else 'MACH64GX' if chip == 0x20 else 'MACH32' if chip > 0x60 else 'VGAWONDER' if data[0x44] & 0x40 else 'MACH8')
+    layout = dict(kind=kind, chip=None if ega else CHIPS.get(chip, f'0x{chip:02X}'),
+                  date=data[0x50:0x5a].split(b'\0')[0].decode('latin1').strip(),
+                  size=size, paged=paged, incomplete=incomplete, modes=None)
     clock = _clock(image, chip)
     if kind == 'MACH64GX':
         _add_gx(image, clock, add)
     elif kind == 'MACH32':
         _add_mach32(image, add)
-    else:
+    elif not ega and kind != '8514ULTRA':
         item = add('board.memory_clock', 'Board', 'Memory clock', 0x44, 1, low=2, bits=1, editable=False,
                    reason='The hardware generates this clock. The BIOS only stores which one the board has')
         item['choices'] = [dict(value=0, label='40 MHz'), dict(value=1, label='45 MHz')]
     layout['display_only'] = not any(item['editable'] and not item['path'].startswith('display.') for item in fields.items)
     if layout['display_only']:
         layout['display_note'] = ('This file lacks some pages of the ROM, so its settings are read-only.' if incomplete else
+                                  'This card has no VGA part. It stores its display settings in an EEPROM, so the BIOS has '
+                                  'nothing to edit.' if kind == '8514ULTRA' else
                                   'The BIOS does not set the memory clock of this card, so only display settings can be edited.')
     if _device(data) is not None:
         for key, name, offset in (('vendor_id', 'Vendor ID', 4), ('device_id', 'Device ID', 6)):
@@ -310,11 +336,11 @@ def _add_mach32(image, add) -> None:
 
 
 def inspect_layout(data) -> dict:
-    return _parse(data)[0]
+    return _parse(data[_start(data):])[0]
 
 
 def export_document(data) -> dict:
-    layout, fields = _parse(data)
+    layout, fields = _parse(data[_start(data):])
     return dict(format=SCHEMA, backend='independent',
                 source=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
                             image_base64=base64.b64encode(data).decode()),
@@ -337,6 +363,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
         baseline = export_document(data)
     if not _matches_export(document, baseline):
         raise BiosError('BIOS source or field metadata changed; edit values in a complete export only')
+    skipped, data = data[:_start(data)], data[_start(data):]
     layout, values = baseline['bios'], [field['value'] for field in document['fields']]
     result, changed = bytearray(data), set()
     for field, value in zip(baseline['fields'], values):
@@ -346,7 +373,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
         if not field['path'].startswith('display.modes.'):
             write_field(result, field, value)
     if not changed:
-        return data
+        return skipped + data
     if layout['modes']:
         vga_modes.import_fields(result, layout['modes'], baseline['fields'], values)
     combios_controls.normalize(result, data, layout['display'], changed)
@@ -361,7 +388,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
         raise BiosError('The horizontal frequency of each mode that uses a pixel clock source must be at least 30 kHz')
     if [field['path'] for field in refreshed['fields']] != [field['path'] for field in baseline['fields']]:
         raise BiosError('Edits change the discovered BIOS layout')
-    return output
+    return skipped + output
 
 
 def write_field(result: bytearray, field: dict, value) -> None:

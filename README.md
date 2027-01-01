@@ -1,6 +1,6 @@
 # Radeation - Splitting the ATOMBIOS!
 
-An overkill VBIOS editor, covering the vast majority of ATI/AMD cards from the mid 90's to the 9070XT in 2025. On the best-suplorted cards (Radeon 7200 from 2000 to the RX 590 from 2018), you can generally edit clocks, memory timings, voltages, VESA modes, TV outputs, and sometimes more (ex. macOS support). Editable fields depend on the ROM.
+An overkill VBIOS editor, covering the vast majority of ATI/AMD cards from the EGA Wonder in 1987 to the 9070XT in 2025. On the best-suplorted cards (Radeon 7200 from 2000 to the RX 590 from 2018), you can generally edit clocks, memory timings, voltages, VESA modes, TV outputs, and sometimes more (ex. macOS support). Editable fields depend on the ROM.
 
 This collects and extends the functionality of the following tools:
 

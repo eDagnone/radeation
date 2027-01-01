@@ -47,6 +47,14 @@ def discover_display(data, size) -> dict:
             offset = word(match + relative)
             span(offset, width)
             fonts[name] = dict(offset=offset, size=width)
+    # The EGA Wonder has no 8x16 font.
+    match = unique(b'\x8e\xc0\xbd..\xb9\x0e\x00\xeb.\x8c\xc8\x8e\xc0\xbd..\xb9\x08\x00\xeb', 'EGA font')
+    if match is not None:
+        native_regions.append((match, 20))
+        for name, relative, width in (('8x14', 3, 3584), ('8x8', 15, 2048)):
+            offset = word(match + relative)
+            span(offset, width)
+            fonts[name] = dict(offset=offset, size=width)
     alternates = []
     match = unique(b'\x32\xff\x8a\xdc\xbe..\x80\xfb\x10\x74.\xbe..\x80\xfb\x0e\x74', 'alternate font')
     if match is not None and '8x16' in fonts:
