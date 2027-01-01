@@ -34,6 +34,7 @@ class _Chip(NamedTuple):
 
 # By regulator ID and I2C address. The formulas match the voltages in the GPIO tables of the same BIOSes.
 _VT1165 = _Chip((0x15, 0x16, 0x17, 0x18), 450, 12.5)
+# uP6266 at 0xa2 and 0xa6
 _UP1637 = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 600, 5)
 _CHIPS = {
     (3, 0xe0): _VT1165, (3, 0xe2): _VT1165,
@@ -130,6 +131,17 @@ def levels(image: Image) -> list[Level]:
 def labels(image: Image) -> dict[str, list[Label]]:
     """Return the voltages that PowerPlay states can ask for by rail, in the order of the BIOS."""
     return _read(image)[1]
+
+
+def formula_matches(image: Image) -> bool:
+    """Return whether at least two VDDC levels are within 20 mV of the voltages that the same BIOS lists for them.
+
+    Another chip can have the same ID and address. In the test set, no wrong formula gets more than one level right.
+    """
+    found, rows = _read(image)
+    return len({level.number for level in found for row in rows.get('VDDC', [])
+                if level.rail == 'VDDC' and row.number == level.number
+                and abs(level.voltages[image.data[level.offset]] - row.voltage) <= 20}) >= 2
 
 
 def select(names: list[tuple[int, int]], voltage: int) -> int | None:

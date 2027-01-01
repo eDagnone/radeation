@@ -2,7 +2,7 @@
 
 The chip holds four voltages. A new one needs a level that nothing else uses, or that only the same state uses.
 """
-from radeation_cli.atombios.regulators import Level, assign, labels, select
+from radeation_cli.atombios.regulators import Level, assign, formula_matches, labels, select
 from radeation_cli.binary import Image
 
 from .document import EditorDocument, FieldBinding
@@ -95,6 +95,9 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
     if selected is not None and all(field.value == nearest(level) for level, field in registers[selected]):
         return None, ''  # The driver already selects it.
 
+    if not formula_matches(Image(document.original_rom, strict=False)):
+        return None, ('The levels do not match the voltages that the source BIOS lists for them, so the regulator may be '
+                      'another chip. Change a level in the lookup table only if you know the chip.')
     level = registers[names[0][1]][0][0]
     if abs(level.voltages[nearest(level)] - voltage) > 6.25:  # Half of the largest step
         return None, f'The regulator can give {min(level.voltages.values()):g} to {max(level.voltages.values()):g} mV.'

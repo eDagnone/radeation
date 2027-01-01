@@ -88,7 +88,9 @@ The R7 260X, R9 285, R9 290X and R9 380X do not need this. Their GPU sends the v
 
 The real voltage at the GPU is lower under load, because the board and the regulator let it drop.
 
-Sources: the formula of the HD 7870 and R9 280X regulator and its four registers are in the [CHL8225/CHL8228 datasheet](https://pf.unikeyic.com/datasheet/bd/82/1574/bd/5b138b2b050d4e76d274175913afec92.pdf). The formulas of the other chips come from the voltages that the BIOSes list. The registers of the chips match the [hardware database of MSI Afterburner](https://pdfcoffee.com/hardware-database-format-reference-pdf-free.html). In the emulator, the edited BIOSes sent the new codes to the chip and no other register changed, except one that only holds data of the BIOS. No real card was tested.
+The editor finds the chip by its regulator ID and I2C address in the BIOS, not by the card. Another chip could have the same two numbers. The editor therefore only sets exact voltages if at least two levels are within 20 mV of the voltages that the source BIOS lists for them. All 13 BIOSes pass, and none of them passes with the formula of another chip. If you changed levels in the source BIOS before, it may not pass.
+
+Sources: the formula of the HD 7870, R9 280X and PowerColor HD 6970 regulator is in the [CHL8225/CHL8228 datasheet](https://pf.unikeyic.com/datasheet/bd/82/1574/bd/5b138b2b050d4e76d274175913afec92.pdf). The formulas of the other chips come from the voltages that the BIOSes list. The register numbers of the chips match the [hardware database of MSI Afterburner](https://pdfcoffee.com/hardware-database-format-reference-pdf-free.html). In the emulator, the edited BIOSes sent the new codes to the chip and no other register changed, except one that only holds data of the BIOS. No real card was tested.
 
 ## X1600
 
