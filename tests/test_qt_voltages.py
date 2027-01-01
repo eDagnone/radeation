@@ -154,12 +154,10 @@ class OverclockingVoltageTests(unittest.TestCase):
                 warning.assert_called_once()
                 self.assertFalse(document.changes())
 
-    def driver_voltages(self, document: EditorDocument) -> dict[int, int]:
+    def driver_voltages(self, document: EditorDocument) -> dict[int, set[int]]:
         """Return the VDDC of each clock record on an example chip with the rules of the Linux driver."""
-        result = {}
-        for index, voltages in clock_record_voltages(document.build(), {0xff01: 1170, 0xff02: 1175}).items():
-            [result[index]] = {vddc for vddc, _ in voltages}
-        return result
+        return {index: {vddc for vddc, _ in voltages} for index, voltages in
+                clock_record_voltages(document.build(), {0xff01: 1170, 0xff02: 1175}).items()}
 
     def test_the_driver_uses_every_number_that_replaces_an_id(self) -> None:
         cells = 0
@@ -179,12 +177,12 @@ class OverclockingVoltageTests(unittest.TestCase):
                         document.set_values({binding.key: number})
                         voltages = self.driver_voltages(document)
                         document.undo()
-                        self.assertEqual(voltages.pop(index), number)
-                        for i, voltage in voltages.items():
+                        self.assertIn(number, voltages.pop(index))
+                        for i, found in voltages.items():
                             # Others can follow this record, but never get more than before.
                             stored = document.by_key[f'pp/clocks/{i}/VDDC'].value
-                            self.assertIn(voltage, {stock[i], number, stored})
-                            self.assertLessEqual(voltage, max(stock[i], number))
+                            self.assertLessEqual(found, stock[i] | {number, stored})
+                            self.assertLessEqual(max(found), max(*stock[i], number))
                         cells += 1
         self.assertGreaterEqual(cells, 15)
 
@@ -198,7 +196,7 @@ class OverclockingVoltageTests(unittest.TestCase):
             video[0].item(*video[1]).setText('1100')
             warning.assert_called_once()
         voltages = self.driver_voltages(document)
-        self.assertEqual([voltages[3], voltages[4]], [1100, 1100])
+        self.assertEqual([voltages[3], voltages[4]], [{1100}, {1100}])
 
     def test_cells_that_follow_another_are_read_only(self) -> None:
         for name, keys in {
@@ -283,13 +281,14 @@ class OverclockingVoltageTests(unittest.TestCase):
                          'Enter at most 950, or change that first.')
         document.set_values({'pp/clocks/1/VDDC': 1050})  # As in Registers
         voltages = self.driver_voltages(document)
-        self.assertEqual([voltages[1], voltages[2]], [950, 950])
-        self.assertEqual(self.values(states, 'VDDC (mV)')[1:3], ['1050 → 950', '950'])
+        self.assertEqual([voltages[1], voltages[2]], [{950}, {950, 1170}])
+        # The video state uses record 2 as a lower level of record 0.
+        self.assertEqual(self.values(states, 'VDDC (mV)')[1:3], ['1050 → 950', '950 (video ≤ 1175)'])
         document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
         table, cell = self.cell(tables, 'pp/clocks/6/VDDC')
         self.assertEqual(table.item(*cell).text(), 'ID 0xff01 · ≤ 1200')
         document.set_values({'pp/clocks/0/VDDC': 950})
-        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950')
+        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950 (video ≤ 1200)')
         table.item(*cell).setText('ID 0xff01')  # The list and the cell still accept the ID.
         self.assertEqual(document.by_key['pp/clocks/6/VDDC'].value, 0xff01)
 
@@ -302,13 +301,41 @@ class OverclockingVoltageTests(unittest.TestCase):
         document.set_values({'pp/clocks/2/VDDCI': 950})
         self.assertEqual({vddci for _, vddci in clock_record_voltages(document.build())[2]}, {1150})
         self.assertEqual(table.item(*cell).text(), '950 → VDDCI-3 · 1150')
+        # A dependency above the limit of the fastest state gives this limit, even if the record asks for more.
+        document.set_values({'pp/clocks/0/VDDCI': 950, 'pp/clocks/2/VDDCI': 1000})
+        self.assertEqual({vddci for _, vddci in clock_record_voltages(document.build())[2]}, {950})
+        self.assertEqual(table.item(*cell).text(), '1000 → VDDCI-1 · 950')
 
     def test_an_id_selects_the_first_level_in_the_order_of_the_bios(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         document.set_values({'voltage/vddc_mv': 875})
         states, lookup = tables['Core / memory clock records'], tables['VDDC voltage lookup']
         self.assertEqual(self.values(states, 'VDDC (mV)')[0], 'ID 0xff01 · 900')
+        document.set_values({'voltage/vddc_mv': 1153})
+        self.assertEqual(self.values(states, 'VDDC (mV)')[0], 'ID 0xff01 · 1150')
+        self.assertEqual(self.values(lookup, 'Regulator output (mV)')[3], '1153 → 1150')
+        document.set_values({'voltage/vddc_mv': 875})
         self.assertEqual(self.values(lookup, 'Name in the driver and PowerPlay (mV)')[3], '875 (never used)')
+
+    def test_an_id_selects_a_voltage_of_the_pins(self) -> None:
+        document, tables = self.open('HD7970.XFX.3072.120715.rom')
+        states, (lookup, cell) = tables['Core / memory clock records'], self.cell(tables, 'voltage/vddc_mv')
+        self.assertEqual(self.values(states, 'VDDC (mV)')[0], 'ID 0xff01 · ≤ 1175')
+        for voltage, shown in ((1060, 1125), (1200, 'none')):
+            document.set_values({'voltage/vddc_mv': voltage})
+            self.assertEqual(lookup.item(*cell).text(), f'{voltage} → {shown}')
+            self.assertEqual(self.values(states, 'VDDC (mV)')[0], f"ID 0xff01 {'·' if voltage < 1175 else '→'} {shown}")
+        with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+            lookup.item(*cell).setText('1300')
+            self.assertIn('The highest VDDC of this card is 1175 mV', warning.call_args[0][2])
+
+    def test_a_record_of_several_states_shows_all_voltages(self) -> None:
+        document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
+        document.set_values({'pp/clocks/0/VDDC': 950, 'voltage/vddc_mv': 1150})
+        self.assertEqual(self.driver_voltages(document)[6], {950, 1170})
+        table, cell = self.cell(tables, 'pp/clocks/6/VDDC')
+        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950 (video 1150)')
+        self.assertIn('During video playback, the driver uses the voltage of this record.', table.item(*cell).toolTip())
 
     def test_any_raw_regulator_code_has_a_voltage(self) -> None:
         for code, voltage in ((78, '793.75'), (255, '1900')):
@@ -334,9 +361,9 @@ class OverclockingVoltageTests(unittest.TestCase):
                 if i % 3 == 2:  # Keep the other edits, so that they can affect each other.
                     for index, voltages in clock_record_voltages(document.build(), known).items():
                         for rail, expected in zip(('VDDC', 'VDDCI'), zip(*voltages)):
-                            value = document.driver_voltage(index, rail).value
+                            found = {known.get(value, value) for value, *_ in document.record_voltages(index, rail)}
                             with self.subTest(name, edits=i + 1, index=index, rail=rail):
-                                self.assertIn(known.get(value, value), expected)
+                                self.assertEqual(found, set(expected))
 
     def test_the_voltage_of_an_id_can_change(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')

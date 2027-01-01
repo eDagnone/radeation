@@ -8,7 +8,12 @@ from radeation_cli.engine import export_document
 
 
 def _dependency(rows: list[tuple[int, int]], clock: int, limit: int, voltage: int) -> int:
-    return max(voltage, min(next((value for maximum, value in rows if clock <= maximum), limit), limit)) if rows else voltage
+    if not rows:
+        return voltage
+    wanted = next((value for maximum, value in rows if clock <= maximum), None)
+    if wanted is None:
+        return max(voltage, limit)
+    return min(wanted, limit) if voltage < wanted else voltage
 
 
 def _closest(table: list[int], voltage: int) -> int:
@@ -16,7 +21,7 @@ def _closest(table: list[int], voltage: int) -> int:
 
 
 def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set[tuple[int, int]]]:
-    """Return the VDDC and VDDCI in mV of each clock record, one pair for each normal state that uses it.
+    """Return the VDDC and VDDCI in mV of each clock record, one pair for each state that uses it.
 
     The IDs give these voltages, or else those of the BIOS. An unknown one stays an ID.
     """
@@ -45,7 +50,7 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
         states.append((items, kind.get('DCLK', 0)))
         if kind['Classification'] & 7 == 5:
             limit = records[items[-1]]
-    found, normal = {}, {index for items, video in states if not video for index in items}
+    found = {}
     for items, video in states:
         levels = [list(records[index]) for index in items]
         if core or memory:
@@ -69,8 +74,7 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
                 elif 0 < level[2] < level[3] - 200:
                     level[2] = min(_closest([row.voltage for row in tables['VDDC']], level[3] - 200), limit[2])
         for index, level in zip(items, levels):
-            if not video or index not in normal:
-                found.setdefault(index, set()).add(tuple(level[2:]))
+            found.setdefault(index, set()).add(tuple(level[2:]))
     for index in alone:
         if index not in found:
             found[index] = {tuple(records[index][2:])}

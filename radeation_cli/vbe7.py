@@ -20,6 +20,10 @@ class Controller:
         code = (2 * numerator + (2 * self.offset + 1) * self.step_quarters) // (2 * self.step_quarters)
         return min(255, max(0, code)) * self.multiplier
 
+    def output(self, mv: int) -> float:
+        """Return the voltage in mV that the chip gives for a request."""
+        return self.base + (self.encode(mv) // self.multiplier - self.offset) * self.step_quarters * self.sign / 4
+
 
 CONTROLLERS = {
     7: Controller(1165, 183, 20, 128),
