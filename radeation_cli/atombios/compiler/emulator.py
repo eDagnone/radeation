@@ -15,9 +15,8 @@ except ImportError:
     pass
 
 from ...binary import BiosError, Image
-from ...combios.compiler import emulator as combios
-from ...combios.compiler.emulator import BEAM, CLOCK_INDEX, MM_DATA, MM_INDEX, Report, Timing
-from ...rabit_integrity import _Rom, _rotate_checksum, stored_key
+from ...compiler import emulator as common
+from ...compiler.emulator import BEAM, CLOCK_INDEX, MM_DATA, MM_INDEX, Report, Timing
 from ..disasm import disassemble_table
 
 LEGACY = range(0x3000, 0x6000)  # Device IDs of the X700 and X800 series, which have the registers of older cards
@@ -67,7 +66,7 @@ def _edid(panel: Timing) -> bytes:
     sizes = [code for code, width, height in (('8180', 1280, 1024), ('a940', 1600, 1200), ('8140', 1280, 960), ('9040', 1400, 1050))
              if width <= panel.width and height <= panel.height]
     data = bytes.fromhex('00ffffffffffff00 0469 0000 00000000 0014 0103 80341d78 0a ee91a3544c99260f5054'
-                         + ('ffff80' if panel.height >= 1024 else 'fffe00') + ''.join(sizes) + '0101' * (8 - len(sizes))) + combios._panel(panel)
+                         + ('ffff80' if panel.height >= 1024 else 'fffe00') + ''.join(sizes) + '0101' * (8 - len(sizes))) + common.edid_timing(panel)
     data = data.ljust(126, b'\0') + b'\0'
     return data + bytes([-sum(data) & 255])
 
@@ -125,7 +124,7 @@ class Bus:
             self.position += 1
 
 
-class Card(combios.Card):
+class Card(common.Card):
     """`powered` is the level of the input pins, which is how some cards find out about their power cable. Without a panel,
     only the oldest cards and the CrossFire masters have a monitor. The others then accept the modes that every monitor can show.
     """
@@ -190,7 +189,7 @@ class Card(combios.Card):
             return int.from_bytes(self.config[at:at + 4], 'little')
         if address == SMC_DATA:
             return self.controller[self.registers[SMC_INDEX]]
-        if address == combios.GUI_STATUS:
+        if address == common.GUI_STATUS:
             return 0x140  # Idle, with a free FIFO
         if address in AUX_STATUS:
             return 0x81  # No DisplayPort monitor answers.
@@ -236,13 +235,6 @@ class Card(combios.Card):
 
     def cleared(self, size: int) -> bool:
         return self.filled >= size or super().cleared(size)
-
-    @staticmethod
-    def intact(old: bytes, new: bytes) -> bool:
-        rom = _Rom(new)
-        image = bytearray(new[:rom.size])
-        image[0x21], image[rom.crc:rom.crc + 4] = 0, bytes(4)
-        return new[rom.crc:rom.crc + 4] == _rotate_checksum(image).to_bytes(4, 'little') and bool(stored_key(new) or not stored_key(old))
 
     def connect(self, monitor: int) -> None:
         """The BIOS looks for a monitor before each mode, so there is nothing to do."""
@@ -320,9 +312,9 @@ def compare(old: bytes, new: bytes) -> Report:
     """Start both images, set every mode, and report each difference."""
     Image(old, strict=False)  # It raises an error for another kind of file.
     powered = True
-    if combios.Uc is not None:
+    if common.Uc is not None:
         try:
             Card(old).start()
         except BiosError:
             powered = False
-    return combios.compare_cards(old, new, partial(Card, powered=powered))
+    return common.compare_cards(old, new, partial(Card, powered=powered))

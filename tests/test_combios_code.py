@@ -12,7 +12,8 @@ try:
 except ModuleNotFoundError:
     Uc = None
 
-from radeation_cli.combios import blocks as combios_blocks, decompile as combios_decompile, library as combios_library, scripts as combios, x86
+from radeation_cli import x86
+from radeation_cli.combios import blocks as combios_blocks, decompile as combios_decompile, library as combios_library, scripts as combios
 from radeation_cli.binary import BiosError
 from radeation_cli.combios.native import Native
 

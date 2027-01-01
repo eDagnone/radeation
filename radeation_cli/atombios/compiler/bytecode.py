@@ -5,7 +5,7 @@ from collections.abc import Callable
 import re
 
 from ...binary import BiosError
-from ...combios.compiler.source import Part, Symbol
+from ...compiler.source import Part, Symbol
 from ..disasm import _CONDITIONS, _DESTINATIONS, _DST_ALIGN, _GROUPS, _LOW, _SPACES, _WIDTH, decode_instruction
 
 THIS = 0xff  # The number of the data block that is the command table itself

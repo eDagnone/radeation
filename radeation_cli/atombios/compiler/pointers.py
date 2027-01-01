@@ -5,7 +5,7 @@ from collections.abc import Collection
 from functools import cached_property
 
 from ...combios.compiler.pointers import EMPTY, IMAGE, OTHER, Pointers, State, _after, _whole
-from ...combios.x86 import Code, Memory
+from ...x86 import Code, Memory
 from .native import AtomNative
 
 TEXTS = 0x500  # The header and the texts are in front of this. A smaller number that the code adds to a register is a place in a table.

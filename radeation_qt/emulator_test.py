@@ -75,7 +75,7 @@ class EmulatorTest(QDialog):
             self.show_result(-1, QProcess.CrashExit)
 
     def show_result(self, code: int, status: QProcess.ExitStatus) -> None:
-        from radeation_cli.combios.compiler.emulator import STALE  # Loading Unicorn would slow down the start of the editor.
+        from radeation_cli.compiler.emulator import STALE  # Loading Unicorn would slow down the start of the editor.
         lines = bytes(self.process.readAllStandardOutput()).decode(errors='replace').splitlines()
         report = {kind: [line[9:] for line in lines if line.startswith(kind)] for kind in ('PROBLEM', 'SKIPPED', 'ok')}
         problems, notes = report['PROBLEM'], report['SKIPPED']

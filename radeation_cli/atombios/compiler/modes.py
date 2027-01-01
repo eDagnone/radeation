@@ -5,9 +5,10 @@ from collections.abc import Sequence
 import re
 
 from ...binary import BiosError, Image
-from ...combios.compiler import modes as combios
-from ...combios.compiler.modes import DVI_CLOCK, Mode
-from .emulator import Report, compare, makes_panel_modes
+from ...compiler import modes as common
+from ...compiler.emulator import Report
+from ...compiler.modes import DVI_CLOCK, Mode, Source, compile_larger
+from .emulator import compare, makes_panel_modes
 from .source import TIMINGS, compile_source, write
 
 DEPTHS = {8: 0x02, 15: 0x06, 16: 0x16, 32: 0x0a}  # Bits per pixel, and their number in the BIOS
@@ -25,11 +26,11 @@ LIMIT = rf'(if \(ax <= ){PANEL_LIMIT:#x}\)'
 
 
 def parse_mode(text: str) -> Mode:
-    return combios.parse_mode(text, LARGEST)
+    return common.parse_mode(text, LARGEST)
 
 
 def parse_depths(text: str) -> list[int]:
-    return combios.parse_depths(text, DEPTHS)
+    return common.parse_depths(text, DEPTHS)
 
 
 def _known_depths(lut: list[dict[str, int]]) -> list[int]:
@@ -37,12 +38,12 @@ def _known_depths(lut: list[dict[str, int]]) -> list[int]:
 
 
 def check_modes(old: bytes, new: bytes, modes: Sequence[Mode], depths: Sequence[int]) -> Report:
-    return combios.check_modes(old, new, modes, depths or _known_depths(_Source(old).rows(LUT, 3)), compare)
+    return common.check_modes(old, new, modes, depths or _known_depths(_Source(old).rows(LUT, 3)), compare)
 
 
-class _Source(combios._Source):
+class _Source(Source):
     def __init__(self, data: bytes) -> None:
-        self.text = write(data)
+        super().__init__(write(data))
 
     def rows(self, name: str, size: int) -> list[dict[str, int]]:
         """Return the rows of a table with so many values in each."""
@@ -107,8 +108,8 @@ def add_modes(data: bytes, modes: Sequence[Mode], depths: Sequence[int]) -> tupl
             notes.append('The BIOS showed no resolution that needs more than 135 MHz on a digital monitor. The limit is now 165 MHz')
         if mode.clock > DVI_CLOCK:
             notes.append(f'{mode} needs more than the 165 MHz of single-link DVI and HDMI. Use dual-link DVI, DisplayPort or VGA')
-    result, compiled = combios._compile(source.text, compile_source)
-    return result, notes + compiled
+    result, layout = compile_larger(source.text, compile_source)
+    return result, notes + layout
 
 
 def _timing_row(mode: Mode, number: int, revision: int) -> dict[str, tuple[int, int]]:

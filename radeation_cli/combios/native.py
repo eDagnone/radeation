@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from functools import cached_property
 import re
 
-from . import x86
+from .. import x86
+from ..x86 import Code, Memory
 from .scripts import MMIO_LOOP, Script
-from .x86 import Code, Memory
 
 # State of the registers, one entry per byte. An unknown byte is absent. The upper half of a 32-bit register is one entry.
 State = dict[str, int | str]

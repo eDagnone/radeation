@@ -12,12 +12,13 @@ import re
 
 from ...binary import DATA_TABLE_NAMES, BiosError, Image
 from ...combios.code_tables import _vbe_info
-from ...combios.compiler import source as combios
-from ...combios.compiler.source import Item, Part, Symbol, _data_part, _fail, data_text
+from ...combios.compiler.source import Writer
 from ...combios.lift import Lifter, coverage
 from ...combios.power import _Reader
 from ...combios.tables import _pci_data, _pmid, _pointer, _Table
-from ...rabit_integrity import _Rom, _rotate_checksum, normalize, stored_key
+from ...compiler import source as common
+from ...compiler.source import Item, Part, Symbol, checked, data_part, data_text, fail
+from ...rabit_integrity import has_digest, normalize, stored_key, update_checksums
 from ..disasm import _TABLE_NAMES, disassemble_table
 from ..rom_data import classify_spans
 from . import bytecode
@@ -25,7 +26,6 @@ from .bytecode import DATA_POINTER, THIS
 from .native import AtomNative
 from .pointers import AtomPointers
 
-LARGEST = 0x1000000  # No image is larger, including the firmware behind the BIOS.
 DATA_KINDS = ('process_ds_container', 'process_ds_tail', 'patch_stamp')
 TIMINGS = {  # The rows of StandardVESA_Timing, by its revision
     1: (*((name, 2) for name in ('h_total', 'h_active', 'h_sync_start', 'h_sync_width', 'v_total', 'v_active', 'v_sync_start',
@@ -69,7 +69,7 @@ def _atom_header(t: _Table) -> None:
         t.add(name, 8 + 2 * index, 2, '' if index in (0, 6, 7, 8, 9) else _pointer)
 
 
-class _Writer(combios._Writer):
+class _Writer(Writer):
     def __init__(self, data: bytes) -> None:
         self.data, self.image = data, Image(data, strict=False)
         self.native = AtomNative(data)
@@ -378,35 +378,11 @@ def _own_data(instructions: list[dict], data: list[tuple[int, int]]) -> dict[int
     return found
 
 
-def write(data: bytes | bytearray) -> str:
-    """Return the source code of an image."""
-    text = '\n'.join(_Writer(bytes(data)).lines()) + '\n'
-    try:
-        same = compile_source(text)[0] == data
-    except BiosError:
-        same = False
-    if not same:
-        raise BiosError('The source of this image would not compile to the same bytes. The image is damaged or has unusual code')
-    return text
-
-
 # ---- Reading source code ----
-
-def _option(name: str, value: str) -> None:
-    """Check a line before the parts."""
-    if name == 'size':
-        if not 512 <= int(value, 0) <= LARGEST:
-            raise BiosError(f'{value} is not a valid size')
-    elif name == 'integrity_key':
-        if len(bytes.fromhex(value)) != 8:
-            raise BiosError('integrity_key needs 8 bytes')
-    elif name != 'unchanged':
-        raise BiosError(f'unknown option {name}')
-
 
 def _commands(item: Item, statement: str, hint: bytes, line: int, options: dict[str, str]) -> list[Part]:
     if re.match(r'(u8|u16|u32|bytes|text|fill) ', statement):
-        return [_data_part(statement, line)]
+        return [data_part(statement, line)]
     return bytecode.compile_statement(statement, item.name, hint, line, item.parts)
 
 
@@ -414,24 +390,23 @@ def _check(item: Item, options: dict[str, str]) -> None:
     """Check the start of a command table. The compiler checks the instructions when it knows their places."""
     fields = [re.match(r'(u\d+) \w+ = ', part.text) for part in item.parts[:5]]
     if [match and match[1] for match in fields] != ['u16', 'u8', 'u8', 'u8', 'u8']:
-        raise _fail(item.line, f'{item.name} has to start with its size, format, revision, workspace and parameters')
+        raise fail(item.line, f'{item.name} has to start with its size, format, revision, workspace and parameters')
     space = item.parts[3].value
     for part in item.parts[5:]:
         if used := [int(index, 0) for index in re.findall(r'\bWS\[(\w+)\]', part.text) if int(index, 0) < 0x40]:
             if isinstance(space, int) and 4 * max(used) + 4 > space:
-                raise _fail(part.line, f'the table has a workspace of only {space} bytes, and WS[{max(used):#04x}] needs {4 * max(used) + 4}')
+                raise fail(part.line, f'the table has a workspace of only {space} bytes, and WS[{max(used):#04x}] needs {4 * max(used) + 4}')
 
 
-class Syntax(combios.Syntax):
+class Syntax(common.Syntax):
     kinds = 'command'
-    option = staticmethod(_option)
     commands = staticmethod(_commands)
     check = staticmethod(_check)
 
 
 # ---- Compiling ----
 
-class _Compiler(combios._Compiler):
+class Compiler(common.Compiler):
     syntax = Syntax
     align = 2
     reused = 'command', 'table'
@@ -477,13 +452,9 @@ class _Compiler(combios._Compiler):
         self.check_commands(result)
         if key := self.options.get('integrity_key'):
             return normalize(result, key=bytes.fromhex(key))
-        rom, image = _Rom(result), bytearray(result)
-        if rom.secure():
+        if has_digest(result):
             self.notes.append('The compiler does not know how to update the digest in crc_block, so it no longer matches the image')
-        image[0x21], image[rom.crc:rom.crc + 4], size = 0, bytes(4), rom.size
-        image[rom.crc:rom.crc + 4] = _rotate_checksum(image[:size]).to_bytes(4, 'little')
-        image[0x21] = -sum(image[:size]) & 255
-        return bytes(image)
+        return update_checksums(result)
 
     def check_commands(self, result: bytes) -> None:
         """Decode the command tables again, and check that each path through them ends."""
@@ -495,14 +466,20 @@ class _Compiler(combios._Compiler):
             try:
                 errors = disassemble_table(raw)['errors']
             except BiosError as error:
-                raise _fail(item.line, f'{item.name}: {error}') from None
+                raise fail(item.line, f'{item.name}: {error}') from None
             if errors:
                 at = errors[0]['offset']
                 line = next((part.line for part, offset in zip(item.parts, offsets) if offset + part.size > at), item.parts[-1].line)
-                raise _fail(line, f'{item.name}: {errors[0]["reason"]}')
+                raise fail(line, f'{item.name}: {errors[0]["reason"]}')
 
 
 def compile_source(text: str) -> tuple[bytes, list[str]]:
     """Compile a source. Return the image, and notes about parts with a new address."""
-    compiler = _Compiler(text)
+    compiler = Compiler(text)
     return compiler.compile(), compiler.notes
+
+
+def write(data: bytes | bytearray) -> str:
+    """Return the source code of an image."""
+    data = bytes(data)
+    return checked(data, _Writer(data).lines(), compile_source)
