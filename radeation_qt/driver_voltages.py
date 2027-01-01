@@ -77,8 +77,10 @@ def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, i
             if mv(wanted) > mv(own) or limit == wanted and order(wanted) > order(own):
                 voltages[rail] = Voltage(limit, source) if limit != own else voltages[rail]
         for low, high in (('VDDCI', 'VDDC'), ('VDDC', 'VDDCI')):
-            # The driver accepts no voltage above the last one, so an unknown ID gives this at most.
-            minimum = min(mv(voltages[high].value), max(outputs.get(high, [0xffff]))) - MAXIMUM_DIFFERENCE
+            highest = mv(voltages[high].value)
+            if highest >= 0xff00:  # The driver accepts no voltage above the last one, so an unknown ID gives this at most.
+                highest = max(outputs.get(high, [0xffff]))
+            minimum = highest - MAXIMUM_DIFFERENCE
             if 0 < mv(voltages[low].value) < minimum < 0xff00 - MAXIMUM_DIFFERENCE and outputs.get(low):
                 voltage = min(first(outputs[low], minimum), fastest[low], key=mv)
                 if mv(voltage) != mv(voltages[low].value):
