@@ -10,7 +10,7 @@ In the Qt editor, all of them are under **Overclocking**. Several PowerPlay stat
 | --- | --- |
 | R9 285, R9 380X | The number is the core voltage. |
 | R7 260X, R9 290X | The number is the core voltage. The memory, video and audio tables use the same IDs, so they follow the core voltage. |
-| HD 7970 | Pins select the voltage. The driver takes the next one in the list that is not lower than the number. |
+| HD 7970 | Pins select the voltage. The driver takes the next one in the list that is not lower than the number, such as `1100 → 1125`. |
 | HD 5870, HD 6970, HD 7770, HD 7870, R9 280X | The number selects a regulator level. `1100 → VDDC-2 · 1150` means that the BIOS stores 1100 mV and the card gets the 1150 mV of VDDC-2. |
 | RX 480, RX 580 | **Not certain.** These chips can adjust their own voltage (AVFS). The driver turns this off for a table that it loads from a file, but not for the table in the BIOS. |
 
@@ -46,6 +46,8 @@ On the HD 6000 to R9 280X, the Linux driver compares the clock records of a stat
 - **HD 7000 to R9 280X:** a level gets at most the VDDC of the higher levels, and at least the VDDCI of the lower ones. During video playback, all levels use the voltages of the highest one.
 - A level gets at least the voltage that the dependency tables have for its clocks, but the fastest state limits this: if a table asks for more than both, the level gets the voltage of the fastest state. On the HD 6000, clocks above a table need the voltage of the fastest state.
 - VDDC and VDDCI can be at most 200 mV apart. The driver raises the lower one.
+
+An ID can give each chip another voltage. `≤ 1200` is the highest one in the BIOS, also for a number that the driver replaces with an ID on some chips. The voltages come from the bytes of the BIOS, so `1153 → 1150` means that the regulator has no step for 1153 mV.
 
 Two states can share a record. `VDDC-3 · 950 (video ≤ 1200)` means 950 mV in normal states, and up to 1200 mV during video playback.
 

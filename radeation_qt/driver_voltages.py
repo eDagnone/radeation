@@ -14,6 +14,7 @@ class Voltage(NamedTuple):
     value: int  # In mV, or the ID of a voltage that depends on the chip
     source: str = ''  # What asks for it, if it is not the voltage of the clock record
     video: bool = False  # Only for the state of video playback
+    fixed: bool = True  # The same on all chips
 
 
 def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, int],
@@ -22,7 +23,7 @@ def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, i
     """Return the voltages of each level of a state, from low to high, by rail.
 
     The levels have an index, two clocks and two voltages, and fastest is the level that limits the dependency tables.
-    These tables have a clock and a voltage in each row. An ID counts as its highest voltage, from ids.
+    These tables have a clock and a voltage in each row. The IDs have the voltages of one chip.
     """
     def mv(voltage: int) -> int:
         return ids.get(voltage, voltage)
@@ -76,7 +77,8 @@ def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, i
             if mv(wanted) > mv(own) or limit == wanted and order(wanted) > order(own):
                 voltages[rail] = Voltage(limit, source) if limit != own else voltages[rail]
         for low, high in (('VDDCI', 'VDDC'), ('VDDC', 'VDDCI')):
-            minimum = mv(voltages[high].value) - MAXIMUM_DIFFERENCE
+            # The driver accepts no voltage above the last one, so an unknown ID gives this at most.
+            minimum = min(mv(voltages[high].value), max(outputs.get(high, [0xffff]))) - MAXIMUM_DIFFERENCE
             if 0 < mv(voltages[low].value) < minimum < 0xff00 - MAXIMUM_DIFFERENCE and outputs.get(low):
                 voltage = min(first(outputs[low], minimum), fastest[low], key=mv)
                 if mv(voltage) != mv(voltages[low].value):
