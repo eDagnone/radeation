@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QHeaderView, QMessageBox, QStyledItemD
 
 from .clock_context import clock_record_labels
 from .document import AVFS_WARNING, CellName
-from .exact_voltages import exact_voltage, restore_id
+from .exact_voltages import exact_voltage, restore
 from .memory_pll import needs_pll_change
 
 
@@ -133,6 +133,7 @@ class CurveTable(QTableWidget):
                     continue
                 virtual = voltage and b.value >= 0xff00
                 names = trace.names(b) if trace and trace.names else {}
+                free = not names or trace.free
                 if voltage and b.original >= 0xff00 and b.original not in names:
                     names = names | {b.original: CellName(f'ID {b.original:#x}')}  # To go back to it
                 name, default = names.get(b.value), names.get(b.original)
@@ -146,8 +147,12 @@ class CurveTable(QTableWidget):
                        + (reason or 'Editable'))
                 if name and name.note:
                     tip += f'\n{name.note}'
-                    if '→' in name.text and (why := exact_voltage(self.document, b, b.value)[1]):
-                        tip += f'\nThe editor did not set a level to {b.value} mV. {why}'
+                    if '→' in name.text and not self.document.voltage_problem(b, b.value):
+                        edits, why = exact_voltage(self.document, b, b.value)
+                        if edits:
+                            tip += f'\nThe editor can now set a level to {b.value} mV. Enter the number again.'
+                        elif why:
+                            tip += f'\nThe editor did not set a level to {b.value} mV. {why}'
                 if virtual and not reason:
                     tip += '\nThe driver sets this voltage for each chip. Enter a number in mV to use the same voltage for all.'
                     if b.key.startswith('pp/vddc_lookup/'):
@@ -157,7 +162,7 @@ class CurveTable(QTableWidget):
                     self.mark(item, name.reference)
                 if not reason:
                     self.targets[row, col] = b, scale
-                    self.names[row, col] = names, trace is None or trace.free or not trace.names
+                    self.names[row, col] = names, free
                     self.checks[row, col] = trace.names if trace else None
                 if b.automatically_changed:
                     item.setBackground(QColor('#ffe066'))
@@ -221,6 +226,7 @@ class CurveTable(QTableWidget):
             edits, reason = exact_voltage(self.document, binding, int(raw)) if text and not named else (None, '')
             if edits:
                 self.document.set_values(edits, 'Voltage')
+                self.document.exact_codes |= {key: value for key, value in edits.items() if key.startswith('voltage/')}
                 return self.refresh()
             check = self.checks[item.row(), item.column()]
             if check and raw not in (binding.value, binding.original):
@@ -230,8 +236,8 @@ class CurveTable(QTableWidget):
                     raise ValueError(f'{problem}\n\n{reason}' if reason and reason != problem else problem)
             if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):
                 self.pll_change_needed.emit(int(raw))
-            elif raw >= 0xff00 and binding.value < 0xff00:
-                self.document.set_values(restore_id(self.document, binding, int(raw)))
+            elif check and raw != binding.value and (raw == binding.original or raw >= 0xff00):
+                self.document.set_values(restore(self.document, binding, int(raw)))
             else:
                 self.document.set_values({binding.key: int(raw)})
         except Exception as error:

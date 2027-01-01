@@ -54,7 +54,7 @@ class AlignedDependencyTests(unittest.TestCase):
             with self.subTest(change=change):
                 document = EditorDocument.load(ROM)
                 if change == 'value':
-                    document.set_values({'pp/vddc_mclk_dependency/0/Voltage': 0xff09})
+                    document.set_values({'pp/vddc_mclk_dependency/0/Voltage': 0xff08})
                 elif change == 'order':
                     document.set_values({'pp/vddc_mclk_dependency/0/Voltage': 0xff02,
                                          'pp/vddc_mclk_dependency/1/Voltage': 0xff01})

@@ -149,34 +149,6 @@ def select(names: list[tuple[int, int]], voltage: int) -> int | None:
     return next((number for name, number in names if voltage <= name), None)
 
 
-def assign(names: list[tuple[int, int]], voltage: int, outputs: dict[int, float], rename: bool, preferred: int | None,
-           users: set[int], boot: int, others: set[int]) -> tuple[int, list[tuple[int, int]]] | None:
-    """Find a level that can be set to a voltage in mV, and return it with the new names.
-
-    The voltages in users must select the same level as before, and those in others must select any level.
-    Without rename, only the output of the level changes, which must stay between those of its neighbors.
-    """
-    def started(items: list[tuple[int, int]]) -> tuple[int | None, int | None]:
-        # Some BIOSes round the startup voltage up and some down.
-        return select(items, boot), next((number for name, number in reversed(items) if name <= boot), None)
-
-    numbers = sorted({number for _, number in names}, key=lambda number: (number != preferred, abs(outputs[number] - voltage)))
-    for number in numbers:
-        if number in started(names) or any(select(names, user) == number for user in users):
-            continue
-        if rename:  # One more mV avoids a level with the same name.
-            attempts = [sorted((name, number) if item[1] == number else item for item in names) for name in (voltage, voltage + 1)]
-        else:
-            order = [voltage if item[1] == number else outputs[item[1]] for item in names]
-            attempts = [names] if order == sorted(order) else []
-        for new in attempts:
-            if (started(new) == started(names) and all(select(new, user) == select(names, user) for user in users)
-                    and all(select(new, other) is not None for other in others)
-                    and select(new, next(name for name, item in new if item == number)) == number):
-                return number, new
-    return None
-
-
 def describe(level: Level) -> dict:
     """Return the name, the description and the choices of a field for this level."""
     name = f'{level.rail} level {level.number}'

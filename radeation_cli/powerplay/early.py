@@ -1,23 +1,16 @@
 """Early ATOM PowerPlay 2.1 and 3.1 states and RaBiT clock normalization."""
-from ..atombios.voltages import lowest_core_step
+from ..atombios.voltages import CORE_TABLE, lowest_core_step, voltage_steps
 from ..binary import BiosError
 
 
-def parse_states(data, image, add, table, device_class):
+def parse_states(data, image, add, table):
     records = []
     voltage = next((item for item in image.tables
                     if (item['kind'], item['index']) == ('data', 25)), None)
-    voltage_count = None
-    voltage_base = voltage_step = None
+    steps = []
     if voltage:
-        base = table('ASIC_VDDC_Info', voltage['offset'], voltage['size'],
-                     format=voltage['format'], revision=voltage['revision'])
-        if (voltage['format'], voltage['revision']) == (1, 1) and voltage['size'] >= 11:
-            voltage_count = data[base + 8]
-            if data[base + 9] != 1 or not voltage_count:
-                voltage_count = None
-            else:
-                voltage_base, voltage_step = int.from_bytes(data[base + 4:base + 6], 'little') * 50, data[base + 10]
+        table('ASIC_VDDC_Info', voltage['offset'], voltage['size'], format=voltage['format'], revision=voltage['revision'])
+        steps = [millivolts for _, millivolts in voltage_steps(image, CORE_TABLE) if millivolts is not None]
     pp = next((item for item in image.tables
                if (item['kind'], item['index']) == ('data', 15)), None)
     if pp:
@@ -43,19 +36,18 @@ def parse_states(data, image, add, table, device_class):
                     description='State clock, rounded to the nearest 5 MHz.')
             index_field = add(path + 'voltage_index', group, 'Voltage index',
                               record + 16, 1,
-                              editable=active and voltage_count is not None
-                              and bool(data[record] & 0x80))
-            if voltage_count is not None:
-                index_field['maximum'] = voltage_count - 1
-                if lowest := lowest_core_step(image, device_class):
+                              editable=active and bool(steps) and bool(data[record] & 0x80))
+            if steps:
+                index_field['maximum'] = len(steps) - 1
+                if lowest := lowest_core_step(image):
                     index_field['minimum'] = lowest
-                if index_field['value'] >= voltage_count:
+                if index_field['value'] >= len(steps):
                     raise BiosError('PowerPlay voltage index exceeds the voltage table')
                 derived = add(path + 'voltage_mv', group, 'Core voltage',
                               record + 16, 1, unit='mV', editable=False,
                               reason='Derived from voltage table and voltage index; edit voltage_index.',
                               description='Derived from the voltage table and voltage index')
-                derived['value'] = voltage_base + index_field['value'] * voltage_step
+                derived['value'] = steps[index_field['value']]
             add(path + 'minimum_temperature', group, 'Minimum Temperature',
                 record + 18, 1)
             temperature = add(path + 'maximum_temperature', group, 'Maximum Temperature',

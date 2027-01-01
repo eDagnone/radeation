@@ -1,8 +1,11 @@
 """Set a level of the regulator chip to the voltage that a PowerPlay state asks for.
 
-The chip holds four voltages. A new one needs a level that nothing else uses, or that only the same state uses.
+The chip holds four voltages. A new one needs a level that nothing else uses, or that only the same state uses. The
+functions propose edits and then compare what the driver selects before and after them, so that nothing else changes.
 """
-from radeation_cli.atombios.regulators import Level, assign, formula_matches, labels, select
+from collections.abc import Mapping
+
+from radeation_cli.atombios.regulators import Level, formula_matches, labels, select
 from radeation_cli.binary import Image
 
 from .document import EditorDocument, FieldBinding
@@ -32,6 +35,9 @@ def _voltages_of_id(document: EditorDocument, value: int, names: list[tuple[int,
     return set(range(lowest + 1, names[-1][0] + 1))  # The BIOS does not say, so keep all levels above the fixed voltages.
 
 
+Names = list[tuple[int, int]]  # A voltage in mV and its level for each row, in the order of the BIOS
+
+
 def _registers(document: EditorDocument) -> dict[int, list[tuple[Level, FieldBinding]]]:
     """Return the fields with the code of each VDDC level. Some levels have one for each kind of chip."""
     result = {}
@@ -41,36 +47,114 @@ def _registers(document: EditorDocument) -> dict[int, list[tuple[Level, FieldBin
     return result
 
 
-def _rename(fields: list[tuple[FieldBinding, FieldBinding]], old: list[tuple[int, int]], new: list[tuple[int, int]]) -> dict[str, int]:
+def _names(rows: dict) -> Names:
+    return [(label.voltage, label.number) for label in rows.get('VDDC', [])]
+
+
+def _rename(fields: list[tuple[FieldBinding, FieldBinding]], old: Names, new: Names) -> dict[str, int]:
     """Return the edits that replace the names of the levels. The pins follow their level."""
     pins = {number: field.value for (_, number), (field, _) in zip(old, fields)}
     return {field.key: value for (name, number), row in zip(new, fields) for field, value in zip(row, (pins[number], name))}
 
 
-def restore_id(document: EditorDocument, binding: FieldBinding, value: int) -> dict[str, int]:
-    """Return the edits that put an ID back into a clock record, with the levels that the ID needs."""
-    edits = {binding.key: value}
-    if not any(record.get('VDDC') is binding for record in document._pp_records('clocks')) or not document.voltage_levels():
-        return edits
-    stock = labels(Image(document.original_rom, strict=False)).get('VDDC', [])
-    names = [(label.voltage, label.number) for label in document.voltage_labels().get('VDDC', [])]
-    numbers = {label.number for label in stock if label.leakage_id == value}
-    if not numbers:
-        records = [record['VDDC'].original for record in document._pp_records('clocks')]
-        lowest = max((voltage for voltage in records if voltage < 0xff00), default=0)
-        numbers = {label.number for label in stock if label.voltage > lowest}
-    changed = {field.key: field.original for number in numbers for _, field in _registers(document).get(number, [])
-               if field.value != field.original}
-    new = sorted([item for item in names if item[1] not in numbers]
-                 + [(label.voltage, label.number) for label in stock if label.number in numbers])
-    if not changed and new == sorted(names):
-        return edits
-    for record in document._pp_records('clocks'):
-        voltage = record['VDDC'].value
-        if record['VDDC'] is not binding and voltage < 0xff00 and (
-                select(names, voltage) in numbers or select(new, voltage) != select(names, voltage)):
-            raise ValueError(f'Other clock records use {voltage} mV on a level that this ID needs. Change them first, or use Undo.')
-    return edits | changed | (_rename(_name_fields(document), names, new) if new != names else {})
+def _edits(document: EditorDocument, names: Names, new: Names, levels: dict[str, int], voltages: dict[str, int]) -> dict[str, int]:
+    """Return all edits for new codes of the levels, new names and new voltages of clock records."""
+    edits = voltages | levels | (_rename(_name_fields(document), names, new) if new != names else {})
+    linked = document._linked_voltages(voltages)
+    stock, top, limit = _names(labels(Image(document.original_rom, strict=False))), names[-1][0], new[-1][0]
+    for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
+        for row in document._pp_records(section):
+            voltage = row['Voltage']
+            # The driver finds no level for a dependency above the highest name.
+            value = voltage.original if voltage.original > voltage.value == top else voltage.value
+            if voltage.key not in linked and value <= stock[-1][0] and min(value, limit) != voltage.value and voltage.editable:
+                edits[voltage.key] = min(value, limit)
+    return edits
+
+
+def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new: Names, edits: dict[str, int]) -> str:
+    """Return what else gets another voltage with these edits, if anything."""
+    registers = _registers(document)
+    records = document._pp_records('clocks')
+    after = edits | document._linked_voltages(edits)
+    without = {binding.key: 0}  # To find the records that get their voltage from this one
+    without |= document._linked_voltages(without)
+    boot = next(b.value for b in document.bindings if _is_boot_voltage(b))
+    fixed = [voltage for i in range(len(records)) if document.uses_voltage(i) and (voltage := document.driver_voltage(i)[0]) < 0xff00]
+
+    def output(direct: Mapping[str, int], number: int | None) -> tuple:
+        return tuple(direct.get(field.key, field.value) for _, field in registers.get(number, []))
+
+    def outputs(items: Names, direct: Mapping[str, int], voltage: int) -> list:
+        voltages = [voltage] if voltage < 0xff00 else sorted(_voltages_of_id(document, voltage, names, max([*fixed, boot])))
+        return [output(direct, select(items, value)) for value in voltages]
+
+    def started(items: Names, direct: Mapping[str, int]) -> list:
+        # Some BIOSes round the startup voltage up and some down.
+        return [output(direct, select(items, boot)),
+                output(direct, next((number for name, number in reversed(items) if name <= boot), None))]
+
+    if started(names, {}) != started(new, edits):
+        return 'the voltage at startup'
+    for i, record in enumerate(records):
+        if record['VDDC'] is binding or not document.uses_voltage(i):
+            continue
+        before, now = document.driver_voltage(i)[0], document.driver_voltage(i, after)[0]
+        follows = document.driver_voltage(i, without)[0] != before
+        if follows and now == edits[binding.key]:
+            continue  # It got the voltage of this record before, and still does.
+        if outputs(names, {}, now if follows else before) != outputs(new, edits, now):
+            return f'clock record {i}'
+    # The Linux driver also asks for up to 900 mV at high display clocks.
+    floors = {900} | {record['Voltage'].value for record in document._pp_records('vce_limits') if 'Voltage' in record}
+    if any(select(names, floor) is not None and select(new, floor) is None for floor in floors):
+        return 'the display or the video encoder'
+    return ''
+
+
+def _is_boot_voltage(binding: FieldBinding) -> bool:
+    return binding.key.lower().endswith('bootup_vddc_voltage') or binding.key.lower() == 'firmware/bootupvddcvoltage'
+
+
+def _has_levels(document: EditorDocument, binding: FieldBinding) -> bool:
+    """Return whether the field is the voltage of a clock record that selects a known regulator level."""
+    return (any(record.get('VDDC') is binding and document.uses_voltage(i) for i, record in enumerate(document._pp_records('clocks')))
+            and bool(document.voltage_levels())
+            and any(_is_boot_voltage(b) for b in document.bindings)
+            and {label.number for label in document.voltage_labels().get('VDDC', [])} == _registers(document).keys())
+
+
+def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict[str, int]:
+    """Return the edits that put an ID or the source value into a field, with the levels that an exact voltage took from it."""
+    plain = {binding.key: value}
+    stock_rows = labels(Image(document.original_rom, strict=False))
+    stock, names = _names(stock_rows), _names(document.voltage_labels())
+    if not _has_levels(document, binding):
+        if (binding.key.startswith('pp/vddc_') and binding.name == 'Voltage' and value < 0xff00 and names and select(names, value) is None
+                and select(stock, value) is not None):
+            raise ValueError(f'The highest VDDC is now {names[-1][0]} mV. Change the clock record with this voltage first.')
+        return plain
+    if value < 0xff00:
+        needed = {select(stock, value)}
+    else:
+        needed = {label.number for label in stock_rows['VDDC'] if label.leakage_id == value}
+        lowest = max((record['VDDC'].original for record in document._pp_records('clocks') if record['VDDC'].original < 0xff00), default=0)
+        needed = needed or {number for name, number in stock if name > lowest}
+    registers = _registers(document)
+    # An exact voltage also changes the name of a level if the BIOS has names. Other levels were changed by hand.
+    taken = {number for number in needed if number is not None
+             and ({name for name, item in names if item == number} != {name for name, item in stock if item == number}
+                  or all(document.exact_codes.get(field.key) == field.value != field.original for _, field in registers[number]))}
+    if taken:
+        new = sorted([item for item in names if item[1] not in taken] + [item for item in stock if item[1] in taken])
+        codes = {field.key: field.original for number in taken for _, field in registers[number] if field.value != field.original}
+        edits = _edits(document, names, new, codes, plain)
+        conflict = _conflict(document, binding, names, new, edits)
+        if not conflict:
+            return edits
+    if value >= 0xff00 and taken or value < 0xff00 and select(names, value) is None and select(stock, value) is not None:
+        raise ValueError(f'The level for this voltage now belongs to {conflict}. Change that first, or use Undo.')
+    return _edits(document, names, names, {}, plain)
 
 
 def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int) -> tuple[dict[str, int] | None, str]:
@@ -78,22 +162,26 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
 
     Both are empty if the BIOS has no regulator levels that the driver selects with this field.
     """
-    records = document._pp_records('clocks')
-    record = next((item for item in records if item.get('VDDC') is binding), None)
-    rows = document.voltage_labels().get('VDDC', []) if document.voltage_levels() else []
-    if record is None or not rows or not 800 <= voltage <= 1400:
+    if not 800 <= voltage <= 1400 or not _has_levels(document, binding):
         return None, ''
-    registers = _registers(document)
-    names = [(label.voltage, label.number) for label in rows]
-    if {number for _, number in names} != registers.keys():
-        return None, ''
+    if problem := document.voltage_problem(binding, voltage):
+        return None, problem
+    registers, names = _registers(document), _names(document.voltage_labels())
 
     def nearest(level: Level) -> int:
         return min(level.voltages, key=lambda code: abs(level.voltages[code] - voltage))
 
-    selected = select(names, voltage)
-    if selected is not None and all(field.value == nearest(level) for level, field in registers[selected]):
-        return None, ''  # The driver already selects it.
+    def attempt(new: Names, name: int, codes: dict[str, int]) -> tuple[dict[str, int] | None, str]:
+        if document.voltage_problem(binding, name):
+            return None, ''
+        edits = _edits(document, names, new, codes, {binding.key: name})
+        conflict = _conflict(document, binding, names, new, edits)
+        return None if conflict else edits, conflict
+
+    ready = {number for number, items in registers.items() if all(field.value == nearest(level) for level, field in items)}
+    for name in [voltage] + [name for name, _ in names]:
+        if select(names, name) in ready and (edits := attempt(names, name, {})[0]):
+            return edits, ''
 
     if not formula_matches(Image(document.original_rom, strict=False)):
         return None, ('The levels do not match the voltages that the source BIOS lists for them, so the regulator may be '
@@ -101,47 +189,26 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
     level = registers[names[0][1]][0][0]
     if abs(level.voltages[nearest(level)] - voltage) > 6.25:  # Half of the largest step
         return None, f'The regulator can give {min(level.voltages.values()):g} to {max(level.voltages.values()):g} mV.'
-    users, ids, linked = set(), set(), document._linked_voltages({binding.key: voltage})
-    top = [levels[-1] for performance, levels in document._levels_of_states() if performance and levels]
-    for other in records:
-        if other is record:
-            continue
-        needs = [other['VDDC'].value]
-        for dependency in document._dependencies(other, {}):
-            # The driver limits a clock above the table to the voltage of the fastest state.
-            source = dependency or records[top[-1]]['VDDC'] if dependency or top else None
-            if source is not None and source is not binding:
-                needs.append(linked.get(source.key, source.value))
-        if max(needs) != voltage:  # Otherwise it gets the same new level.
-            (ids if max(needs) >= 0xff00 else users).add(max(needs))
-    boot = next((b.value for b in document.bindings if b.key.lower().endswith('bootup_vddc_voltage')
-                 or b.key.lower() == 'firmware/bootupvddcvoltage'), None)
-    if boot is None:
-        return None, ''
-    for value in ids:
-        users |= _voltages_of_id(document, value, names, max(users | {boot}))
-    # The Linux driver also asks for up to 900 mV at high display clocks.
-    floors = {900} | {record['Voltage'].value for record in document._pp_records('vce_limits') if 'Voltage' in record}
     fields = _name_fields(document)
     rename = [field.value for _, field in fields] == [name for name, _ in names]
     outputs = {number: items[0][0].voltages.get(items[0][1].value, 0) for number, items in registers.items()}
-    preferred = next((label.number for label in rows if binding.value in (label.leakage_id, label.voltage)), None)
-    found = assign(names, voltage, outputs, rename, preferred, users, boot,
-                   {value for value in floors if value <= names[-1][0]})
-    if found is None:
-        waiting = [i for i, item in enumerate(records) if item is not record and item['VDDC'].value >= 0xff00]
-        return None, ('All levels of the regulator that could be changed are in use at startup, by other clock records, or by the display or video encoder.'
-                      + (f' Clock record {waiting[0]} still has an ID, which can need several levels.' if waiting else ''))
-    number, new = found
-    name = next(item for item, level in new if level == number)
-    edits = {binding.key: name}
-    for other in records:
-        if other['VDDC'].value == voltage:
-            edits[other['VDDC'].key] = name
-    for level, field in registers[number]:
-        edits[field.key] = nearest(level)
-    if rename:
-        edits |= _rename(fields, names, new)
-    if problem := document.voltage_problem(binding, name, exact=True):
-        return None, problem
-    return edits, ''
+    current = select(names, binding.value) if binding.value < 0xff00 else next(
+        (label.number for label in document.voltage_labels()['VDDC'] if label.leakage_id == binding.value), None)
+    affected = set()
+    for number in sorted(registers, key=lambda number: (number != current, abs(outputs[number] - voltage))):
+        if rename:  # One more or less avoids a level with the same name and states that ask for the same number.
+            attempts = [sorted((name, number) if item[1] == number else item for item in names)
+                        for name in (voltage, voltage + 1, voltage - 1)]
+        else:
+            order = [voltage if item[1] == number else outputs[item[1]] for item in names]
+            attempts = [names] if order == sorted(order) else []
+        for new in attempts:
+            name = next(name for name, item in new if item == number)
+            if select(new, name) == number:
+                edits, conflict = attempt(new, name, {field.key: nearest(level) for level, field in registers[number]})
+                if edits:
+                    return edits, ''
+                affected |= {conflict} - {''}
+    waiting = [i for i, record in enumerate(document._pp_records('clocks')) if record['VDDC'] is not binding and record['VDDC'].value >= 0xff00]
+    return None, ('No level of the regulator is free.' + (f" A change would also affect {' or '.join(sorted(affected))}." if affected else '')
+                  + (f' Clock record {waiting[0]} still has an ID, which can need several levels.' if waiting else ''))
