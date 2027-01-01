@@ -87,13 +87,13 @@ In the emulator, a change to a level only changed the value that the BIOS sent t
 
 Type any voltage from 800 to 1400 mV into the VDDC of a clock record. If the regulator has no level for it, the editor sets one:
 
-1. It takes the level that only this record uses, or one that nothing uses.
+1. It takes the level that only this record uses, or one that nothing uses. It never takes a level that you changed in the lookup table.
 2. It writes the code of the nearest voltage that the chip can give. `1137` becomes 1137.5 mV on the HD 7870.
 3. It gives the level the same name, so the driver knows the real voltage. The rows with the names stay in rising order.
 
 The editor does not change the voltage of another clock record to make room. The driver itself can still [raise or lower other levels](#voltages-that-the-driver-changes) of the same state, and gives some records the voltage of the fastest state. The table shows both. If the highest voltage falls, higher numbers in the dependency tables follow.
 
-Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level, but not levels that you changed in the lookup table. On the HD 4850 to HD 4890, it does not restore the level after you open a saved project or ROM. Change it in the lookup table.
+Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level. After you open a saved project of an HD 4850 to HD 4890, the editor cannot tell which levels you changed yourself, so it changes none of them. Use the lookup table.
 
 The chip has only four levels, so a card can have at most four core voltages. The level for the startup voltage never changes. The cell shows `1000 → VDDC-0 · 1100` if no level is free, and its tooltip has the reason. Clock records with the same voltage can share a level. If several records have an ID, replace all of them, then enter the number again in those that still show `→`.
 

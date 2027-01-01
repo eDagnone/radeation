@@ -337,6 +337,40 @@ class OverclockingVoltageTests(unittest.TestCase):
                     self.type(tables, index, '')
                 self.assertFalse([b.key for b, *_ in document.changes() if b.key.startswith('voltage/') or b.name in ('VDDC', 'Voltage')])
 
+    def test_an_exact_voltage_never_takes_a_level_that_was_changed_by_hand(self) -> None:
+        for name, level, index in (('HD7870.Sapphire.2048.original.rom', 'voltage/levels/vddc_0', 2),
+                                   ('HD7870.Sapphire.2048.original.rom', 'voltage/levels/vddc_2', 2),
+                                   ('ATI Radeon HD 4850__RV770_gainward.rom', 'voltage/regulator_levels/vddc_level_0', 9)):
+            for saved in (False, True):
+                with self.subTest(level, saved=saved):
+                    document, tables = self.open(name)
+                    table, cell = self.cell(tables, level)
+                    table.item(*cell).setText('875')
+                    changed = document.by_key[level].value
+                    self.assertNotEqual(changed, document.by_key[level].original)
+                    if saved:
+                        document = EditorDocument.from_project(json.loads(document.project_bytes()))
+                        tables = {series.title: CurveTable(document, series) for series in curves(document)}
+                    with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+                        for text in (1100, 1000, ''):
+                            self.type(tables, index, text)
+                            self.assertEqual(document.by_key[level].value, changed)
+                    for call in warning.call_args_list:
+                        self.assertIn('Edit it in the lookup table', call[0][2])
+
+    def test_the_lookup_table_of_a_saved_project(self) -> None:
+        for name, output in (('HD7870.Sapphire.2048.original.rom', '1137.5'), ('HD7770.Asus.2048.130410.rom', '1135'),
+                             ('R9280X.Sapphire.3072.140727.rom', '1137.5')):
+            with self.subTest(name):
+                document, tables = self.open(name)
+                self.type(tables, 0, 1137)
+                labels = ('Reference', 'Regulator output (mV)', 'Name in the driver and PowerPlay (mV)')
+                expected = [self.values(tables['VDDC voltage lookup'], label) for label in labels]
+                self.assertIn(output, expected[1])
+                document = EditorDocument.from_project(json.loads(document.project_bytes()))
+                table = next(CurveTable(document, series) for series in curves(document) if series.title == 'VDDC voltage lookup')
+                self.assertEqual([self.values(table, label) for label in labels], expected)
+
     def test_the_default_of_a_changed_level(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         table, cell = self.cell(tables, 'voltage/levels/vddc_1')
@@ -344,6 +378,9 @@ class OverclockingVoltageTests(unittest.TestCase):
         table, cell = self.cell(tables, 'pp/clocks/1/VDDC')
         self.assertEqual(table.item(*cell).text(), 'VDDC-1 · 950')
         self.assertIn('Default: 825\n', table.item(*cell).toolTip())
+        self.type(tables, 0, 1137)
+        table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
+        self.assertIn('Default: ID 0xff01\n', table.item(*cell).toolTip())
 
     def test_dependency_tables_follow_a_lower_highest_voltage(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')

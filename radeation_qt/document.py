@@ -1144,7 +1144,9 @@ def _level_tables(document: EditorDocument) -> list[RecordTable]:
 
     rows = document.voltage_labels() if by_rail else {}
     for value, binding in _leakage_voltages(document).items():
-        number = next((row.number for row in rows.get('VDDC', []) if row.leakage_id == value), None)
+        # In a saved project, a number can have replaced the ID.
+        number = next((row.number for row in [*rows.get('VDDC', []), *document.source_labels.get('VDDC', [])]
+                       if rows and row.leakage_id == value), None)
         by_rail.setdefault('VDDC', []).append((number, value, binding))
     result = []
     for rail, items in by_rail.items():

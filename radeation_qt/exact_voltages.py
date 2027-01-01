@@ -63,6 +63,12 @@ def _follows(field: FieldBinding) -> bool:
     return field.value != field.entry['value']
 
 
+def _set_by_hand(document: EditorDocument, field: FieldBinding) -> bool:
+    """Return whether the code of a level comes from the user and not from an exact voltage."""
+    return (field.value != field.original and not (field.automatic and field.value == field.entry['value'])
+            and all(field is not other for _, other in document.replaced_levels()))
+
+
 def _replace(document: EditorDocument, names: Names, new: Names) -> Names:
     """Return the rows with new names for some levels. They stay in rising order, unless one cannot move."""
     result = []
@@ -171,15 +177,14 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
         lowest = max((record['VDDC'].original for record in document._pp_records('clocks') if record['VDDC'].original < 0xff00), default=0)
         needed = needed or {number for name, number in stock if name > lowest}
     registers = _registers(document)
-    replaced = {field.key for _, field in document.replaced_levels()}
     following = {number for (_, number), (_, field) in zip(names, _name_fields(document)) if _follows(field)}
 
     def changed(number: int) -> tuple[bool, dict[str, int]]:
         """Return whether a level has another name, and the source codes that an exact voltage replaced."""
         now, source = ({name for name, item in items if item == number} for items in (names, stock))
         return now != source and number not in following, {
-            field.key: field.original for _, field in registers[number]  # Keep a code that was changed by hand.
-            if field.value != field.original and (field.key in replaced or field.automatic and field.value == field.entry['value'])}
+            field.key: field.original for _, field in registers[number]
+            if field.value != field.original and not _set_by_hand(document, field)}
 
     def attempt(numbers: set[int]) -> tuple[dict[str, int], str]:
         new = _replace(document, names, [item for item in stock if item[1] in numbers])
@@ -237,7 +242,8 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
     current = select(names, binding.value) if binding.value < 0xff00 else next(
         (label.number for label in document.voltage_labels()['VDDC'] if label.leakage_id == binding.value), None)
     affected = set()
-    for number in sorted(registers, key=lambda number: (number != current, abs(outputs[number] - voltage))):
+    manual = {number for number, items in registers.items() if any(_set_by_hand(document, field) for _, field in items)}
+    for number in sorted(registers.keys() - manual, key=lambda number: (number != current, abs(outputs[number] - voltage))):
         if rename:  # One more or less avoids a level with the same name and states that ask for the same number.
             attempts = [_replace(document, names, [(name, number)])
                         for name in (voltage, voltage + 1, voltage - 1) if level.nearest(name) == level.nearest(voltage)]
@@ -253,4 +259,5 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
                 affected |= {conflict} - {''}
     waiting = [i for i, record in enumerate(document._pp_records('clocks')) if record['VDDC'] is not binding and record['VDDC'].value >= 0xff00]
     return None, ('No level of the regulator is free.' + (f" A change would also affect {' or '.join(sorted(affected))}." if affected else '')
+                  + (f" The voltage of {' and '.join(f'VDDC-{number}' for number in sorted(manual))} was changed before. Edit it in the lookup table." if manual else '')
                   + (f' Clock record {waiting[0]} still has an ID, which can need several levels.' if waiting else ''))

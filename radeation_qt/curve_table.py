@@ -146,6 +146,8 @@ class CurveTable(QTableWidget):
                 text = default.text if default else f'{b.original / scale:.12g}'
                 if default and default.voltage and default.original and default.voltage != default.original:
                     text = f'{default.original:g}'  # The level has changed, but not its default.
+                elif default and b.value != b.original and default.text.endswith('→ none'):
+                    text = f'ID {b.original:#x}' if b.original >= 0xff00 else str(b.original)  # An edit took its level.
                 tip = (f'{b.key}\nDefault: {text}\n'
                        + (reason or 'Editable'))
                 if name and name.note:
