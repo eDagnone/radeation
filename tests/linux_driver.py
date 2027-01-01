@@ -33,11 +33,14 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
     core, memory, memory_vddci = (rows(name) for name in ('vddc_sclk_dependency', 'vddc_mclk_dependency', 'vddci_mclk_dependency'))
     records = [[record['EngineClock'], record['MemoryClock'], ids.get(record['VDDC'], record['VDDC']), record.get('VDDCI', 0)]
                for record in sections['clocks']]
-    states, limit = [], None
+    states, alone, limit = [], [], None
     for state in sections['states']:
         kind = sections['nonclock'][state['NonClockInfoIndex']]
         items = [value for key, value in state.items() if key.startswith('ClockInfoIndex')]
-        if kind['Classification'] & 8 or kind.get('Classification2', 0) & 2:
+        if kind['Classification'] & 8:
+            continue  # The startup voltage
+        if kind.get('Classification2', 0) & 2:  # The ultra low voltage state, which has no rules
+            alone += items
             continue
         states.append((items, kind.get('DCLK', 0)))
         if kind['Classification'] & 7 == 5:
@@ -68,4 +71,7 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
         for index, level in zip(items, levels):
             if not video or index not in normal:
                 found.setdefault(index, set()).add(tuple(level[2:]))
+    for index in alone:
+        if index not in found:
+            found[index] = {tuple(records[index][2:])}
     return found
