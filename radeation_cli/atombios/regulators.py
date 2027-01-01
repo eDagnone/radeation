@@ -47,10 +47,11 @@ class _Chip(NamedTuple):
 _VT1165 = _Chip((0x15, 0x16, 0x17, 0x18), 450, 12.5)
 # uP6266 at 0xa2 and 0xa6
 _UP1637 = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 600, 5)
+_FALLING = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 1350, -12.5)
 _CHIPS = {
     (3, 0xe0): _VT1165, (3, 0xe2): _VT1165,
-    (3, 0x80): _Chip((0xd4, 0xd5, 0xd6, 0xd7), 1350, -12.5),
-    (3, 0xa2): _UP1637, (5, 0xa6): _UP1637, (10, 0x8e): _UP1637,
+    (3, 0x80): _FALLING, (13, 0x80): _FALLING,
+    (3, 0xa2): _UP1637, (5, 0xa6): _UP1637, (10, 0x8e): _UP1637, (12, 0xa2): _UP1637,
     (7, 0xe0): _Chip((0x94, 0x96, 0x98, 0x9a), 250, 10, fraction=True),
     (8, 0x60): _Chip((0xc6, 0xc7, 0xc8, 0xc9), 306.25, 6.25),
 }
@@ -144,14 +145,14 @@ def labels(image: Image) -> dict[str, list[Label]]:
 
 
 def formula_matches(image: Image) -> bool:
-    """Return whether at least two VDDC levels are within 20 mV of the voltages that the same BIOS lists for them.
+    """Return whether at least two VDDC levels are within 5 mV of the voltages that the same BIOS lists for them.
 
     Another chip can have the same ID and address. In the test set, no wrong formula gets more than one level right.
     """
     found, rows = _read(image)
     return len({level.number for level in found for row in rows.get('VDDC', [])
                 if level.rail == 'VDDC' and row.number == level.number
-                and abs(level.voltages[image.data[level.offset]] - row.voltage) <= 20}) >= 2
+                and abs(level.voltages[image.data[level.offset]] - row.voltage) <= 5}) >= 2
 
 
 def select(names: list[tuple[int, int]], voltage: int) -> int | None:

@@ -58,7 +58,7 @@ This is for normal use with one display. The driver uses more for several displa
 
 On these cards two pins select one of four voltages that the regulator chip holds. The BIOS writes the four voltages to the chip when the card starts. The PowerPlay states can only choose between them, so a voltage that is not one of the four needs a change to a level.
 
-The fields are `voltage/regulator_levels/<rail>_level_<n>` up to the HD 6970, and `voltage/levels/<rail>_<n>` after it. They offer 800 to 1400 mV. The voltages come from the code in the BIOS and the formula of the chip. In the test set they are within 20 mV of the voltages that the same BIOS lists for the pins, except for three levels on two cards. 13 BIOSes have these fields:
+The fields are `voltage/regulator_levels/<rail>_level_<n>` up to the HD 6970, and `voltage/levels/<rail>_<n>` after it. They offer 800 to 1400 mV. The voltages come from the code in the BIOS and the formula of the chip. In the test set they are within 20 mV of the voltages that the same BIOS lists for the pins, except for three levels on two cards. 13 BIOSes of the test set have these fields. The HD 7770 with regulator 13 and the R7 240 are from other sources:
 
 | Cards | Regulator ID and I2C address |
 | --- | --- |
@@ -66,8 +66,9 @@ The fields are `voltage/regulator_levels/<rail>_level_<n>` up to the HD 6970, an
 | HD 5770, HD 6770 | 3 at 0x80 |
 | XFX HD 5870 | 3 at 0xa2 |
 | HD 6970 | Core: 7 at 0xe0 (ATI) or 8 at 0x60 (PowerColor). VDDCI: 5 at 0xa6 |
-| HD 7770 | 10 at 0x8e |
+| HD 7770 | 10 at 0x8e, or 13 at 0x80 on some |
 | HD 7870, R9 280X | 8 at 0x60 |
+| R7 240 | 12 at 0xa2 |
 
 Other BIOSes of the same cards can have another regulator. The fields only appear for the ones in this table.
 
@@ -99,8 +100,8 @@ The chip has only four levels, so a card can have at most four core voltages. Th
 | Cards | Steps | Limits |
 | --- | --- | --- |
 | HD 4850, HD 4870, HD 4890 | 12.5 mV | Their levels have fixed names. The voltage must be between those of the next levels, and the driver shows the old name |
-| HD 5770, HD 6770, Asus HD 5870 | 12.5 mV | |
-| XFX HD 5870, HD 7770 | 5 mV | |
+| HD 5770, HD 6770, Asus HD 5870, HD 7770 with regulator 13 | 12.5 mV | |
+| XFX HD 5870, other HD 7770, R7 240 | 5 mV | |
 | HD 6970 | 10 mV (ATI), 6.25 mV (PowerColor) | |
 | HD 7870, R9 280X | 6.25 mV | |
 
@@ -108,7 +109,7 @@ The R7 260X, R9 285, R9 290X and R9 380X do not need this. Their GPU sends the v
 
 The real voltage at the GPU is lower under load, because the board and the regulator let it drop.
 
-The editor finds the chip by its regulator ID and I2C address in the BIOS, not by the card. Another chip could have the same two numbers. The editor therefore only sets exact voltages if at least two levels are within 20 mV of the voltages that the source BIOS lists for them. All 13 BIOSes pass, and none of them passes with the formula of another chip. If you changed levels in the source BIOS before, it may not pass.
+The editor finds the chip by its regulator ID and I2C address in the BIOS, not by the card. Another chip could have the same two numbers. The editor therefore only sets exact voltages if at least two levels are within 5 mV of the voltages that the source BIOS lists for them. All BIOSes with these fields pass, and none of the 13 in the test set passes with the formula of another chip. If you changed levels in the source BIOS before, it may not pass.
 
 Sources: the formula of the HD 7870, R9 280X and PowerColor HD 6970 regulator is in the [CHL8225/CHL8228 datasheet](https://pf.unikeyic.com/datasheet/bd/82/1574/bd/5b138b2b050d4e76d274175913afec92.pdf). The formulas of the other chips come from the voltages that the BIOSes list. The register numbers of the chips match the [hardware database of MSI Afterburner](https://pdfcoffee.com/hardware-database-format-reference-pdf-free.html). In the emulator, the edited BIOSes sent the new codes to the chip and no other register changed, except one that only holds data of the BIOS. No real card was tested.
 

@@ -146,6 +146,8 @@ def _has_levels(document: EditorDocument, binding: FieldBinding) -> bool:
 def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict[str, int]:
     """Return the edits that put an ID or the source value into a field, with the levels that an exact voltage took from it."""
     plain = {binding.key: value}
+    if not binding.key.startswith('pp/'):  # Older cards have no regulator levels.
+        return plain
     stock, names = _names(document.source_labels), _names(document.voltage_labels())
     if not _has_levels(document, binding):
         if (binding.key.startswith('pp/vddc_') and binding.name == 'Voltage' and value < 0xff00 and names and select(names, value) is None
