@@ -1,6 +1,7 @@
 """ATI cards from before the Rage: mach64 GX, Mach32, Mach8, VGA Wonder and EGA Wonder."""
 import contextlib
 import io
+import itertools
 import tempfile
 import unittest
 from pathlib import Path
@@ -179,6 +180,46 @@ class EarlyTests(unittest.TestCase):
         self.assertEqual({path: value for path, value in found.items() if not path.startswith(prefix)},
                          {path: value for path, value in original.items() if not path.startswith(prefix)})
         self.assertEqual({path for path in original if path.startswith('display.font.')}, {'display.font.8x8', 'display.font.8x14'})
+
+    def test_ega_blanking_follows_the_total(self) -> None:
+        """The counter starts again at 0, and blanking ends at the first count with the same 5 bits."""
+        def ends(entry, axis: str) -> list[int]:
+            """Return the distance from the end of the line or frame to the end of blanking, for each value of the bits."""
+            start, total = ((entry[12], entry[10] + 2) if axis == 'h' else
+                            (entry[31] | (entry[17] & 8) << 5, (entry[16] | (entry[17] & 1) << 8) + 2))
+            return [next(count for count in itertools.count(start + 1) if count % total & 31 == bits) - total
+                    for bits in range(32)]
+
+        for name in EGA:
+            data = load(name)
+            document, accepted = engine.export_document(data), 0
+            fields, modes = document['fields'], document['bios']['modes']
+            original = {field['path']: field['value'] for field in fields}
+            steps = {field['path']: field.get('divisor', 1) for field in fields}
+            for index, record in enumerate(modes['records']):
+                for axis, change in itertools.product('hv', (-8, -1, 1, 8)):
+                    path, at = f'display.modes.{index}.{axis}_total', record['offset']
+                    changed, output = {**original, path: original[path] + change * steps[path]}, bytearray(data)
+                    try:
+                        vga_modes.import_fields(output, modes, fields, list(changed.values()))
+                    except BiosError:
+                        continue
+                    accepted += 1
+                    register = at + (13 if axis == 'h' else 32)
+                    before, possible = ends(data[at:at + 64], axis)[data[register] & 31], ends(output[at:at + 64], axis)
+                    # 5 bits do not reach every count. Blanking then ends at the last possible count before.
+                    with self.subTest(name, path=path, change=change):
+                        self.assertEqual(possible[output[register] & 31],
+                                         max((end for end in possible if end <= before), default=min(possible)))
+            self.assertGreater(accepted, 300)
+
+        # These 40-column modes of the VIP blank until the first character of the next line.
+        data = load(EGA[-1])
+        at = engine.export_document(data)['bios']['modes']['records'][4]['offset']
+        output = edit(data, {'display.modes.4.h_total': 400})
+        self.assertEqual([rom[at + 13] & 31 for rom in (data, output)], [0, 0])
+        with self.assertRaisesRegex(BiosError, 'must not precede'):  # The counter never reaches this start.
+            edit(load(EGA[0]), {'display.modes.0.h_sync_start': 464})
 
     def test_bios_in_the_upper_part_of_the_chips(self) -> None:
         data = load(CHIPS[0])

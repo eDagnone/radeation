@@ -97,7 +97,7 @@ class EarlyWindowTests(unittest.TestCase):
         self.assertEqual([page.table.item(2, column).text() for column in range(5)],
                          ['0x02', '640 × 200', '60 Hz', '14.32 MHz', '912 × 262'])
         page.table.setCurrentCell(2, 0)
-        for start, message in ((824, ''), (888, 'Sync must')):
+        for start, message in ((824, ''), (888, 'Sync must'), (912, 'Sync must')):
             editor = ModeEditor(document, page.selected_record(), page.limit)
             editor.inputs['h_sync_start'].setValue(start)
             editor.inputs['h_sync_width'].setValue(136)

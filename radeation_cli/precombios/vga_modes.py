@@ -4,15 +4,16 @@ The BIOS keeps the standard 64-byte VGA parameter record of each mode: text size
 controller, attribute controller and graphics controller. ATI uses spare bits for its extended registers and the clock
 selection (mach64 BIOS Kit, BIO-C012XX1-05, appendix D-4).
 
-The EGA Wonder uses IBM's EGA layout. Its CRT controller counts to other totals, has vertical values of 9 bits, and
-ends horizontal blanking, vertical blanking and horizontal sync by comparing 5 bits.
+The EGA Wonder has the CRT controller of an EGA and another clock selection. ega_modes.py has its rules.
 """
 import re
 
+from . import ega_modes
+from .ega_modes import CRTC, MISC, SEQUENCER
 from ..binary import BiosError
 
 RECORD = 64
-SEQUENCER, MAP_MASK, FLAGS, SELECT, MISC, CRTC = 5, 6, 7, 8, 9, 10
+FLAGS, SELECT = 7, 8
 EXTENSION = 0x37  # ATI's bits in the first four graphics registers
 # Graphics registers 4 to 8 of a record
 TAIL = re.compile(rb'(?=\0[\0\x10\x20\x30\x40\x50].[\0\x01\x05\x0f]\xff)', re.DOTALL)
@@ -23,14 +24,12 @@ MODES = {**{index: f'{index:02X}' for index in range(8)}, 0x0d: '0D', 0x0e: '0E'
          0x1a: '11', 0x1b: '12', 0x1c: '13'}
 MAXIMUM_DOT_CLOCK = 8000
 MINIMUM_LINE_RATE = 30  # kHz. VGA monitors start at 31.5 kHz.
-MINIMUM_EGA_LINE_RATE = 15  # kHz. CGA monitors and televisions use 15.7 kHz.
-EGA_SYNC_WRAP = 7  # Characters of the next line that the horizontal sync pulse reaches in ATI's EGA modes
 # mach64: map a record to an entry of the frequency table. Without other bits, the BIOS divides it by 2 or by 1.
 SELECT_SOURCE = re.compile(rb'\x8a\x67\x05\x8a\x47\x09\x25\x0c\xc0\xc1\xe8\x02\x0c(?P<half>[\0\x10])')
 
 
 def _minimum_line_rate(clock: dict) -> int:
-    return MINIMUM_EGA_LINE_RATE if clock['kind'] == 'ega' else MINIMUM_LINE_RATE
+    return ega_modes.MINIMUM_LINE_RATE if clock['kind'] == 'ega' else MINIMUM_LINE_RATE
 
 
 def _is_record(entry, clock: dict) -> bool:
@@ -40,7 +39,7 @@ def _is_record(entry, clock: dict) -> bool:
             and not any(value & 15 for value in entry[EXTENSION:EXTENSION + 4]) and entry[EXTENSION + 7] in (0, 1, 5, 15)
             and all(value < 0x40 for value in entry[0x23:0x33])
             and 19 <= active <= min(blank, sync) and max(blank, sync) < total + 5
-            and not (clock['kind'] == 'ega' and entry[SEQUENCER] & 0x60)  # No known clock
+            and (clock['kind'] != 'ega' or ega_modes.has_clock(entry))
             and entry[0] * 2 // (active + 1) in (1, 2, 4) and entry[0] * 2 % (active + 1) == 0)
 
 
@@ -55,30 +54,29 @@ def _character(entry) -> int:
 
 def _horizontal_total(entry, clock: dict) -> int:
     if clock['kind'] == 'ega':
-        return entry[CRTC] + 2
+        return ega_modes.horizontal_total(entry)
     return (entry[CRTC] | (entry[EXTENSION + 3] & 0x40) << 2) + 5
 
 
 def _vertical(entry, clock: dict, register: int, bit8: int, bit9: int) -> int:
-    overflow = entry[CRTC + 7] & (31 if clock['kind'] == 'ega' else 255)
+    if clock['kind'] == 'ega':
+        return ega_modes.vertical(entry, register, bit8)
+    overflow = entry[CRTC + 7]
     return entry[CRTC + register] | (overflow >> bit8 & 1) << 8 | (overflow >> bit9 & 1) << 9
 
 
 def _lines(entry, clock: dict) -> int:
-    """The CRT controller can count every second line. In interlaced EGA modes, it counts the lines of one field."""
+    """The CRT controller can count every second line."""
     if clock['kind'] == 'ega':
-        doubled, rows = entry[CRTC + 0x17] & 0x10, (entry[1] + 1) * entry[2]
-        # Some double-scanned modes already have the doubled number of lines.
-        return 2 if (entry[CRTC + 0x17] & 4 or _interlaced(entry, clock)
-                     or doubled and rows == _vertical(entry, clock, 0x12, 1, 6) + 1) else 1
+        return ega_modes.lines(entry)
     return 2 if entry[CRTC + 0x17] & 4 else 1
 
 
 def _selection(entry, clock: dict) -> tuple[int, int]:
     """Return the index of the clock source and the divider."""
-    flags, misc = entry[SELECT], entry[MISC] >> 2 & 3
     if clock['kind'] == 'ega':
-        return entry[MAP_MASK] >> 3 & 16 | entry[SEQUENCER] >> 4 & 8 | entry[SEQUENCER] >> 2 & 4 | misc, 1
+        return ega_modes.selection(entry), 1
+    flags, misc = entry[SELECT], entry[MISC] >> 2 & 3
     divider = (entry[SEQUENCER] >> 6) + 1
     if clock['kind'] == 'table':  # mach64: index into the frequency table of the BIOS
         return ((flags >> 7) << 3 | (flags >> 6 & 1) << 2 | misc,
@@ -100,17 +98,9 @@ def _pixel_clock(entry, clock: dict) -> int:
 
 def _options(entry, clock: dict) -> dict[tuple[int, int], bytes]:
     """Map each selectable clock to the record that selects it with the fewest changed bits."""
-    result = {}
     if clock['kind'] == 'ega':
-        for index, frequency in enumerate(clock['frequencies']):
-            # On the later cards, fast modes have bit 4. Only those with 40 columns use 25.175 MHz without it.
-            if frequency and not (index == 2 and clock['frequencies'][6] and not entry[SEQUENCER] & 8):
-                record = bytearray(entry)
-                record[MAP_MASK] = entry[MAP_MASK] & 127 | (index & 16) << 3
-                record[SEQUENCER] = entry[SEQUENCER] & 0x6f | (index & 8) << 4 | (index & 4) << 2
-                record[MISC] = entry[MISC] & ~0x0c | (index & 3) << 2
-                result[index, 1] = bytes(record)
-        return result
+        return {(index, 1): record for index, record in ega_modes.options(entry, clock['frequencies']).items()}
+    result = {}
     flags = 0xe0 if clock['kind'] == 'table' else 0xc0
     for select in range(0, 0x100, flags & -flags):
         for divider in range(4):
@@ -130,8 +120,8 @@ def _options(entry, clock: dict) -> dict[tuple[int, int], bytes]:
 
 
 def _interlaced(entry, clock: dict) -> bool:
-    if clock['kind'] == 'ega':  # A field has half of the lines of the text rows.
-        return not entry[CRTC + 0x17] & 4 and (entry[1] + 1) * entry[2] == 2 * (_vertical(entry, clock, 0x12, 1, 6) + 1)
+    if clock['kind'] == 'ega':
+        return ega_modes.interlaced(entry)
     # The boards with crystals reach 1024x768 only interlaced.
     return bool(entry[FLAGS] & 0x40 or clock['kind'] == 'crystals' and (entry[SELECT] & 0x30 == 0x30 or entry[0] == 128))
 
@@ -221,14 +211,14 @@ def add_fields(image, modes: dict, add, reason: str | None = None) -> None:
             return item
 
         size, scan = 'The mode defines the resolution', 'The mode defines the scan type'
-        total, base = _horizontal_total(entry, clock), 2 if ega else 5
+        total, base = _horizontal_total(entry, clock), ega_modes.TOTAL_BASE if ega else 5
         above = 256 if total - base > 255 else 0
         item = field('h_total', 'Horizontal total', CRTC, total * character, unit='pixels', divisor=character,
                      minimum=(above + base) * character, maximum=(above + base + 255) * character)
         if mode:
             item['mode'] = mode
         if ega:
-            item['sync_wrap'] = EGA_SYNC_WRAP * character
+            item['sync_wrap'] = ega_modes.SYNC_WRAP * character
         field('h_active', 'Horizontal active', CRTC + 1, active[0], unit='pixels', maximum=4096, fixed=size)
         field('h_sync_start', 'Horizontal sync start', CRTC + 4, entry[CRTC + 4] * character, unit='pixels',
               divisor=character, minimum=character, maximum=255 * character)
@@ -269,26 +259,15 @@ def add_fields(image, modes: dict, add, reason: str | None = None) -> None:
 
 
 def _set_vertical(entry: bytearray, clock: dict, value: int, register: int, bit8: int, bit9: int) -> None:
+    if clock['kind'] == 'ega':
+        return ega_modes.set_vertical(entry, value, register, bit8)
     entry[CRTC + register] = value & 255
-    mask = 1 << bit8 | (0 if clock['kind'] == 'ega' else 1 << bit9)
-    entry[CRTC + 7] = entry[CRTC + 7] & ~mask | (value >> 8 & 1) << bit8 | (value >> 9 & 1) << bit9
+    entry[CRTC + 7] = entry[CRTC + 7] & ~(1 << bit8 | 1 << bit9) | (value >> 8 & 1) << bit8 | (value >> 9 & 1) << bit9
 
 
 def _sync_width(entry, clock: dict) -> int:
     """Return the length of the horizontal sync pulse in characters."""
-    start, end = entry[CRTC + 4], entry[CRTC + 5]
-    width, total = end - start & 31, _horizontal_total(entry, clock)
-    if clock['kind'] == 'ega' and start + width >= total:  # It ends in the next line, whose count starts at 0.
-        return total - start + (end & 31)
-    return width
-
-
-def _move_ega_blanking(entry: bytearray, start: int, register: int, change: int, total: int, path: str) -> None:
-    """Keep the distance between the end of blanking and the end of the line or frame, as far as 5 bits allow."""
-    if start >= total:
-        raise BiosError(f'{path}: The blanking must start within the total')
-    length = min(max((entry[CRTC + register] - start & 31) + change, 1), 31)
-    entry[CRTC + register] = entry[CRTC + register] & ~31 | start + length & 31
+    return ega_modes.sync_width(entry) if clock['kind'] == 'ega' else entry[CRTC + 5] - entry[CRTC + 4] & 31
 
 
 def import_fields(result: bytearray, modes: dict, fields: list[dict], values: list[object]) -> None:
@@ -323,7 +302,7 @@ def import_fields(result: bytearray, modes: dict, fields: list[dict], values: li
         for axis, width in (('h', 'h_sync_width'), ('v', 'v_syncwidth')):
             active, start, total = (mode[f'{axis}_{key}'] for key in ('active', 'sync_start', 'total'))
             if ({f'{axis}_total', f'{axis}_sync_start', width} & changed.keys()
-                    and not active <= start <= total - mode[width] + (wrap if axis == 'h' else 0)):
+                    and not (active <= start < total and start + mode[width] <= total + (wrap if axis == 'h' else 0))):
                 raise BiosError(f'{prefix}: {axis}_sync_start must not precede the end of the active area, '
                                 'and the sync pulse must end within the total')
         at = modes['records'][int(prefix.rsplit('.', 1)[1])]['offset']
@@ -335,14 +314,7 @@ def import_fields(result: bytearray, modes: dict, fields: list[dict], values: li
         character, lines = _character(entry), _lines(entry, clock)
         # Keep the distance between the end of blanking and the end of the line or frame.
         if ega:
-            for key, start, register, unit in (('h_total', entry[CRTC + 2], 3, character),
-                                               ('v_total', _vertical(entry, clock, 0x15, 3, 8), 0x16, lines)):
-                if key in changed:
-                    old = _horizontal_total(entry, clock) if key == 'h_total' else _vertical(entry, clock, 6, 0, 5) + 2
-                    total = mode[key] // unit
-                    _move_ega_blanking(entry, start, register, total - old, total, f'{prefix}.{key}')
-            entry[CRTC] = mode['h_total'] // character - 2
-            _set_vertical(entry, clock, mode['v_total'] // lines - 2, 6, 0, 5)
+            ega_modes.set_totals(entry, mode['h_total'] // character, mode['v_total'] // lines, prefix)
         elif 'h_total' in changed:
             total = mode['h_total'] // character
             blank = entry[CRTC + 3] & 31 | entry[CRTC + 5] >> 2 & 32
@@ -360,14 +332,11 @@ def import_fields(result: bytearray, modes: dict, fields: list[dict], values: li
                 raise BiosError(f'{prefix}.v_total: The vertical blanking must last 1 to 255 lines')
             entry[CRTC + 0x16] = entry[CRTC + 0x15] + length & 255
             _set_vertical(entry, clock, total, 6, 0, 5)
-        if {'h_sync_start', 'h_sync_width'} & changed.keys() or ega and 'h_total' in changed:
-            end = (mode['h_sync_start'] + mode['h_sync_width']) // character
-            if ega and end >= mode['h_total'] // character:
-                end -= mode['h_total'] // character
+        if ega and {'h_total', 'h_sync_start', 'h_sync_width'} & changed.keys():
+            ega_modes.set_horizontal_sync(entry, mode['h_sync_start'] // character, mode['h_sync_width'] // character, prefix)
+        elif {'h_sync_start', 'h_sync_width'} & changed.keys():
             entry[CRTC + 4] = mode['h_sync_start'] // character
-            entry[CRTC + 5] = entry[CRTC + 5] & ~31 | end & 31
-            if _sync_width(entry, clock) * character != mode['h_sync_width']:
-                raise BiosError(f'{prefix}.h_sync_width: The CRT controller cannot end a pulse of this width there')
+            entry[CRTC + 5] = entry[CRTC + 5] & ~31 | (mode['h_sync_start'] + mode['h_sync_width']) // character & 31
         if {'v_sync_start', 'v_syncwidth'} & changed.keys():
             _set_vertical(entry, clock, mode['v_sync_start'] // lines, 0x10, 2, 7)
             entry[CRTC + 0x11] = entry[CRTC + 0x11] & ~15 | (mode['v_sync_start'] + mode['v_syncwidth']) // lines & 15

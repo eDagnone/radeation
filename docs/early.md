@@ -52,7 +52,7 @@ These cards drive CGA, EGA, multisync and monochrome monitors, and the VIP also 
 
 - The cards have crystals of 14.318, 48.771 and 54 MHz (EGA Wonder) or 14.318, 16.257, 25.175, 32.514 and 56.644 MHz (800, 480 and VIP). The BIOS divides some of them by 2 or 3. The frequencies were read from photos of the cards. Boards with other crystals have other clocks than shown.
 - The vertical total is at most 513 lines, or 1026 in interlaced and double-scanned modes.
-- The horizontal sync pulse can end up to 7 characters after the start of the next line, as in ATI's own modes.
+- The horizontal sync pulse must start within the line, but can end up to 7 characters after the start of the next one, as in ATI's own modes.
 - Modes that show 350 lines on a CGA monitor are interlaced.
 
 ## BIOSes on two chips
