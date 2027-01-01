@@ -179,7 +179,7 @@ def _parse(data) -> tuple:
             if _device_class(u16(pcir + 6)) == 11 and any(
                     (item['kind'], item['index'], item['format'], item['revision']) == ('data', 15, 3, 1)
                     for item in image.tables):
-                parse_states(data, image, add, table, 11)
+                parse_states(data, image, add, table)
         else:
             if header_size < 0x34 or span(0x30, 10) != b' 761295520':
                 raise BiosError('Invalid early COMBIOS header')
@@ -246,7 +246,7 @@ def _parse(data) -> tuple:
             clock + 52, 4, unit='10 kHz', editable=False,
             reason='Derived from the default PowerPlay state when saving in RaBiT mode; edit that state clock.',
             description='3D acceleration engine clock.')
-        pp_records = parse_states(data, image, add, table, device_class)
+        pp_records = parse_states(data, image, add, table)
         kind = 'ATOM'
         header_size = image.u16(header)
     else:

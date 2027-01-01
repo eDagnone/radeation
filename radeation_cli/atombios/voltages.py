@@ -33,10 +33,11 @@ def voltage_steps(image: Image, index: int) -> list[tuple[int, int | None]]:
     return [(code, base + number * step if len(codes) == count else None) for number, code in enumerate(codes)]
 
 
-def lowest_core_step(image: Image, device_class: int | None) -> int:
-    """Return the first step from which every code fits the five output pins of an LM64 (register 0x1B)."""
-    if device_class not in (*_CLASSES, None):  # A card with an unknown ID can have the LM64.
-        return 0
+def lowest_core_step(image: Image) -> int:
+    """Return the first step from which every code fits the five output pins of an LM64 (register 0x1B).
+
+    Cards without an LM64 have the same limit, because the device ID of a BIOS can be wrong.
+    """
     return max((number + 1 for number, (code, _) in enumerate(voltage_steps(image, CORE_TABLE)) if code > 31), default=0)
 
 
@@ -61,7 +62,7 @@ def add_fields(image: Image, device_class: int | None, add: Callable[..., dict])
         field = add('boot.voltage_index', 'Boot voltage', 'Core voltage (VDDC)', start['offset'] + boot[0].start(1), 1,
                     description='Core voltage that the BIOS sets when the card starts. '
                                 'PowerPlay states with their own voltage replace it.')
-        _limit(field, steps, lowest_core_step(image, device_class))
+        _limit(field, steps, lowest_core_step(image))
     if raw.count(_BOOT_MEMORY) != 1:
         return
     raw = image.span(adjust['offset'], adjust['size'])
