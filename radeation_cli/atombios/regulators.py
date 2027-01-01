@@ -22,6 +22,7 @@ class Label(NamedTuple):
     voltage: int  # In mV
     number: int  # Of the level
     leakage_id: int | None  # PowerPlay states can use this value, such as 0xff01, for a level that depends on the chip.
+    register: Level | None = None  # Of a level that depends on the chip. A number here makes it the same on all chips.
 
 
 class _Chip(NamedTuple):
@@ -110,15 +111,15 @@ def _read(image: Image) -> tuple[list[Level], dict[str, list[Label]]]:
         for number, register in enumerate(chip.registers):
             for at in registers[register]:
                 value, high = raw[at], raw[at + 1] if revision != (1, 1) else 0
-                if revision == (3, 1) and high:  # SetVoltage replaces it with a voltage of the leakage object
-                    leakage_ids[rail, number] = 0xff12 - high  # Object 17 is for 0xff01, object 16 for 0xff02.
-                    continue
                 part = raw[registers[register + 1][0]] / 256 if chip.fraction and register + 1 in registers else 0
                 voltages = {code: chip.base + chip.step * (code + part) for code in range(256)}
-                found.append(Level(rail, number, table['offset'] + at,
-                                   {code: mv for code, mv in voltages.items() if 800 <= mv <= 1400 or code == value},
-                                   high or None))
-    return found, {rail: [Label(voltage, number, leakage_ids.get((rail, number))) for number, voltage in items]
+                level = Level(rail, number, table['offset'] + at,
+                              {code: mv for code, mv in voltages.items() if 800 <= mv <= 1400 or code == value}, high or None)
+                if revision == (3, 1) and high:  # SetVoltage replaces it with a voltage of the leakage object
+                    leakage_ids[rail, number] = 0xff12 - high, level  # Object 17 is for 0xff01, object 16 for 0xff02.
+                else:
+                    found.append(level)
+    return found, {rail: [Label(voltage, number, *leakage_ids.get((rail, number), (None,))) for number, voltage in items]
                    for rail, items in rows.items()}
 
 
@@ -129,6 +130,39 @@ def levels(image: Image) -> list[Level]:
 def labels(image: Image) -> dict[str, list[Label]]:
     """Return the voltages that PowerPlay states can ask for by rail, in the order of the BIOS."""
     return _read(image)[1]
+
+
+def select(names: list[tuple[int, int]], voltage: int) -> int | None:
+    """Return the level that the driver uses for a voltage. Each name is a voltage and its level, in the order of the BIOS."""
+    return next((number for name, number in names if voltage <= name), None)
+
+
+def assign(names: list[tuple[int, int]], voltage: int, outputs: dict[int, float], rename: bool, preferred: int | None,
+           users: set[int], boot: int, others: set[int]) -> tuple[int, list[tuple[int, int]]] | None:
+    """Find a level that can be set to a voltage in mV, and return it with the new names.
+
+    The voltages in users must select the same level as before, and those in others must select any level.
+    Without rename, only the output of the level changes, which must stay between those of its neighbors.
+    """
+    def started(items: list[tuple[int, int]]) -> tuple[int | None, int | None]:
+        # Some BIOSes round the startup voltage up and some down.
+        return select(items, boot), next((number for name, number in reversed(items) if name <= boot), None)
+
+    numbers = sorted({number for _, number in names}, key=lambda number: (number != preferred, abs(outputs[number] - voltage)))
+    for number in numbers:
+        if number in started(names) or any(select(names, user) == number for user in users):
+            continue
+        if rename:  # One more mV avoids a level with the same name.
+            attempts = [sorted((name, number) if item[1] == number else item for item in names) for name in (voltage, voltage + 1)]
+        else:
+            order = [voltage if item[1] == number else outputs[item[1]] for item in names]
+            attempts = [names] if order == sorted(order) else []
+        for new in attempts:
+            if (started(new) == started(names) and all(select(new, user) == select(names, user) for user in users)
+                    and all(select(new, other) is not None for other in others)
+                    and select(new, next(name for name, item in new if item == number)) == number):
+                return number, new
+    return None
 
 
 def describe(level: Level) -> dict:
@@ -160,6 +194,17 @@ def append_gcn(image: Image, fields) -> None:
 
 
 def append_legacy(image: Image, fields: list[dict]) -> None:
+    table = next((item for item in image.tables if (item['kind'], item['index']) == ('data', 32)), None)
+    if (table and levels(image) and (table['format'], table['revision']) == (1, 2)
+            and not any(field['name'].startswith('Voltage code') for field in fields)):
+        raw = image.span(table['offset'], table['size'])
+        for number, (kind, _, at, end) in enumerate(_objects(raw, (1, 2))):
+            for row, place in enumerate(range(at + 22, end - 3, 4) if kind == 1 and raw[at + 2] == 0x80 else ()):
+                for i, name in enumerate((f'Voltage code {row + 1}', f'Voltage value {row + 1} mV')):
+                    fields.append(dict(path=[1, 93, 2 * row + i], name=name, tab='Voltage', function=f'Object {number}', choices=[],
+                                       description='', offset=table['offset'] + place + 2 * i, kind='u16', radix=10, ext_flags=0,
+                                       supported=True, read_only=False, unsupported_reason='', bits=16,
+                                       anchor=['data', 32, place + 2 * i]))
     for index, level in enumerate(levels(image)):
         start = image.table('data', 32)['offset']
         fields.append(dict(describe(level), path=[1, 92, index], tab='Voltage', function='Regulator levels',

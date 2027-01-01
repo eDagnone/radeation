@@ -35,8 +35,8 @@ class DamagedLegacyDocumentTests(unittest.TestCase):
                 data[new_header:new_header + 36] = data[header:header + 36]
                 data[0x48:0x4a] = new_header.to_bytes(2, 'little')
                 schema = engine.schema_for(data)
-                # Memory modules and regulator levels are decoded from the ROM itself, so they survive an unknown layout.
-                levels = [f for f in schema['fields'] if f['function'] == 'Regulator levels']
+                # Memory modules, and regulator levels with their names, are decoded from the ROM itself, so they survive an unknown layout.
+                levels = [f for f in schema['fields'] if f.get('anchor', [])[:2] == ['data', 32]]
                 self.assertEqual(bool(levels), not sample.startswith('HD3450'))
                 modules = [f for f in schema['fields'] if f['function'].startswith('Memory Information Block')]
                 self.assertEqual(bool(modules), not sample.startswith('HD6970'))

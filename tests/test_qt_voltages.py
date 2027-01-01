@@ -7,8 +7,11 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtWidgets import QApplication, QComboBox, QStyleOptionViewItem
 
+from radeation_cli.atombios.regulators import labels, levels
+from radeation_cli.binary import Image
 from radeation_qt.curve_table import CurveTable
 from radeation_qt.document import EditorDocument, curves
+from radeation_qt.exact_voltages import exact_voltage
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 
@@ -119,7 +122,7 @@ class OverclockingVoltageTests(unittest.TestCase):
 
     def test_numbers_can_replace_voltages_that_depend_on_the_chip(self) -> None:
         for name, key, number, shown in (
-                ('HD5870.Asus.1024.090914.rom', 'pp/clocks/0/VDDC', 1140, '1140 → VDDC-0 · 1150'),
+                ('HD5870.Asus.1024.090914.rom', 'pp/clocks/0/VDDC', 1140, 'VDDC-3 · 1137.5'),
                 ('HD6970.ATI.2048.101124.rom', 'pp/clocks/0/VDDC', 1100, '1100 → VDDC-2 · 1150'),
                 ('HD7870.Sapphire.2048.original.rom', 'pp/clocks/0/VDDC', 900, 'VDDC-2 · 900'),
                 ('HD7970.XFX.3072.120715.rom', 'pp/clocks/0/VDDC', 1100, '1100'),
@@ -139,9 +142,8 @@ class OverclockingVoltageTests(unittest.TestCase):
                 self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.endswith(('Voltage', 'VDDC', 'Vdd'))])
 
     def test_numbers_that_do_not_give_a_fixed_voltage_are_rejected(self) -> None:
-        for name, number in (('HD5870.Asus.1024.090914.rom', 1100), ('HD7770.Asus.2048.130410.rom', 1100),
-                             ('HD7870.Sapphire.2048.original.rom', 901), ('HD7870.Sapphire.2048.original.rom', 1219),
-                             ('R9280X.Sapphire.3072.140727.rom', 1200), ('HD6970.ATI.2048.101124.rom', 1176),
+        for name, number in (('HD5870.Asus.1024.090914.rom', 1050), ('HD7770.Asus.2048.130410.rom', 900),
+                             ('HD7870.Sapphire.2048.original.rom', 899), ('HD6970.ATI.2048.101124.rom', 1176),
                              ('HD6970.ATI.2048.101124.rom', 950),
                              ('HD7970.XFX.3072.120715.rom', 1176),
                              ('R9280X.Sapphire.3072.140727.rom', 850)):
@@ -151,6 +153,91 @@ class OverclockingVoltageTests(unittest.TestCase):
                 table.item(*cell).setText(str(number))
                 warning.assert_called_once()
                 self.assertFalse(document.changes())
+
+    def outputs(self, document: EditorDocument) -> list[float | str]:
+        """Return the regulator output in mV that the Linux driver selects for each clock record in the built BIOS."""
+        rom = document.build()
+        image, document = Image(rom, strict=False), EditorDocument._from_rom(rom)
+        codes = {}
+        for level in levels(image):
+            if level.rail == 'VDDC':
+                codes.setdefault(level.number, set()).add(level.voltages[rom[level.offset]])
+        records, rows = document._pp_records('clocks'), labels(image)['VDDC']
+        fastest = [items[-1] for performance, items in document._levels_of_states() if performance and items][-1]
+        result = []
+        for record in records:
+            voltage = max([record['VDDC'].value, *((floor or records[fastest]['VDDC']).value
+                                                   for floor in document._dependencies(record, {}))])
+            row = next((row for row in rows if voltage <= row.voltage), None)
+            self.assertTrue(row or voltage >= 0xff00)
+            result.append('ID' if voltage >= 0xff00 or row.leakage_id or len(codes[row.number]) > 1 else min(codes[row.number]))
+        return result
+
+    def test_a_state_gets_the_voltage_that_it_asks_for(self) -> None:
+        for name, steps, expected in (
+                ('ATI Radeon HD 4850__RV770_gainward.rom', [(1, 1180)], {1: 1175}),
+                ('ATI Radeon HD 5770__Juniper_Powercolor.rom', [(0, 1250)], {0: 1250}),
+                ('HD5870.Asus.1024.090914.rom', [(0, 1250)], {0: 1250}),
+                # Both clock records had an ID, so the first edit cannot take its level yet.
+                ('HD6970.ATI.2048.101124.rom', [(0, 1100), (3, 1100)], {0: 1100, 3: 1100}),
+                ('HD7770.Asus.2048.130410.rom', [(0, 1155), (4, 1000)], {0: 1155, 1: 1155, 4: 1000}),
+                ('HD7870.Sapphire.2048.original.rom', [(0, 1137), (2, 950), (3, 950), (1, 850)], {0: 1137.5, 1: 850, 2: 950, 3: 950}),
+                ('R9280X.Sapphire.3072.140727.rom', [(0, 1200), (6, 1100), (4, 900)], {0: 1200, 4: 900, 6: 1100})):
+            with self.subTest(name):
+                document, tables = self.open(name)
+                wanted = dict(enumerate(self.outputs(document))) | expected
+                for index, number in steps:
+                    table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
+                    table.item(*cell).setText(str(number))
+                self.assertEqual(dict(enumerate(self.outputs(document))), wanted)
+                for index, voltage in expected.items():
+                    if index in dict(steps):
+                        table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
+                        self.assertRegex(table.item(*cell).text(), rf'^VDDC-\d · {voltage:g}$')
+                while document.undo_stack:
+                    document.undo()
+                self.assertFalse(document.changes())
+
+    def test_an_exact_voltage_does_not_change_other_states(self) -> None:
+        exact = 0
+        for name in ('ATI Radeon HD 4890__ATI Radeon HD 4890.rom', 'HD6770.172721.rom', 'HD6970.Powercolor.2048.110110.rom',
+                     'HD7870.Sapphire.2048.original.rom', 'R9280X.Sapphire.3072.140727.rom'):
+            document, _ = self.open(name)
+            stock = self.outputs(document)
+            for index, record in enumerate(document._pp_records('clocks')):
+                for number in (850, 1000, 1110, 1200, 1260):
+                    edits, _ = exact_voltage(document, record['VDDC'], number)
+                    if not edits:
+                        continue
+                    with self.subTest(name, index=index, number=number):
+                        document.set_values(edits)
+                        found = self.outputs(document)
+                        document.undo()
+                        self.assertLessEqual(abs(found[index] - number), 6.25)
+                        for other, before, now in zip(range(len(stock)), stock, found):
+                            if other != index and before != 'ID':
+                                self.assertEqual(now, before)
+                        exact += 1
+        self.assertGreaterEqual(exact, 20)
+
+    def test_an_id_brings_its_level_back(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
+        lookup = tables['VDDC voltage lookup']
+        table.item(*cell).setText('1100')
+        self.assertEqual(self.values(lookup, 'Regulator output (mV)')[-1], '1100')
+        # No clock record reaches the last memory row, but the driver could not find its ID after a higher memory clock.
+        self.assertEqual([document.by_key[f'pp/vddc_{clock}_dependency/3/Voltage'].value for clock in ('sclk', 'mclk')], [1100, 1100])
+        table.item(*cell).setText('')
+        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 · ≤ 1219')
+        self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.startswith('voltage/') or binding.name == 'Voltage'])
+        document, tables = self.open('HD6970.ATI.2048.101124.rom')
+        for index in (0, 3):
+            table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
+            table.item(*cell).setText('1100')
+        with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+            table.item(*cell).setText('')
+            self.assertIn('Undo', warning.call_args[0][2])
 
     def driver_voltages(self, document: EditorDocument) -> list[int]:
         """Return the voltage of each clock record after the rules of the Linux driver for the HD 6900 to R9 280X."""
