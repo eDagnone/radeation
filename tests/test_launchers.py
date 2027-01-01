@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = '''#!/usr/bin/env bash
 if [[ "$2" == pip ]]; then
     [[ ! -e "$VIRTUAL_ENV/offline" ]] || exit 1
-    { echo pip; cat "$5"; } >> "$VIRTUAL_ENV/log"
+    requirements=$(cat "$5")
+    [[ ! -e "$VIRTUAL_ENV/no-unicorn" || "$requirements" != *unicorn* ]] || exit 1
+    { echo pip; echo "$requirements"; } >> "$VIRTUAL_ENV/log"
 else
     echo "run ${*:2}" >> "$VIRTUAL_ENV/log"
 fi
@@ -83,6 +85,18 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.launch('radeation-cli', status=1), [])
         offline.unlink()
         self.assertIn('pip', self.launch('radeation-cli'))
+
+    def test_unicorn_is_optional(self) -> None:
+        self.require('PySide6_Essentials>=6.8,<7', 'unicorn>=2.1')
+        missing = self.venv / 'no-unicorn'
+        missing.touch()
+        self.assertEqual(self.launch('radeation'), ['pip', 'PySide6_Essentials>=6.8,<7', 'run radeation_qt'])
+        self.assertEqual(self.launch('radeation-cli'), ['run radeation_cli'])
+        missing.unlink()
+        self.assertEqual(self.launch('radeation'), ['pip', 'PySide6_Essentials>=6.8,<7', 'unicorn>=2.1', 'run radeation_qt'])
+        self.assertEqual(self.launch('radeation'), ['run radeation_qt'])
+        (self.venv / 'offline').touch()
+        self.assertEqual(self.launch('radeation-cli'), ['run radeation_cli'])
 
 
 if __name__ == '__main__':

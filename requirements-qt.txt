@@ -1,1 +1,2 @@
 PySide6_Essentials>=6.8,<7
+unicorn>=2.1; platform_machine != 'ARM64'

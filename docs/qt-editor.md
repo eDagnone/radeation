@@ -56,6 +56,19 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 **Shader Limits** appears only for a BIOS that limits the GPU at startup. The R9 285 limits its compute units, and the R9 290X limits its double precision rate. Tick a box to remove the limit. No card is known where this worked. See [shader limits](shader-limits.md) for the evidence and risks.
 
+## Test in emulator
+
+**Test in emulator** starts the source BIOS and your edited BIOS on a simulated card, sets every old display mode, and lists the differences. It works for the Radeon 7200 and later, as soon as a value is changed. It takes from a few seconds to a few minutes, and **Cancel** stops it. Nothing is saved.
+
+- **Startup fails** and **These modes no longer work** mean that the edit broke something.
+- **Startup writes other register values** names the registers. It is normal for edits of boot clocks and of the memory timings that the BIOS uses at startup.
+- **These modes are different** is normal for edits of display timings.
+- No difference does not mean that an edit is safe. The test does not run what the driver does later, such as changing clocks, voltages, memory timings or fan speeds, and it cannot tell if a setting is stable.
+
+For the HD 2000 and later, a note says that the integrity data in the image is out of date. The editor only updates the checksum byte of these images, which the system BIOS checks.
+
+See the details for [COMBIOS](combios.md#test-an-image-in-an-emulator) and [ATOMBIOS](atombios.md#test-an-image-in-an-emulator) images. The launchers install Unicorn, the processor emulator that this needs. If that fails, the editor still opens, and the next start tries again. There is no version of it for Python for ARM on Windows.
+
 ## Automatic edit adjustments
 
 Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel, shader limit and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.

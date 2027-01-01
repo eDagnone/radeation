@@ -28,7 +28,7 @@ Requires Bash and Python 3.10 or later with `venv` support. From the repository 
 ./radeation-cli --help            # List CLI commands
 ```
 
-Both launchers create `.venv` if needed. The desktop launcher installs PySide6 Essentials on first use and needs internet access for the download.
+Both launchers create `.venv` if needed. They install the [Unicorn](https://www.unicorn-engine.org/) processor emulator on first use, and the desktop launcher also PySide6 Essentials. This needs internet access for the download.
 
 On Windows, run the desktop editor from PowerShell with `./radeation.ps1`, which takes the same optional BIOS path. If PowerShell reports that running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
@@ -36,7 +36,7 @@ On Windows, run the desktop editor from PowerShell with `./radeation.ps1`, which
 
 1. Open a ROM or a Radeation JSON project in the desktop editor.
 2. Edit clock and fan values directly in the **Overclocking** tables. Check the [automatic adjustments](docs/qt-editor.md#automatic-edit-adjustments) to clock and power limits and spread spectrum. **Tweaks** switches them on or off. **Memory Channels** [turns off part of the VRAM](docs/memory-channels.md) on some HD 5000 to RX 500 cards. **Shader Limits** is an [experimental option](docs/shader-limits.md) for the R9 285 and R9 290X.
-3. Use **Undo**, **Redo**, and **Review changes** to check your edits.
+3. Use **Undo**, **Redo**, and **Review changes** to check your edits. [**Test in emulator**](docs/qt-editor.md#test-in-emulator) compares startup and the display modes with the original BIOS.
 4. Export the result as a new BIOS file or JSON project.
 
 See the [editor guide](docs/qt-editor.md) for controls and supported edits.
@@ -64,7 +64,7 @@ The default `lossless` mode preserves bytes outside edited fields and required r
 .venv/bin/python -m tests test_rabit   # Run one module, class or method
 ```
 
-Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation`, `test_early_emulation` and parts of `test_combios_modes` and `test_atombios_modes` also need `pip install unicorn` and are skipped without it.
+Failures are printed in full. Many tests need the BIOS files in `bios/`, which are not part of the repository. `test_mach64_emulation`, `test_early_emulation` and parts of `test_combios_modes` and `test_atombios_modes` also need Unicorn, which the launchers install, and are skipped without it.
 
 ## Subsystems
 

@@ -11,8 +11,12 @@ export PYTHONPATH="$radeation_root${PYTHONPATH:+:$PYTHONPATH}"
 requirements=$(<"$radeation_root/requirements-qt.txt")
 # Both launchers share .venv. Run pip only for lines that its last run did not cover.
 installed=$(cat "$VIRTUAL_ENV/.requirements-installed" 2>/dev/null || true)
+install() { [[ -z $1 ]] || "$VIRTUAL_ENV/bin/python" -m pip install -r /dev/stdin <<< "$1" >&2; }
 if [[ -n $(grep -vxF -e "$installed" <<< "$requirements") ]]; then
-    "$VIRTUAL_ENV/bin/python" -m pip install -r /dev/stdin <<< "$requirements" >&2
-    printf '%s\n' "$requirements" > "$VIRTUAL_ENV/.requirements-installed"
+    if install "$requirements"; then
+        printf '%s\n' "$requirements" > "$VIRTUAL_ENV/.requirements-installed"
+    else  # Only the emulator test needs Unicorn. The next start tries again.
+        install "$(sed '/^unicorn/d' <<< "$requirements")"
+    fi
 fi
 exec "$VIRTUAL_ENV/bin/python" -m radeation_qt "$@"

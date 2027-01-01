@@ -147,7 +147,7 @@ class EmulatorTests(FixtureTests):
         # Without the new size of the table, the BIOS does not find the timing.
         result, _ = modes.add_modes(data, [modes.parse_mode('1920x1080')], [8])
         self.assertIn('New VBE mode 0x1d2: the BIOS says', problems('  bx = 0x1d1;\n', '  bx = 0x1c2;\n', write(result)))
-        self.assertIn('These modes are different: 0x6a', problems('L_516b:\n  ah ^= ah;\n', 'L_516b:\n  ah = 1;\n'))
+        self.assertIn('These modes no longer work: 0x6a', problems('L_516b:\n  ah ^= ah;\n', 'L_516b:\n  ah = 1;\n'))
         self.assertIn('These modes are different: 0x6a', problems('L_516b:\n', 'L_516b:\n  u16 es:[di+0x10] <<= 1;\n'))  # The answer only
         self.assertIn('leaves other data in the screen memory', problems('  if (ch & 0x80) goto L_5256;\n', '  goto L_5256;\n'))
         for text in ('01.00 changed', '01.00' + 'x' * 240):
