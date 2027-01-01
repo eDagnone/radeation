@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(2 if empty else 0)
         info = QTextEdit()
         info.setReadOnly(True)
-        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock and fan limits on Navi 10 (RX 5700 series). Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display, memory channel, shader limit and Mac driver edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Tweaks switches these on or off. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
+        info.setPlainText(f"Source: {path}\nFormat: {document.data.get('format')}\nFields: {len(document.bindings)}\nWritable fields: {sum(b.editable for b in document.bindings)}\n\nRegister values use firmware storage units. For example, 10kHz clocks divide by 100 to obtain MHz, and 0.01degC / 0.01% values divide by 100. Overclocking tables use human units.\n\nMemory timings expose each decoded register bitfield separately, grouped by memory module / timing record / register. Reserved bits and unknown layouts remain read-only. Search by path, register, name or value.\n\nCopy selections with Ctrl+C. Paste a single column of values into Value with Ctrl+V; the whole paste is validated and undone together. Named enum labels and hexadecimal integer input are accepted.\n\nModern BIOSes are read-only, except memory timings and selected power, clock, fan and voltage limits on Navi 10 (RX 5700 series), and voltages on the RX 6700 XT and Vega 64. Those images carry an AMD signature that this editor cannot regenerate. This editor does not flash devices. Exporting bytes does not establish hardware stability.\n\nExcept for display, memory channel, shader limit and Mac driver edits, successful edits also apply 20 percent clock headroom and disable supported engine/memory spread spectrum. Supported editable numeric power/current upper limits become their storage maximum minus one. Tweaks switches these on or off. Automatic changes appear yellow in Overclocking and orange in Registers. Explicitly edited fields take precedence in that transaction. Undo restores the whole transaction.")
         self.tabs.addTab(info, 'BIOS details / help')
         document.listeners.append(self.refresh)
         self.refresh()
@@ -138,13 +138,22 @@ class MainWindow(QMainWindow):
             content.setStyleSheet('QWidget#curveContent {background:#152231}')
             content.setObjectName('curveContent')
             stack = QVBoxLayout(content)
-            stack.addWidget(QLabel('Current values on the left, change from source BIOS on the right. Double-click a writable value to edit.'))
+            hint = QLabel('Current values on the left, change from source BIOS on the right. Double-click a writable value to edit. '
+                          'Cells with the same color share a voltage.' if any(series.lookup for series in series_list) else
+                          'Current values on the left, change from source BIOS on the right. Double-click a writable value to edit.')
+            hint.setStyleSheet('color:#c3d3e3')
+            stack.addWidget(hint)
             for series in series_list:
                 title = QLabel(series.title)
                 title.setStyleSheet('color:#75dfcd; font-size:16px; font-weight:bold; padding-top:6px')
                 if series.note.startswith(('Read-only', 'Editable')):
                     title.setToolTip(series.note)
                 stack.addWidget(title)
+                if series.warning:
+                    warning = QLabel('⚠ ' + series.warning)
+                    warning.setWordWrap(True)
+                    warning.setStyleSheet('color:#ffcc80')
+                    stack.addWidget(warning)
                 table = CurveTable(document, series)
                 table.pll_change_needed.connect(partial(self.show_pll_page, pll_page))
                 stack.addWidget(table)
