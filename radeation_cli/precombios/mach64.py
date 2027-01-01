@@ -1,4 +1,4 @@
-"""Clocks, memory timings and display settings of mach64 BIOSes: 3D Rage to Rage XL and Rage Mobility, 264VT and 264CT."""
+"""Clocks, memory timings and display settings of mach64 BIOSes: 264CT, 264VT, and 3D Rage to Rage XL and Rage Mobility."""
 import base64
 import hashlib
 import re
@@ -13,12 +13,10 @@ from ..gcn_fields import Fields
 
 SCHEMA = 'atombios-mach64-v1'
 
-# X.org's driver gives the original Rage LT (0x4c47) the memory fields of the Rage II.
-RAGE_II = {0x4c47, 0x4754, 0x4755, 0x4756, 0x4757, 0x4759, 0x475a}
-RAGE_PRO = {0x4742, 0x4744, 0x4749, 0x4750, 0x4751, 0x4c42, 0x4c44, 0x4c49, 0x4c50, 0x4c51}
-RAGE_XL = {0x474c, 0x474d, 0x474e, 0x474f, 0x4752, 0x4753}
-RAGE_MOBILITY = {0x4c4d, 0x4c4e, 0x4c52, 0x4c53}
-MACH64_CT, MACH64_VT = 0x4354, 0x5654
+# Chip families by byte 0x43 of the BIOS
+MACH64_CT, LT_PRO, RAGE_XL = 0x30, 0x50, 0x60
+# The other families are 0x3c for 3D Rage to Rage Pro and 0x40 for the 264VT. Only the PCI ID tells a Rage Pro from a Rage II.
+RAGE_PRO = {0x4742, 0x4744, 0x4749, 0x4750, 0x4751}
 
 # Register writes at power-on: MEM_CNTL (0xB0), EXT_MEM_CNTL (0xAC) and the start of 0xD0.
 # The LT Pro and Rage Mobility lists have one byte for each register offset, the others have two.
@@ -175,16 +173,11 @@ def _target(data, call: int) -> int:
     return (call + 3 + _u16(data, call + 1)) & 0xffff
 
 
-def _device(data) -> int | None:
-    pcir = _u16(data, 0x18)
-    if (data[:2] == b'\x55\xaa' and data[0x30:0x3a] == b' 761295520'
-            and data[pcir:pcir + 6] == b'PCIR\x02\x10'):
-        return _u16(data, pcir + 6)
-    return None
-
-
 def supports(data) -> bool:
-    return _device(data) in RAGE_II | RAGE_PRO | RAGE_XL | RAGE_MOBILITY | {MACH64_CT, MACH64_VT}
+    """Whether this is a PCI BIOS of the 264CT or a later mach64. The chip family is at 0x40."""
+    pcir = _u16(data, 0x18)
+    return (data[:2] == b'\x55\xaa' and data[0x30:0x3a] == b' 761295520' and data[0x40:0x42] == b'3?'
+            and data[pcir:pcir + 6] == b'PCIR\x02\x10')
 
 
 def _direct_feedback(reference: int, divider: int) -> bytes:
@@ -360,7 +353,7 @@ def _find_clocks(image, table: int) -> dict | None:
                 extendable=not shared and (feedback != standard or _free_space(image, len(direct)) is not None))
 
 
-def _find_timings(image, device: int) -> dict | None:
+def _find_timings(image, family: int, device: int) -> dict | None:
     """Find the memory register values, listed by register half, and the timing fields of this chip.
 
     There is one set of values, or one for each memory type if they differ.
@@ -373,10 +366,12 @@ def _find_timings(image, device: int) -> dict | None:
 
     lists = list(REGISTERS.finditer(image))
     regions = [(found.start(), len(found[0])) for found in lists]
-    if len(lists) == 1 and device in RAGE_II | RAGE_PRO | RAGE_MOBILITY:
-        kind = 'xl' if device in RAGE_MOBILITY else 'pro' if device in RAGE_PRO else 'ii'
+    if len(lists) == 1:
+        # X.org's driver gives the later 264VT, 264LT and Rage LT the memory fields of the Rage II.
+        # The Rage Pro has the same fields and some more, so an unknown chip shows those of the Rage II.
+        kind = 'xl' if family == RAGE_XL else 'pro' if family == LT_PRO or device in RAGE_PRO else 'ii'
         return layout(kind, regions, registers(lists[0]))
-    if len(lists) == 2 and device in RAGE_MOBILITY:
+    if len(lists) == 2 and family == RAGE_XL:
         # The pointers in the code are 6 bytes before MEM_CNTL.
         selected = [[_u16(found[group], 0) + 6 for group in (1, 2)] for found in MOBILITY_LISTS.finditer(image)]
         if selected != [[found.start() for found in lists]]:
@@ -384,15 +379,15 @@ def _find_timings(image, device: int) -> dict | None:
         return layout('xl', regions, registers(lists[0], type=4, label='64-bit SDRAM or SGRAM'),
                       registers(lists[1], type=6, label=MEMORY_TYPES[6]))
     lists = list(VT_REGISTERS.finditer(image))
-    if len(lists) == 1 and device in RAGE_II | {MACH64_VT}:
+    if len(lists) == 1:
         found = lists[0]
         return layout('vt', [(found.start(), len(found[0]))], registers(found, '' if found['b0'] else 'vt_', ('b0', 'b2')))
     lists = list(CT_REGISTERS.finditer(image))
-    if len(lists) == 1 and device == MACH64_CT:
+    if len(lists) == 1 and family == MACH64_CT:
         return layout('ct', [(lists[0].start(), len(lists[0][0]))], registers(lists[0], names=('b0',)))
     # Offsets of MEM_CNTL, EXT_MEM_CNTL and the memory type of each memory configuration
     entries = []
-    if device in RAGE_XL:
+    if family == RAGE_XL:
         tables, script = list(XL_MEMORY.finditer(image)), list(XL_MEMORY_SCRIPT.finditer(image))
         if len(tables) == 1 and not script:
             start, size = tables[0].end(), tables[0]['size'][0]
@@ -419,7 +414,7 @@ def _find_timings(image, device: int) -> dict | None:
 
 
 def _parse(data) -> tuple[dict, list[dict]]:
-    device = _device(data)
+    family, device = data[0x43], _u16(data, _u16(data, 0x18) + 6)
     size = data[2] * 512
     if not 0x8000 <= size <= len(data) or sum(data[:size]) % 256:
         raise BiosError('The Rage BIOS is truncated or has an invalid checksum')
@@ -441,7 +436,7 @@ def _parse(data) -> tuple[dict, list[dict]]:
         return item
 
     clocks = _find_clocks(image, table)
-    timings = _find_timings(image, device)
+    timings = _find_timings(image, family, device)
     unknown = 'The code that sets this clock is not recognized'
     for key, name, column in (('sclk', 'Core clock', 16), ('mclk', 'Memory clock', 18)):
         offsets = clocks[key] if clocks else []
@@ -493,7 +488,7 @@ def _parse(data) -> tuple[dict, list[dict]]:
     maximum = _u16(image, table + 4)
     add('pll.maximum_pixel_clock', 'PLL', 'Maximum pixel clock', [table + 4], unit='10 kHz', editable=False)
     sources, limits = vga_modes.find_sources(image, CT_SOURCES, 32), list(CT_SOURCE_LIMITS.finditer(image))
-    if device == MACH64_CT and sources and len(limits) == 1:
+    if family == MACH64_CT and sources and len(limits) == 1:
         # The power-on entries are the first ones of the table.
         early = {f'pll.source.{index}': sources['table'] - 32 + 2 * index for index in range(4)}
 

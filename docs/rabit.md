@@ -32,7 +32,7 @@ The default `lossless` mode preserves an unchanged image exactly. Changed fields
 
 ## RadEdit controls and older Radeon images
 
-COMBIOS header revisions `04 A0`, `05 A0`, `07 A0`, and `08 A0` are supported. Supported Radeon 7200, 8500, 8500LE, 9000 Pro, 9600 Pro and 9800 Pro boot clocks use RadEdit's reference-divider and feedback calculation. Requested clock metadata remains in 10 kHz units; the stored PLL byte truncates to a representable value. Out-of-range feedback is rejected.
+COMBIOS header revisions `04 A0`, `05 A0`, `07 A0`, and `08 A0` were tested. Other revisions also open. If the clock setup is unknown, the clocks are read-only. Supported Radeon 7200, 8500, 8500LE, 9000 Pro, 9600 Pro and 9800 Pro boot clocks use RadEdit's reference-divider and feedback calculation. Requested clock metadata remains in 10 kHz units; the stored PLL byte truncates to a representable value. Out-of-range feedback is rejected.
 
 The following fields appear when their bounded native signatures or script records are present. Legacy timing selections also require a supported device ID and a working RadEdit clock backend.
 

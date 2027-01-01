@@ -51,10 +51,13 @@ TUNE_LIMIT = layout('MaximumPowerDeliveryLimit:2:W TjMax:2:degC')
 TUNE_7 = layout('PowerTuneDataSetID:2 EDCLimit:2:A SoftwareShutdownTemp:2:degC ClockStretchAmount:2')
 TUNE_FIJI = layout('TemperatureLimitHotspot:2:degC TemperatureLimitLiquid1:2:degC TemperatureLimitLiquid2:2:degC TemperatureLimitVrVddc:2:degC TemperatureLimitVrMvdd:2:degC TemperatureLimitPlx:2:degC Liquid1_I2C_address:1 Liquid2_I2C_address:1 Liquid_I2C_Line:1 Vr_I2C_address:1 Vr_I2C_Line:1 Plx_I2C_address:1 Plx_I2C_Line:1')
 
+# Linux's pptable.h calls them SUMO and KAVERI.
+APU_CONTROLLERS = (14, 19)
 RECORDS = {
     'r600_clock': layout('EngineClock:3:10kHz MemoryClock:3:10kHz VDDC:2 Reserved0:2 Reserved1:2 Flags:4'),
     'evergreen_clock': layout('EngineClock:3:10kHz MemoryClock:3:10kHz VDDC:2 VDDCI:2 Reserved:2 Flags:4'),
     'si_clock': layout('EngineClock:3:10kHz MemoryClock:3:10kHz VDDC:2 VDDCI:2 PCIEGen:1 Unused1:1 Flags:4'),
+    'apu_clock': layout('EngineClock:3:10kHz VDDCIndex:1 TDPLimit:2 Reserved0:2 Reserved1:4 Reserved2:4'),
     'ci_clock': layout('EngineClock:3:10kHz MemoryClock:3:10kHz PCIEGen:1 PCIELane:2'),
     'nonclock12': layout('Classification:2 MinTemperature:1:degC MaxTemperature:1:degC CapsAndSettings:4 RequiredPower:1 Classification2:2 Unused:1'),
     'nonclock24': layout('Classification:2 MinTemperature:1:degC MaxTemperature:1:degC CapsAndSettings:4 RequiredPower:1 Classification2:2 VCLK:4:10kHz DCLK:4:10kHz Unused0:1 Unused1:1 Unused2:1 Unused3:1 Unused4:1'),
@@ -268,7 +271,8 @@ class Parser:
 
     def parse_pplib(self, *, legacy) -> None:
         self.header_size = self.span.integer(19, 2)
-        if legacy and self.header_size == 0:
+        # The Radeon HD 2000 and APUs leave the size empty.
+        if self.header_size == 0:
             self.header_size = 37
         if self.header_size < 37:
             raise BiosError('PPLIB header is shorter than 37 bytes')
@@ -311,6 +315,8 @@ class Parser:
         if clock and not legacy:
             size = self.span.integer(clock + 1, 1)
             fields = RECORDS.get({16: 'si_clock', 9: 'ci_clock'}.get(size, ''), ())
+            if size == 16 and h['Type'] in APU_CONTROLLERS:
+                fields = RECORDS['apu_clock']
             self.array('clocks', clock, fields, sized=True)
             if not fields:
                 self.sections['clocks']['decoded'] = False

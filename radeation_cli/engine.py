@@ -112,10 +112,8 @@ def _schema_for(data: bytes, files: tuple[tuple, ...]) -> dict:
         from .legacy import refresh_firmware_fields
         from .legacy_memory import refresh_fields as refresh_memory
         sample = firmware_sample(image)
-        source = next((entry['source'] for entry in index if entry['sample']==sample), None)
-        if source is None:
-            raise BiosError('Unsupported FirmwareInfo revision')
-        schema = firmware_schema(image, _read_schema(*source))
+        source = next((entry['source'] for entry in index if sample and entry['sample']==sample), None)
+        schema = firmware_schema(image, _read_schema(*source) if source else dict(fields=[]))
         refresh_fan(image, schema['fields'], schema['tables'])
         refresh_firmware_fields(image, schema['fields'])
         schema['fields'] = refresh_memory(image, schema['fields'])
@@ -171,6 +169,9 @@ def _powerplay_document(data: bytes) -> dict | None:
     if table is None or 6 <= table['size'] <= 10:
         return None
     if (table['format'], table['revision']) not in ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1)):
+        return None
+    # The system BIOS fills in the empty table of an APU at startup.
+    if not any(powerplay.extract_table(data)[0][4:]):
         return None
     return powerplay.read_document(data)
 

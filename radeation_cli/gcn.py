@@ -25,6 +25,9 @@ def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
     result = []
     offset = 0
     while True:
+        # Dumps made through a driver often end after the legacy image, without the UEFI image that it announces.
+        if result and offset >= len(data):
+            return result
         if offset + 26 > len(data) or data[offset:offset + 2] != b'\x55\xaa':
             raise BiosError(f'Invalid PCI image header at {offset:#x}')
         pcir = offset + int.from_bytes(data[offset + 24:offset + 26], 'little')

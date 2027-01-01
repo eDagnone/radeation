@@ -71,7 +71,8 @@ def with_device(data: bytes, device: int) -> bytes:
     result = bytearray(data)
     offset = int.from_bytes(data[0x18:0x1a], 'little') + 6
     result[offset:offset + 2] = device.to_bytes(2, 'little')
-    result[-1] = (result[-1] - sum(result)) & 255
+    size = data[2] * 512
+    result[size - 1] = (result[size - 1] - sum(result[:size])) & 255
     return bytes(result)
 
 
@@ -218,6 +219,21 @@ class Mach64Tests(unittest.TestCase):
                     found = fields(changed)
                     self.assertEqual(found.keys(), fields(data).keys())
                     self.assertEqual(found['boot.mclk']['editable'], True)
+
+    def test_any_device_id_opens(self) -> None:
+        """No BIOS of the 264VT3, 264VT4 and 264LT was available. X.org's driver gives them the fields of the Rage II."""
+        pro = {'memory.timings.' + path for path, *_ in mach64.PRO_TIMINGS}
+        for name in (*CLOCKS, *MOBILITY):
+            data = (BIOS / name).read_bytes()
+            expected = fields(data).keys()
+            if data[0x43] == 0x3c:  # Only the PCI ID tells a Rage Pro from a Rage II.
+                expected -= pro
+            for device in (0x5655, 0x5656, 0x4c54, 0x4c99):
+                with self.subTest(name, device=hex(device)):
+                    changed = with_device(data, device)
+                    document = engine.export_document(changed)
+                    self.assertEqual({field['path'] for field in document['fields']}, expected)
+                    self.assertEqual(engine.import_document(document), changed)
 
     def test_core_and_memory_dividers_of_one_pll(self) -> None:
         data = (BIOS / 'video__mach64__ARS2D.bin').read_bytes()

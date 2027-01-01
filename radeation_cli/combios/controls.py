@@ -4,7 +4,6 @@ import struct
 
 from ..binary import BiosError
 
-HEADER_REVISIONS = (b'\x04\xa0', b'\x05\xa0', b'\x07\xa0', b'\x08\xa0')
 PLL_INTERPRETER = bytes.fromhex('b9e8032eac8ad80adb7503e9')
 REFRESH = (
     ('640x480', (0, 1, 2, 16), (60, 72, 75, 85)),

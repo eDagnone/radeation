@@ -3,7 +3,7 @@ import copy
 from pathlib import Path
 import unittest
 
-from radeation_cli import engine, gcn
+from radeation_cli import engine, gcn, modern
 from radeation_cli.binary import BiosError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +36,19 @@ class FullBiosTests(unittest.TestCase):
                 reopened = engine.export_document(output)
                 actual = next(f for f in reopened['fields'] if f['path'] == field['path'])
                 self.assertEqual(actual['value'], field['value'])
+
+    def test_dump_without_its_uefi_image_opens(self) -> None:
+        for name in ('R9290X.Asus.4096.140805.rom', 'RX6700XT.Biostar.12288.210125.rom'):
+            with self.subTest(name):
+                data = (ROOT / 'bios' / name).read_bytes()
+                if instances := modern._instances(data):
+                    data = data[instances[0][0]:]
+                complete = engine.export_document(data)
+                data = data[:gcn.pci_images(data)[0]['size']]
+                document = engine.export_document(data)
+                self.assertEqual([field['path'] for field in document['fields']],
+                                 [field['path'] for field in complete['fields']])
+                self.assertEqual(engine.import_document(document), data)
 
     def test_metadata_readonly_overflow_and_type_changes_rejected(self) -> None:
         data = ROMS[0].read_bytes()
