@@ -336,17 +336,32 @@ def stored_key(data: bytes) -> bytes | None:
         return None
 
 
+def has_digest(data: bytes) -> bool:
+    return _Rom(data).secure()
+
+
 def checksums_match(data: bytes) -> bool:
-    """Check the two copies of the checksum of a COMBIOS image."""
+    """Check the rotated checksum of an image. COMBIOS images have two copies of it."""
     try:
         rom = _Rom(data)
     except BiosError:
         return False
     result = bytearray(data[:rom.size])
-    for relative in COMBIOS_CHECKSUMS:
+    if rom.atom:
+        result[0x21] = 0
+    for relative in (0,) if rom.atom else COMBIOS_CHECKSUMS:
         result[rom.crc + relative:rom.crc + relative + 4] = bytes(4)
     rotated = _rotate_checksum(result).to_bytes(4, 'little')
-    return data[rom.crc:rom.crc + 4] == data[rom.crc + 32:rom.crc + 36] == rotated
+    return all(data[rom.crc + relative:rom.crc + relative + 4] == rotated for relative in ((0,) if rom.atom else (0, 32)))
+
+
+def update_checksums(data: bytes | bytearray) -> bytes:
+    """Update the two checksums of an ATOMBIOS image, but not its digest."""
+    rom, result = _Rom(data), bytearray(data)
+    result[0x21], result[rom.crc:rom.crc + 4] = 0, bytes(4)
+    struct.pack_into('<I', result, rom.crc, _rotate_checksum(result[:rom.size]))
+    result[0x21] = -sum(result[:rom.size]) & 255
+    return bytes(result)
 
 
 def normalize(data: bytes, source: bytes | None = None, key: bytes | None = None) -> bytes:
@@ -368,11 +383,7 @@ def normalize(data: bytes, source: bytes | None = None, key: bytes | None = None
         raise BiosError('RaBiT SecureVBIOS state differs from the source')
     crc = rom.crc
     if rom.atom:
-        result[0x21] = 0
-        result[crc:crc + 4] = bytes(4)
-        struct.pack_into('<I', result, crc, _rotate_checksum(result[:rom.size]))
-        result[0x21] = -sum(result[:rom.size]) & 255
-        return bytes(result)
+        return update_checksums(result)
     for relative in COMBIOS_CHECKSUMS:
         result[crc + relative:crc + relative + 4] = bytes(4)
     rotated = _rotate_checksum(result[:rom.size])

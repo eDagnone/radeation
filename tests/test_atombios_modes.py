@@ -10,10 +10,10 @@ import unittest
 
 from radeation_cli.__main__ import main
 from radeation_cli.atombios.compiler import emulator, modes
-from radeation_cli.atombios.compiler.source import _Compiler, compile_source, write
+from radeation_cli.atombios.compiler.source import Compiler, compile_source, write
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.combios.compiler import emulator as combios
-from radeation_cli.combios.compiler.source import loaded_size
+from radeation_cli.compiler import emulator as common
+from radeation_cli.compiler.source import loaded_size
 from radeation_cli.rabit_integrity import _Rom, normalize
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,16 +114,16 @@ class ImageTests(FixtureTests):
             modes.parse_depths('24')
 
     def test_without_unicorn(self) -> None:
-        data, found = self.image(HD5870), combios.Uc
-        combios.Uc = None
+        data, found = self.image(HD5870), common.Uc
+        common.Uc = None
         try:
             with self.assertRaisesRegex(BiosError, 'pip install unicorn'):
                 emulator.compare(data, data)
         finally:
-            combios.Uc = found
+            common.Uc = found
 
 
-@unittest.skipIf(combios.Uc is None, 'Unicorn required')
+@unittest.skipIf(common.Uc is None, 'Unicorn required')
 class EmulatorTests(FixtureTests):
     def test_new_modes(self) -> None:
         wanted = [modes.parse_mode('1920x1080'), modes.parse_mode('1600x900@75')]
@@ -189,7 +189,7 @@ class EmulatorTests(FixtureTests):
 
     def test_parts_can_move(self) -> None:
         """Move many parts without a change and wipe their old places. A missed address then changes what the BIOS does."""
-        class Moving(_Compiler):
+        class Moving(Compiler):
             chosen = ()
 
             def pack(self, moved: list) -> bool:

@@ -9,10 +9,10 @@ import unittest
 
 from radeation_cli.__main__ import main
 from radeation_cli.atombios.compiler import bytecode
-from radeation_cli.atombios.compiler.source import _Compiler, compile_source, write
+from radeation_cli.atombios.compiler.source import Compiler, compile_source, write
 from radeation_cli.atombios.disasm import decode_instruction, disassemble_table
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.combios.compiler.source import Symbol
+from radeation_cli.compiler.source import Symbol
 from radeation_cli.rabit_integrity import _Rom, normalize, stored_key
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -174,7 +174,7 @@ class CorpusTests(unittest.TestCase):
 
     def test_neighbors_move_together(self) -> None:
         """The code reads from one part into the next one, such as a palette. So data keeps its order and has no gaps when it moves."""
-        compiler = _Compiler(after(self.source, 'data padding_2d3b', '  bytes data', '  bytes data = 00 00;\n'))
+        compiler = Compiler(after(self.source, 'data padding_2d3b', '  bytes data', '  bytes data = 00 00;\n'))
         compiler.compile()
         self.assertRegex(compiler.notes[0], '^unknown_2d07 moved from 0x2d07 ')
         first, second, third = (compiler.address(Symbol(name)) for name in ('unknown_2d07', 'padding_2d3b', 'unknown_2d43'))

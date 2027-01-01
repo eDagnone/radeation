@@ -11,8 +11,11 @@ import unittest
 from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
 from radeation_cli.combios.compiler import emulator, modes
-from radeation_cli.combios.compiler.source import _Compiler, compile_source, loaded_size, write
+from radeation_cli.combios.compiler.source import Compiler, compile_source, write
 from radeation_cli.combios.decompile import decompile
+from radeation_cli.compiler import emulator as common
+from radeation_cli.compiler.modes import timing
+from radeation_cli.compiler.source import loaded_size
 from radeation_cli.rabit_integrity import normalize
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,7 +41,7 @@ class TimingTests(unittest.TestCase):
             self.assertLess(mode.h_sync_start + mode.h_sync_width, mode.h_total)
             self.assertLess(mode.v_sync_start + mode.v_sync_width, mode.v_total)
             self.assertFalse((mode.h_total | mode.h_sync_start | mode.h_sync_width) % 8)
-        self.assertGreater(modes.timing(1600, 1200, 85).clock, modes.DVI_CLOCK)
+        self.assertGreater(timing(1600, 1200, 85).clock, modes.DVI_CLOCK)
 
     def test_errors(self) -> None:
         for text, message in (('1080p', 'is not a mode'), ('1366x768', 'multiple of 8, such as 1360'), ('2560x1440', 'has to be between'),
@@ -109,16 +112,16 @@ class ImageTests(FixtureTests):
             modes.add_modes(data, [modes.parse_mode(f'{width}x720') for width in range(1000, 1048, 8)], [8])
 
     def test_without_unicorn(self) -> None:
-        data, found = self.image(R9700), emulator.Uc
-        emulator.Uc = None
+        data, found = self.image(R9700), common.Uc
+        common.Uc = None
         try:
             with self.assertRaisesRegex(BiosError, 'pip install unicorn'):
                 emulator.compare(data, data)
         finally:
-            emulator.Uc = found
+            common.Uc = found
 
 
-@unittest.skipIf(emulator.Uc is None, 'Unicorn required')
+@unittest.skipIf(common.Uc is None, 'Unicorn required')
 class EmulatorTests(FixtureTests):
     def test_new_modes(self) -> None:
         wanted = [modes.parse_mode('1920x1080'), modes.parse_mode('1600x900@75')]
@@ -203,7 +206,7 @@ class EmulatorTests(FixtureTests):
 
     def test_parts_can_move(self) -> None:
         """Move many parts without a change and wipe their old places. A missed address then changes what the BIOS does."""
-        class Moving(_Compiler):
+        class Moving(Compiler):
             def layout(self) -> list:
                 fixed = [int.from_bytes(data[at:at + 2], 'little') for at in (0x18, 0x48, 0x118)]
                 parts = [item for item in self.items if (item.kind == 'code') == code and item.kind != 'free' and item.address >= 0x70

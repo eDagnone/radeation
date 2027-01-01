@@ -20,6 +20,17 @@ SIMPLE = {0x27: 'daa', 0x2f: 'das', 0x37: 'aaa', 0x3f: 'aas', 0x90: 'nop', 0x9c:
           0xf4: 'hlt', 0xf5: 'cmc', 0xf8: 'clc', 0xf9: 'stc', 0xfa: 'cli', 0xfb: 'sti', 0xfc: 'cld', 0xfd: 'std'}
 JUMPS = frozenset(['jmp', 'loop', 'loope', 'loopne', 'jcxz', *('j' + condition for condition in CONDITIONS)])
 
+# How C writes conditions, calculations and sizes
+UNSIGNED = {'b': '<', 'ae': '>=', 'e': '==', 'ne': '!=', 'be': '<=', 'a': '>'}
+SIGNED = {'l': '<', 'ge': '>=', 'le': '<=', 'g': '>'}
+FLAGS = {'o': 'overflow', 'no': '!overflow', 'b': 'carry', 'ae': '!carry', 'e': 'zero', 'ne': '!zero',
+         'be': 'carry || zero', 'a': '!carry && !zero', 's': 'negative', 'ns': '!negative', 'p': 'parity',
+         'np': '!parity', 'l': 'negative != overflow', 'ge': 'negative == overflow',
+         'le': 'zero || negative != overflow', 'g': '!zero && negative == overflow'}
+CONDITIONAL = frozenset('j' + kind for kind in CONDITIONS)
+ASSIGN = {'add': '+=', 'sub': '-=', 'and': '&=', 'or': '|=', 'xor': '^=', 'shl': '<<=', 'shr': '>>='}
+TYPES = {1: 'u8', 2: 'u16', 4: 'u32', 8: 'u64'}
+
 
 @dataclass(frozen=True)
 class Memory:

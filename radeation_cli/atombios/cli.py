@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from ..binary import BiosError
-from ..combios.cli import add_compiler, run_compiler
+from ..compiler.cli import add_compiler, run_compiler
 
 
 def cli(argv: Sequence[str], write: Callable[[Path, bytes, bool], None]) -> int:
