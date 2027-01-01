@@ -71,9 +71,10 @@ def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, i
                 limit, source = wanted, f'a {rail} dependency table at the clocks of this record'
             else:
                 source += f', which limits the voltage that a {rail} dependency table asks for'
+            own = voltages[rail].value
             # If the table asks for more, the driver takes the limit, even if it is lower than before.
-            if order(wanted) > order(voltages[rail].value) and limit != voltages[rail].value:
-                voltages[rail] = Voltage(limit, source)
+            if mv(wanted) > mv(own) or limit == wanted and order(wanted) > order(own):
+                voltages[rail] = Voltage(limit, source) if limit != own else voltages[rail]
         for low, high in (('VDDCI', 'VDDC'), ('VDDC', 'VDDCI')):
             minimum = mv(voltages[high].value) - MAXIMUM_DIFFERENCE
             if 0 < mv(voltages[low].value) < minimum < 0xff00 - MAXIMUM_DIFFERENCE and outputs.get(low):
