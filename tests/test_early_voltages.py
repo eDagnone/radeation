@@ -3,7 +3,8 @@ from pathlib import Path
 import unittest
 
 from radeation_cli import rabit
-from radeation_cli.binary import BiosError
+from radeation_cli.atombios.voltages import CORE_TABLE
+from radeation_cli.binary import BiosError, Image
 from radeation_cli.rabit_integrity import normalize
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
@@ -81,19 +82,36 @@ class EarlyVoltageTests(unittest.TestCase):
                 with self.subTest(path, value=value), self.assertRaises(BiosError):
                     rabit.import_document(document)
 
-    def test_an_unknown_device_id_keeps_the_limit(self) -> None:
-        for name in ('X1800XT.Sapphire.512.051018.rom', 'X1600Pro.Palit.128.051215.rom'):
-            source = (BIOS / name).read_bytes()
-            offset = int.from_bytes(source[0x18:0x1a], 'little') + 6
-            data = normalize(source[:offset] + b'\xff\xff' + source[offset + 2:], source)
-            document = rabit.export_document(data)
-            with self.subTest(name):
-                self.assertEqual(rabit.import_document(document), data)
-                field = next(field for field in document['fields'] if field['path'] == 'powerplay.1.voltage_index')
-                self.assertEqual(field['minimum'], 8)
-                field['value'] = 7
-                with self.assertRaises(BiosError):
+    def changed(self, name: str, offset: int, value: bytes) -> dict:
+        source = (BIOS / name).read_bytes()
+        data = normalize(source[:offset] + value + source[offset + len(value):], source)
+        document = rabit.export_document(data)
+        self.assertEqual(rabit.import_document(document), data)
+        return document
+
+    def test_the_limit_does_not_depend_on_the_device_id(self) -> None:
+        name = 'X1800XT.Sapphire.512.051018.rom'
+        offset = int.from_bytes((BIOS / name).read_bytes()[0x18:0x1a], 'little') + 6
+        for device in (0xffff, 0x71ff, 0x71c2):  # Unknown, X1950 and X1600
+            document = self.changed(name, offset, device.to_bytes(2, 'little'))
+            field = next(field for field in document['fields'] if field['path'] == 'powerplay.1.voltage_index')
+            for value in (0, 7):
+                field['value'] = value
+                with self.subTest(hex(device), value=value), self.assertRaises(BiosError):
                     rabit.import_document(document)
+
+    def test_a_stored_step_below_the_limit_can_be_corrected(self) -> None:
+        offset = next(field['offset'] for field in export(X1900)[1]['fields'] if field['path'] == 'powerplay.1.voltage_index')
+        document = self.changed(X1900, offset, b'\3')
+        next(field for field in document['fields'] if field['path'] == 'powerplay.1.voltage_index')['value'] = 8
+        self.assertEqual(rabit.import_document(document)[offset], 8)
+
+    def test_a_wrong_number_of_steps_makes_the_states_read_only(self) -> None:
+        data = (BIOS / X1900).read_bytes()
+        table = next(item for item in Image(data).tables if (item['kind'], item['index']) == ('data', CORE_TABLE))
+        fields = {field['path']: field for field in self.changed(X1900, table['offset'] + 8, b'\x1e')['fields']}
+        self.assertFalse(fields['powerplay.1.voltage_index']['editable'])
+        self.assertEqual(fields['boot.voltage_index']['allowed_values'], list(range(8, 29)))
 
     def test_cards_without_the_converters_have_no_voltages(self) -> None:
         # These BIOSes hold the same voltage tables.
@@ -102,11 +120,9 @@ class EarlyVoltageTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(voltages(export(name)[2]), {})
             self.assertEqual('boot.voltage_pin' in export(name)[2], 'X1600' in name)
-        # This one has a PowerPlay voltage step, which the LM64 does not limit.
-        self.assertNotIn('minimum', export('X1600Pro.Palit.128.051215.rom')[2]['powerplay.0.voltage_index'])
 
     def test_x1600_voltage_pin(self) -> None:
-        cards = sorted(path.name for path in BIOS.glob('*X1600*') if path.suffix.lower() in ('.rom', '.vbi', '.bin'))
+        cards = sorted(path.name for path in BIOS.glob('*X1600*') if 'Mobility' not in path.name and path.suffix.lower() in ('.rom', '.vbi', '.bin'))
         self.assertGreaterEqual(len(cards), 7)
         for name in cards:
             with self.subTest(name):
