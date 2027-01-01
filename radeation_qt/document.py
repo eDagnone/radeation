@@ -941,13 +941,13 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
             for value, field in _leakage_voltages(document).items():
                 result.setdefault(value, CellName(_leakage_name(value, field.value, field.original), field.value, field.original, f'ID {value:#x}'))
         index = next((i for i, record in enumerate(records) if record[rail].key == binding.key), None)
-        if index is not None and binding.value < 0xff00:
+        if index is not None:
             voltage, source = document.driver_voltage(index, rail, {binding.key: binding.value})
             if voltage != binding.value:
                 used = result.get(voltage) or name(voltage) or CellName(f'ID {voltage:#x}' if voltage >= 0xff00 else str(voltage))
                 stored = result.get(binding.value)
-                text = used.text.split(' → ')[-1] if voltage < 0xff00 else used.text
-                result[binding.value] = used._replace(text=f'{binding.value} → {text}', problem=stored.problem if stored else '', note=(
+                asked = f'ID {binding.value:#x}' if binding.value >= 0xff00 else binding.value
+                result[binding.value] = used._replace(text=f"{asked} → {used.text.split(' → ')[-1]}", problem=stored.problem if stored else '', note=(
                     f'The Linux driver uses the voltage of {source}.'))
         if index is not None and not document.uses_voltage(index):
             result = {value: found._replace(note='The Linux driver does not use the voltage of this record.') for value, found in result.items()}

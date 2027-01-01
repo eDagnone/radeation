@@ -285,6 +285,13 @@ class OverclockingVoltageTests(unittest.TestCase):
         voltages = self.driver_voltages(document)
         self.assertEqual([voltages[1], voltages[2]], [950, 950])
         self.assertEqual(self.values(states, 'VDDC (mV)')[1:3], ['1050 → 950', '950'])
+        document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
+        table, cell = self.cell(tables, 'pp/clocks/6/VDDC')
+        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 · ≤ 1200')
+        document.set_values({'pp/clocks/0/VDDC': 950})
+        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950')
+        table.item(*cell).setText('ID 0xff01')  # The list and the cell still accept the ID.
+        self.assertEqual(document.by_key['pp/clocks/6/VDDC'].value, 0xff01)
 
     def test_vddci_follows_the_same_rules(self) -> None:
         document, tables = self.open('HD6970.ATI.2048.101124.rom')
