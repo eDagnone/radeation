@@ -24,7 +24,7 @@ The editor does not accept a number that the driver would not use as a fixed vol
 
 A state can also ask for less than the driver uses, in the source BIOS or after a change under **Registers**. `850 → VDDC-0 · 1000` shows both.
 
-Some cells with an ID are read-only, because a change there alone has no effect. In the dependency tables, the ID follows the clock records or the core voltage, and a changed one is yellow. A record that is only for the startup state has no effect in the driver.
+Some cells with an ID are read-only, because a change there alone has no effect. In the dependency tables, the ID follows the clock records or the core voltage, and a changed one is yellow. The driver does not use the voltage of a record that is only for startup or video encoding (VCE).
 
 | Cards | Control |
 | --- | --- |

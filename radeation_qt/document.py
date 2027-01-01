@@ -705,27 +705,34 @@ class EditorDocument:
                 result.append(next((row['Voltage'] for row in rows if direct.get(row['Clock'].key, row['Clock'].value) >= clock), None))
         return result
 
-    def _levels_of_states(self) -> list[tuple[bool, list[int]]]:
-        """Return the clock records of each PowerPlay state from low to high, and whether it is a performance state.
-
-        The driver gives the boot state the startup voltage and the ultra low voltage state its own, so they are not here.
-        """
+    def _states(self) -> list[tuple[int, int, list[int]]]:
+        """Return both classifications and the clock records, from low to high, of each PowerPlay state."""
         kinds, count = self._pp_records('nonclock'), len(self._pp_records('clocks'))
         result = []
         for state in self._pp_records('states'):
             kind = state['NonClockInfoIndex'].value if 'NonClockInfoIndex' in state else count
             fields = kinds[kind] if kind < len(kinds) else {}
-            classification, other = (fields[name].value if name in fields else 0 for name in ('Classification', 'Classification2'))
             levels = [field.value for name, field in state.items() if name.startswith('ClockInfoIndex')]
-            if not (classification & 8 or other & 2):
-                result.append((classification & 7 == 5, [level for level in levels if level < count]))
+            result.append((*(fields[name].value if name in fields else 0 for name in ('Classification', 'Classification2')),
+                           [level for level in levels if level < count]))
         return result
+
+    def _levels_of_states(self) -> list[tuple[bool, list[int]]]:
+        """Return the clock records of each state, and whether it is a performance state.
+
+        The driver gives the boot state the startup voltage and the ultra low voltage state its own, so they are not here.
+        """
+        return [(first & 7 == 5, levels) for first, second, levels in self._states() if not (first & 8 or second & 2)]
+
+    def uses_voltage(self, index: int) -> bool:
+        """Return whether the driver uses the voltage of a clock record. For video encoding it takes only the clocks."""
+        return any(index in levels for first, _, levels in self._states() if not first & 8)
 
     def driver_voltage(self, index: int, direct: Mapping[str, object] = {}) -> tuple[int, str]:
         """Return the voltage or ID that the driver uses for a clock record, and what asks for it if not the record.
 
         The driver takes the highest one of the record, the lower levels of the same state and the dependency tables.
-        It limits those of the tables to the voltage of the fastest state.
+        It limits those of the tables to the voltage of the fastest state. An ID counts as the highest voltage it can give.
         """
         voltages = [direct.get(record['VDDC'].key, record['VDDC'].value) for record in self._pp_records('clocks')]
         states = self._levels_of_states()
@@ -743,7 +750,9 @@ class EditorDocument:
                               'a VDDC dependency table' if voltage is None else f'clock record {top}'))
             else:
                 found.append((value, 'a VDDC dependency table at the clocks of this record'))
-        return max(found, key=lambda item: item[0])
+        limits = {label.leakage_id: label.voltage for label in self.voltage_labels().get('VDDC', []) if label.leakage_id}
+        limits |= {value: field.value for value, field in _leakage_voltages(self).items()}
+        return max(found, key=lambda item: (limits.get(item[0], item[0]), item[0] < 0xff00))
 
     def voltage_problem(self, binding: FieldBinding, number: int) -> str:
         """Return why the driver would not use this number in a clock record, if so."""
@@ -935,6 +944,8 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                 text = used.text.split(' → ')[-1] if voltage < 0xff00 else used.text
                 result[binding.value] = used._replace(text=f'{binding.value} → {text}', problem=stored.problem if stored else '', note=(
                     f'The Linux driver uses the higher voltage of {source}.'))
+        if index is not None and not document.uses_voltage(index):
+            result = {value: found._replace(note='The Linux driver does not use the voltage of this record.') for value, found in result.items()}
         return result
     return names
 
