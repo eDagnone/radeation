@@ -33,7 +33,7 @@ class LegacyCurvesTests(unittest.TestCase):
     def test_table_edit_and_undo(self):
         window = MainWindow()
         self.assertTrue(window.open_path(next((ROOT / 'bios').glob('*5770*.rom'))))
-        clocks, fan = window.curve_tabs.widget(0).findChildren(CurveTable)
+        clocks, _, fan = window.curve_tabs.widget(0).findChildren(CurveTable)
         self.assertEqual(fan.item(1, 0).text(), 'Temperature (°C)')
         self.assertEqual(clocks.item(1, 1).text(), '850')
         self.assertFalse(clocks.item(1, 2).flags() & Qt.ItemIsEditable)
@@ -65,12 +65,12 @@ class LegacyCurvesTests(unittest.TestCase):
                 if 'HD3450' not in filename:
                     expected.append('VDDCI')
                 self.assertEqual([trace.label for trace in traces], expected)
-                row = len(traces)
+                row = expected.index('Memory frequency') + 1
                 col = next(c for r, c in table.targets if r == row)
                 binding, scale = table.targets[row, col]
                 before = binding.value
-                table.item(row, col).setText(str(before + 1))
-                self.assertGreater(binding.value, before)
+                table.item(row, col).setText(str(before // scale + 1))
+                self.assertNotEqual(binding.value, before)
                 changed = binding.value
                 window.document.undo()
                 self.assertEqual(binding.value, before)

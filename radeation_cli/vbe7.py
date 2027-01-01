@@ -20,6 +20,9 @@ class Controller:
         code = (2 * numerator + (2 * self.offset + 1) * self.step_quarters) // (2 * self.step_quarters)
         return min(255, max(0, code)) * self.multiplier
 
+    def decode(self, code: int) -> float:
+        return self.base + (code // self.multiplier - self.offset) * self.step_quarters * self.sign / 4
+
 
 CONTROLLERS = {
     7: Controller(1165, 183, 20, 128),
