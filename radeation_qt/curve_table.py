@@ -237,7 +237,7 @@ class CurveTable(QTableWidget):
             check = self.checks[item.row(), item.column()]
             if check and raw not in (binding.value, binding.original):
                 name = check(replace(binding, entry=dict(binding.entry, value=int(raw)), preview_values=None)).get(int(raw))
-                problem = name.problem if name and not named else ''
+                problem = name.problem if name and (not named or names[raw].text.endswith('→ none')) else ''
                 if problem := problem or self.document.voltage_problem(binding, int(raw)):
                     raise ValueError(f'{problem}\n\n{reason}' if reason and reason != problem else problem)
             if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):

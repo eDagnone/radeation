@@ -372,6 +372,18 @@ class OverclockingVoltageTests(unittest.TestCase):
                 self.type(tables, 0, 1150)
                 self.assertEqual([self.outputs(document)[i] for i in (0, 6)], [1200 if reopened else 1150] * 2)
 
+    def test_an_id_without_a_level_is_rejected(self) -> None:
+        document, tables = self.open('Radeon R7 240-340 (6613)__vbios.rom')
+        for index, text in ((6, 'ID 0xff01'), (0, 985), (3, 1117)):
+            self.type(tables, index, text)
+        document = EditorDocument._from_rom(document.build())
+        tables = {series.title: CurveTable(document, series) for series in curves(document)}
+        table, cell = self.cell(tables, 'pp/clocks/4/VDDC')
+        before = table.item(*cell).text()
+        with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+            self.assertEqual(self.type(tables, 4, table.names[cell][0][0xff01].text), before)
+            self.assertIn('The highest VDDC', warning.call_args[0][2])
+
     def test_the_source_value_in_the_list_brings_its_level_back(self) -> None:
         document, tables = self.open('Radeon HD 6870 (6738)__kernel-bug-attachment-124081.rom')
         self.assertEqual(self.type(tables, 3, 1150), 'VDDC-3 · 1150')
