@@ -4,11 +4,12 @@ import unittest
 
 from radeation_cli import rabit
 from radeation_cli.binary import BiosError
+from radeation_cli.rabit_integrity import normalize
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 X1800 = 'X1800GTO.MSI.256.051028.rom'
 X1900 = 'X1900XT.Sapphire.512.060331.rom'
-CARDS = sorted(path.name for pattern in ('*X1800*', '*X1900*', '*X1950XT*', '*X1950 XT*') for path in BIOS.glob(pattern))
+CARDS = sorted({path.name for pattern in ('*X1800*', '*X1900*', '*X1950XT*', '*X1950 XT*') for path in BIOS.glob(pattern)})
 
 
 def export(name: str) -> tuple[bytes, dict, dict[str, dict]]:
@@ -74,6 +75,20 @@ class EarlyVoltageTests(unittest.TestCase):
                 _, document, fields = export(X1900)
                 fields[path]['value'] = value
                 with self.subTest(path, value=value), self.assertRaises(BiosError):
+                    rabit.import_document(document)
+
+    def test_an_unknown_device_id_keeps_the_limit(self) -> None:
+        for name in ('X1800XT.Sapphire.512.051018.rom', 'X1600Pro.Palit.128.051215.rom'):
+            source = (BIOS / name).read_bytes()
+            offset = int.from_bytes(source[0x18:0x1a], 'little') + 6
+            data = normalize(source[:offset] + b'\xff\xff' + source[offset + 2:], source)
+            document = rabit.export_document(data)
+            with self.subTest(name):
+                self.assertEqual(rabit.import_document(document), data)
+                field = next(field for field in document['fields'] if field['path'] == 'powerplay.1.voltage_index')
+                self.assertEqual(field['minimum'], 8)
+                field['value'] = 7
+                with self.assertRaises(BiosError):
                     rabit.import_document(document)
 
     def test_cards_without_the_converters_have_no_voltages(self) -> None:
