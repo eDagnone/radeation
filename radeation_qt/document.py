@@ -155,6 +155,12 @@ def _category(key: str, group: str, tab: str | None) -> str:
     return 'Other fields'
 
 
+def _is_voltage(binding: FieldBinding) -> bool:
+    """Return whether the field holds a voltage in mV or the ID of one."""
+    return (binding.key.startswith('pp/') and binding.name in ('VDDC', 'VDDCI', 'Voltage', 'Vdd', 'Vddc', 'Vddci', 'Mvdd')
+            or binding.key in ('voltage/vddc_mv', 'voltage/vddc_boost_mv'))
+
+
 def _constraints(entry: dict) -> dict:
     return {key: entry[key] for key in ('allowed_values', 'choices') if key in entry}
 
@@ -354,6 +360,13 @@ class EditorDocument:
         if states:
             doc._apply_values(states)
             doc.saved_values = doc.values()
+            # The voltages that follow another one continue to do so.
+            replaced = [doc.by_key[key] for key in diffs if key.endswith('/Voltage') and doc.by_key[key].original >= 0xff00]
+            for binding in replaced:
+                binding.automatic = True
+            targets = doc._voltage_targets({})
+            for binding in replaced:
+                binding.automatic = binding.value == targets.get(binding.key)
         if not _plain(diffs):
             # Other edits bring the adjustments, so a missing one was switched off.
             doc.tweaks_off = {rule for rule, _, _ in doc._automatic_rules} - {
@@ -397,8 +410,8 @@ class EditorDocument:
     def _generated_values(self, fields: dict[str, dict]) -> dict[str, object]:
         return {b.key: fields[b.key]['value'] for b in self.bindings
                 if b.key in fields and fields[b.key]['value'] != b.entry['value']
-                and (not b.editable or (b.key.startswith('pp/vddc_sclk_dependency/')
-                                       and b.name == 'Clock'))}
+                and (not b.editable or b.key.startswith('voltage/')  # Some of these fields are the same bytes.
+                     or (b.key.startswith('pp/vddc_sclk_dependency/') and b.name == 'Clock'))}
 
     def _apply_values(self, states: list[tuple[FieldBinding, ValueState]]) -> tuple[DerivedState, DerivedState]:
         """Validate new values and apply them. Return the affected derived state before and after."""
@@ -450,6 +463,8 @@ class EditorDocument:
             if not binding.editable:
                 raise ValueError(f'{binding.name} is read-only. {binding.reason}')
             direct[key] = binding.parse(value)
+            if direct[key] not in (binding.value, binding.original):
+                self._check_voltage(binding, direct[key])
         value_changed = any(value != self.by_key[key].value
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
@@ -470,6 +485,18 @@ class EditorDocument:
             self.redo_stack.clear()
             self.notify()
         return bool(changes)
+
+    def _check_voltage(self, binding: FieldBinding, value: int) -> None:
+        """Reject a value in mV that no card can give, and a voltage ID that this BIOS does not use."""
+        if not _is_voltage(binding):
+            return
+        if value >= 0xff00:
+            known = {b.original for b in self.bindings if _is_voltage(b)}
+            known |= {label.leakage_id for items in self.voltage_labels().values() for label in items}
+            if value not in known | _leakage_voltages(self).keys():
+                raise ValueError(f'This BIOS does not use the voltage ID {value:#x}.')
+        elif value > 2000 or value < 500 <= binding.original:
+            raise ValueError('Enter a voltage from 500 to 2000 mV.')
 
     def undo(self) -> None:
         if self.undo_stack:
@@ -614,19 +641,28 @@ class EditorDocument:
             binding.key: value for rule, binding, value in self._adjustments(direct)
             if rule not in off and value != direct.get(binding.key, binding.value)}
 
-    def _pp_records(self, section: str) -> list[dict[str, FieldBinding]]:
-        records = {}
+    @cached_property
+    def _pp_sections(self) -> dict[str, dict[int, dict[str, FieldBinding]]]:
+        sections = {}
         for binding in self.bindings:
             parts = binding.key.split('/')
-            if parts[:2] == ['pp', section] and len(parts) == 4 and parts[2].isdigit():
-                records.setdefault(int(parts[2]), {})[parts[3]] = binding
-        return list(records.values())
+            if parts[0] == 'pp' and len(parts) == 4 and parts[2].isdigit():
+                sections.setdefault(parts[1], {}).setdefault(int(parts[2]), {})[parts[3]] = binding
+        return sections
+
+    def _pp_records(self, section: str) -> list[dict[str, FieldBinding]]:
+        return list(self._pp_sections.get(section, {}).values())
 
     @cached_property
     def states_have_voltages(self) -> bool:
         return any('VDDC' in record for record in self._pp_records('clocks'))
 
     def _linked_voltages(self, direct: Mapping[str, object]) -> dict[str, int]:
+        """Return the voltages that an edit must change too."""
+        return {key: value for key, value in self._voltage_targets(direct).items()
+                if value != direct.get(key, self.by_key[key].value)}
+
+    def _voltage_targets(self, direct: Mapping[str, object]) -> dict[str, int]:
         """Return the voltages that must follow when a number replaces a voltage ID, or the driver would ignore the number."""
         def current(binding: FieldBinding) -> int:
             return direct.get(binding.key, binding.value)
@@ -657,7 +693,7 @@ class EditorDocument:
                     voltage = row.get('Voltage')
                     if voltage and voltage.original >= 0xff00 and (voltage.automatic or current(voltage) == voltage.original):
                         targets[voltage.key] = numbers.get(voltage.original, voltage.original)
-        return {key: value for key, value in targets.items() if self.by_key[key].editable and value != current(self.by_key[key])}
+        return {key: value for key, value in targets.items() if self.by_key[key].editable}
 
     def _dependencies(self, state: dict[str, FieldBinding], direct: Mapping[str, object]) -> list[FieldBinding | None]:
         """Return the voltages that the driver compares with that of a clock record, or None for a clock above a table."""
@@ -670,40 +706,57 @@ class EditorDocument:
         return result
 
     def _levels_of_states(self) -> list[tuple[bool, list[int]]]:
-        """Return the clock records of each PowerPlay state from low to high, and whether it is a performance state."""
+        """Return the clock records of each PowerPlay state from low to high, and whether it is a performance state.
+
+        The driver gives the boot state the startup voltage and the ultra low voltage state its own, so they are not here.
+        """
         kinds, count = self._pp_records('nonclock'), len(self._pp_records('clocks'))
         result = []
         for state in self._pp_records('states'):
             kind = state['NonClockInfoIndex'].value if 'NonClockInfoIndex' in state else count
+            fields = kinds[kind] if kind < len(kinds) else {}
+            classification, other = (fields[name].value if name in fields else 0 for name in ('Classification', 'Classification2'))
             levels = [field.value for name, field in state.items() if name.startswith('ClockInfoIndex')]
-            result.append((kind < len(kinds) and kinds[kind]['Classification'].value & 7 == 5,
-                           [level for level in levels if level < count]))
+            if not (classification & 8 or other & 2):
+                result.append((classification & 7 == 5, [level for level in levels if level < count]))
         return result
 
-    def voltage_problem(self, binding: FieldBinding, number: int) -> str:
-        """Return why the driver would not use this number instead of a voltage ID, if so."""
-        records = self._pp_records('clocks')
-        index = next((i for i, record in enumerate(records) if record.get('VDDC') is binding), None)
-        if index is None or binding.original < 0xff00 or number >= 0xff00:
-            return ''
+    def driver_voltage(self, index: int, direct: Mapping[str, object] = {}) -> tuple[int, str]:
+        """Return the voltage or ID that the driver uses for a clock record, and what asks for it if not the record.
+
+        The driver takes the highest one of the record, the lower levels of the same state and the dependency tables.
+        It limits those of the tables to the voltage of the fastest state.
+        """
+        voltages = [direct.get(record['VDDC'].key, record['VDDC'].value) for record in self._pp_records('clocks')]
         states = self._levels_of_states()
-        lower = [(records[level]['VDDC'].value, level) for _, levels in states if index in levels
-                 for level in levels[:levels.index(index)]]
-        voltage, level = max((item for item in lower if item[0] < 0xff00), default=(0, 0))
-        if number < voltage:
-            return (f'Clock record {level} is a lower level of the same state and has {voltage} mV. '
-                    f'Enter at least {voltage}, or change that record first.')
+        dependencies = self._dependencies(self._pp_records('clocks')[index], direct)
+        found = [(voltages[index], '')]
+        if not dependencies or not any(index in levels for _, levels in states):
+            return found[0]
+        found += [(voltages[level], f'clock record {level}, which is a lower level of the same state') for _, levels in states
+                  if index in levels for level in levels[:levels.index(index)]]
         top = next((levels[-1] for performance, levels in reversed(states) if performance and levels), index)
-        if top == index:  # The driver does not raise other voltages above this one.
+        for voltage in dependencies:
+            value = direct.get(voltage.key, voltage.value) if voltage else voltages[top]
+            if voltage is None or (value > voltages[top] and value < 0xff00):
+                found.append((voltages[top], f'clock record {top}, because the clocks of this record are above those in '
+                              'a VDDC dependency table' if voltage is None else f'clock record {top}'))
+            else:
+                found.append((value, 'a VDDC dependency table at the clocks of this record'))
+        return max(found, key=lambda item: item[0])
+
+    def voltage_problem(self, binding: FieldBinding, number: int) -> str:
+        """Return why the driver would not use this number in a clock record, if so."""
+        index = next((i for i, record in enumerate(self._pp_records('clocks')) if record.get('VDDC') is binding), None)
+        if index is None or number >= 0xff00:
             return ''
-        for voltage in self._dependencies(records[index], {}):
-            if voltage is None and records[top]['VDDC'].value > number:
-                return (f'The clocks of this record are above those in a VDDC dependency table, so the driver uses at least '
-                        f'the voltage of clock record {top}. Replace that one first.')
-            if voltage and voltage.original < 0xff00 and voltage.value > number:
-                return (f'The driver would use {voltage.value} mV, because a VDDC dependency table asks for it at the clocks '
-                        f'of this record. Enter at least {voltage.value}, or change the dependency table first.')
-        return ''
+        direct = {binding.key: number}
+        voltage, source = self.driver_voltage(index, direct | self._linked_voltages(direct))
+        if voltage == number:
+            return ''
+        if voltage >= 0xff00:
+            return f'The driver would use the ID {voltage:#x} of {source}. Replace that one first.'
+        return f'The driver would use the {voltage} mV of {source}. Enter at least {voltage}, or change that first.'
 
     def follows(self, binding: FieldBinding) -> str:
         """Return why a number instead of this voltage ID has no effect on its own, if so."""
@@ -837,6 +890,7 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
     def names(binding: FieldBinding) -> dict[int, CellName]:
         voltages = _reference_voltages(document, rail)
         rows = document.voltage_labels().get(rail, [])
+        records = document._pp_records('clocks') if binding.key.startswith('pp/clocks/') and rail == 'VDDC' else []
 
         def name(value: int) -> CellName | None:
             row = (next((row for row in rows if row.leakage_id == value), None)
@@ -872,6 +926,15 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
         if rail == 'VDDC':
             for value, field in _leakage_voltages(document).items():
                 result.setdefault(value, CellName(_leakage_name(value, field.value, field.original), field.value, field.original, f'ID {value:#x}'))
+        index = next((i for i, record in enumerate(records) if record['VDDC'].key == binding.key), None)
+        if index is not None and binding.value < 0xff00:
+            voltage, source = document.driver_voltage(index, {binding.key: binding.value})
+            if voltage != binding.value:
+                used = result.get(voltage) or name(voltage) or CellName(f'ID {voltage:#x}')
+                stored = result.get(binding.value)
+                text = used.text.split(' → ')[-1] if voltage < 0xff00 else used.text
+                result[binding.value] = used._replace(text=f'{binding.value} → {text}', problem=stored.problem if stored else '', note=(
+                    f'The Linux driver uses the higher voltage of {source}.'))
         return result
     return names
 
@@ -1047,7 +1110,7 @@ def fan_curve_falls(document: EditorDocument) -> bool:
 
 def curves(document: EditorDocument) -> list[RecordTable]:
     if (document.data.get('bios', {}).get('display_only')
-            and not document.by_key.keys() & {'powerplay.0.sclk', 'features.fan.0.duty'}):
+            and not document.by_key.keys() & {'powerplay.0.sclk', 'features.fan.0.duty', 'boot.voltage_pin'}):
         return []
     if document.data.get('format') in ('atombios-rabit-v1', 'atombios-mach64-v1', 'atombios-early-v1'):
         lookup = document.by_key

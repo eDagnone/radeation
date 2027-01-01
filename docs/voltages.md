@@ -18,8 +18,11 @@ The editor does not accept a number that the driver would not use as a fixed vol
 
 - It selects a level that depends on the chip, such as VDDC-3 on the HD 7870. To get one voltage on all chips, change that level in the lookup table.
 - It is above all voltages of the card.
-- It is lower than a lower level of the same state, or than the number that a dependency table has for the same clocks.
+- On the HD 6000 and later, it is lower than a lower level of the same state, or than the number that a dependency table has for the same clocks.
 - The clocks of the record are above those in the dependency table. The driver then uses the voltage of the fastest state, so replace that one first.
+- It is not between 500 and 2000 mV, or is an ID that the BIOS does not use.
+
+A state can also ask for less than the driver uses, in the source BIOS or after a change under **Registers**. `850 → VDDC-0 · 1000` shows both.
 
 Some cells with an ID are read-only, because a change there alone has no effect. In the dependency tables, the ID follows the clock records or the core voltage, and a changed one is yellow. A record that is only for the startup state has no effect in the driver.
 
@@ -60,7 +63,7 @@ Other BIOSes of the same cards can have another regulator. The fields only appea
 - Some levels have one value for chips with a certain leakage ID and one for all others. If you do not know the ID, change both.
 - On the HD 7000 and R9 200 series, levels that depend on the leakage of the chip are not here. Use [`voltage/vddc_mv`](vbe7.md) for them.
 - The HD 4890 BIOS does not say what its second regulator supplies. Its fields are `regulator_2_level_<n>`.
-- The levels are also in the raw fields of the voltage table, such as `i2c_reg_data`. Change only one of the two.
+- The levels are also in the raw fields of the voltage table, such as `i2c_reg_data`. Change only one of the two. The other one follows.
 
 In the emulator, a change to a level only changed the value that the BIOS sent to the chip for that level.
 

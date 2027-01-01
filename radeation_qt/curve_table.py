@@ -132,6 +132,7 @@ class CurveTable(QTableWidget):
                     continue
                 virtual = voltage and b.value >= 0xff00
                 names = trace.names(b) if trace and trace.names else {}
+                free = not names or trace.free
                 if voltage and b.original >= 0xff00 and b.original not in names:
                     names = names | {b.original: CellName(f'ID {b.original:#x}')}  # To go back to it
                 name, default = names.get(b.value), names.get(b.original)
@@ -154,7 +155,7 @@ class CurveTable(QTableWidget):
                     self.mark(item, name.reference)
                 if not reason:
                     self.targets[row, col] = b, scale
-                    self.names[row, col] = names, trace is None or trace.free or not trace.names
+                    self.names[row, col] = names, free
                     self.checks[row, col] = trace.names if trace else None
                 if b.automatically_changed:
                     item.setBackground(QColor('#ffe066'))

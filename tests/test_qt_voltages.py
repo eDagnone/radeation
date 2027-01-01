@@ -1,4 +1,5 @@
 """Voltages in the Overclocking tables."""
+import json
 import os
 from pathlib import Path
 import unittest
@@ -222,6 +223,60 @@ class OverclockingVoltageTests(unittest.TestCase):
         for text, value in (('1100', 1100), ('1150', 1150), ('', 0xff08)):
             table.item(*cell).setText(text)
             self.assertEqual([document.by_key[key].value for key in keys], [value] * 5)
+
+    def test_links_survive_a_saved_project(self) -> None:
+        document, tables = self.open('R9290X.Asus.4096.140805.rom')
+        table, cell = self.cell(tables, 'pp/vddc_sclk_dependency/7/Voltage')
+        keys = [f'pp/{section}/7/Voltage' for section in ('vddc_mclk_dependency', 'vce_limits', 'uvd_limits', 'samu', 'acp')]
+        table.item(*cell).setText('1100')
+        document.set_values({keys[1]: 1120})  # This one no longer follows.
+        document = EditorDocument.from_project(json.loads(document.project_bytes()))
+        for value in (1150, 0xff08):
+            document.set_values({'pp/vddc_sclk_dependency/7/Voltage': value})
+            self.assertEqual([document.by_key[key].value for key in keys], [value, 1120, value, value, value])
+
+    def test_impossible_voltages_are_rejected(self) -> None:
+        for name, key in (('R9290X.Asus.4096.140805.rom', 'pp/vddc_sclk_dependency/7/Voltage'),
+                          ('HD7870.Sapphire.2048.original.rom', 'pp/clocks/0/VDDC'),
+                          ('HD7870.Sapphire.2048.original.rom', 'voltage/vddc_mv'),
+                          ('R9380X.Asus.4096.151105.rom', 'pp/vddgfx_lookup/7/Vdd')):
+            document, _ = self.open(name)
+            for value in (110, 4000, 0xfffe, 0xffff):
+                with self.subTest(name, key=key, value=value), self.assertRaises(ValueError):
+                    document.set_values({key: value})
+            self.assertFalse(document.changes())
+
+    def test_the_raw_regulator_field_updates_the_tables(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        states, lookup = tables['Core / memory clock records'], tables['VDDC voltage lookup']
+        self.assertEqual(self.values(states, 'VDDC (mV)')[1], 'VDDC-1 · 825')
+        document.set_values({'voltage/objects/0/lut/5/i2c_reg_data': 151})
+        self.assertEqual(self.values(states, 'VDDC (mV)')[1], 'VDDC-1 · 1250')
+        self.assertEqual(self.values(lookup, 'Regulator output (mV)')[1], '1250')
+        document.undo()
+        self.assertEqual(self.values(states, 'VDDC (mV)')[1], 'VDDC-1 · 825')
+        document.set_values({'voltage/levels/vddc_1': 151})
+        self.assertEqual(document.by_key['voltage/objects/0/lut/5/i2c_reg_data'].value, 151)
+
+    def test_the_voltage_of_a_dependency_table(self) -> None:
+        document, tables = self.open('HD6970.ATI.2048.101124.rom')
+        table, cell = self.cell(tables, 'pp/clocks/2/VDDC')
+        with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+            table.item(*cell).setText('850')
+            self.assertIn('1000 mV of a VDDC dependency table', warning.call_args[0][2])
+        self.assertFalse(document.changes())
+        document.set_values({'pp/clocks/2/VDDC': 850})  # As in Registers
+        self.assertEqual(table.item(*cell).text(), '850 → VDDC-0 · 1000')
+        self.assertIn('dependency table', table.item(*cell).toolTip())
+
+    def test_the_voltage_of_an_id_can_change(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        table, cell = self.cell(tables, 'voltage/vddc_mv')
+        table.item(*cell).setText('1200')
+        self.assertEqual((table.item(*cell).text(), document.by_key['voltage/vddc_mv'].value), ('1200', 1200))
+
+    def test_the_pin_of_an_x1600_without_clocks(self) -> None:
+        self.assertEqual(list(self.open('X1600Pro.Gigabyte.256.060313.rom')[1]), ['Startup voltage'])
 
     def test_warning_for_chips_that_adjust_their_voltage(self) -> None:
         for name, warned in (('RX580.Asus.8192.170328.rom', True), ('RX480.MSI.8192.161128_1.rom', True),
