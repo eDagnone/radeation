@@ -4,18 +4,19 @@ Radeation supports early ATOMBIOS and COMBIOS layouts. Available edits depend on
 
 | Card | Format | Editable fields |
 | --- | --- | --- |
-| X1800 XT | FirmwareInfo 1.3, PowerPlay 2.1 | Boot clocks, PowerPlay clocks, supported voltage indices, device identities, memory timings and size, output switches, fan curve |
+| X1800 XT | FirmwareInfo 1.3, PowerPlay 2.1 | Boot clocks, PowerPlay clocks, [core and memory voltages](#x1800-and-x1900-voltages), device identities, memory timings and size, output switches, fan curve |
+| X1900, X1950 XT and XTX | FirmwareInfo 1.3, PowerPlay 3.1 | PowerPlay clocks, [core and memory voltages](#x1800-and-x1900-voltages), memory timings, fan curve |
 | X550 and Radeon 9700 | RV370 and R300 COMBIOS | Boot clocks, TV standard, device identities, memory timings and size, output switches |
 | Radeon 7200, 8500, 9000 and 9800 | R100, R200, RV250 and R350 COMBIOS | Memory timings, plus the controls listed below |
 | Radeon 9600 XT, 9800 XT and X600 | R300 and RV370 COMBIOS | [Overdrive states](combios.md#voltage-and-power-tables), plus the fan curve on the 9800 XT |
 | Mobility Radeon | COMBIOS | [PowerPlay states](combios.md#voltage-and-power-tables), including the voltage switch |
-| X700, X800, X1300, X1600, X1650, X1800 GTO, X1950 | Early ATOMBIOS | Memory timings on most cards, [fan curve](qt-editor.md#early-fan-controllers), delays in commands, boot clocks with FirmwareInfo 1.4; other fields depend on the FirmwareInfo revision |
+| X700, X800, X1300, X1600, X1650, X1800 XL and GTO, X1950 GT and Pro | Early ATOMBIOS | Memory timings on most cards, [core and memory voltages](#x1800-and-x1900-voltages) on the X1800, [fan curve](qt-editor.md#early-fan-controllers), delays in commands, boot clocks with FirmwareInfo 1.4; other fields depend on the FirmwareInfo revision |
 
 Clock values use 10 kHz units, so `60500` means 605 MHz. PowerPlay voltage indices select entries in the voltage table. Derived voltages are read-only.
 
 FirmwareInfo 1.3 maximum engine and memory clocks are editable stored values. The separate 3D acceleration clock remains derived from the default PowerPlay state in RaBiT saves. Early PowerPlay minimum temperature, active-state maximum temperature, and recognized PCIe lane counts are editable. Maximum temperature must stay nonzero; zero marks an inactive state. Lane counts accept 1, 2, 4, 8, or 16. See the [read-only field audit](read-only-fields.md).
 
-In the Qt editor, **Overclocking** shows **PowerPlay clock states** on the X1800 or **Boot clocks** on COMBIOS and FirmwareInfo 1.4 images. Double-click a writable value to edit it.
+In the Qt editor, **Overclocking** shows **PowerPlay clock states** on the X1800 XT and X1900 or **Boot clocks** on COMBIOS and FirmwareInfo 1.4 images. Double-click a writable value to edit it.
 
 In **Registers → Other fields**, the **PCI identity** group exposes Device ID, Subsystem ID, and Subsystem vendor ID. Hexadecimal input such as `0x1234` is accepted. The importer updates matching identity copies, device pipeline configuration, and integrity bytes automatically. Device ID edits must remain within the decoded ASIC class and retain the original high byte. Cross-family device conversions are unsupported. Subsystem identities accept nonzero 16-bit values. The PCI vendor remains read-only as a direct field, but follows a subsystem vendor edit when RaBiT would update that matching copy.
 
@@ -85,6 +86,24 @@ COMBIOS **TV standard** accepts numeric encodings `0..8`. Its description lists 
 **TV support reserved bits** exposes the numeric high byte at `TV_Info+11`; no standard mapping is known for that byte. Leave it unchanged for individual standard edits. RaBiT's **All TV standards** control writes `0xffff` to the two-byte mask. To reproduce that operation, enable all eight support flags and set the reserved byte to `255`. RaBiT's unchecked state restores the mask from its current editing session; there is no universal disabled mask in the BIOS.
 
 The X1800 fan table has eight points. The first temperature is fixed at zero. Other temperatures accept 0–127 °C. Duty requests accept 0–100% and round to the controller's stored steps. Reopen the ROM to see the stored values.
+
+## X1800 and X1900 voltages
+
+These fields select a step in the voltage tables of the BIOS. The BIOS sends the converter code of that step to the voltage converter. All 17 BIOSes of X1800, X1900, X1950 XT and X1950 XTX cards in the test set have them. They have not been checked on real cards. In the Qt editor they are under **Registers**: the PowerPlay states in **PowerPlay**, the memory in **Memory timings** and the boot voltage in **Other fields**.
+
+| Field | Sets | Steps |
+| --- | --- | --- |
+| `boot.voltage_index` | Core voltage (VDDC) when the card starts | 1050 mV to 1400 or 1425 mV on the X1800, 1050 to 1550 mV on the X1900, 25 mV apart |
+| `powerplay.<state>.voltage_index` | Core voltage of a PowerPlay state, on the X1800 XT and X1900 | The same steps |
+| `memory.voltage.<vendor>.mvddc`, `.mvddq` | Core and I/O voltage of the memory when the card starts | 1800 to 2200 mV on the X1900 and X1950 XT, 1500 to 1900 mV on the X1950 XTX, 50 mV apart; four steps on the X1800 |
+
+- The PowerPlay states of the X1800 XL and GTO do not set a voltage, so the boot voltage is the only core voltage in the BIOS.
+- Memory voltages are listed by the vendor ID that the memory reports, like the memory timings. A card uses only the ones for its own memory. If you do not know the vendor, change them all.
+- The X1800 BIOS does not give the voltages of its four memory steps, so the choices show the converter codes. The X1900 BIOS uses the same converter address, and a higher code gives a higher voltage there. In that order the steps are 3, 2, 0 and 1. Measure the voltage on the card.
+- Core steps 0 to 7 are not offered. Their codes need six bits, and the LM64 chip that sets the core voltage has [five outputs](https://www.ti.com/lit/ds/symlink/lm64.pdf). The lost bit would raise the voltage instead.
+- X1300, X1600, X1650, X1950 GT and X1950 Pro BIOSes contain the same tables, but their cards do not have these converters, so they have no voltage fields.
+
+The emulated BIOS sent the changed codes to the converters after edits to an X1800 GTO, X1900 XT and X1950 XTX.
 
 ## Recovered behavior
 
