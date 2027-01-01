@@ -87,8 +87,12 @@ def _edits(document: EditorDocument, names: Names, new: Names, levels: dict[str,
     return edits
 
 
-def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new: Names, edits: dict[str, int]) -> str:
-    """Return what else gets another voltage with these edits, if anything."""
+def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new: Names, edits: dict[str, int],
+              restoring: bool = False) -> str:
+    """Return what else gets another voltage with these edits, if anything.
+
+    When restoring, a clock record with its source value can also get back the level that it has in the source BIOS.
+    """
     if any(_follows(field) and field.value != value for field, value in ((document.by_key[key], value) for key, value in edits.items())):
         return 'a level that follows another edit'
     registers = _registers(document)
@@ -96,6 +100,8 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     after = edits | document._linked_voltages(edits)
     without = {binding.key: 0}  # To find the records that get their voltage from this one
     without |= document._linked_voltages(without)
+    source = {b.key: b.original for b in document.bindings if b.key.startswith('pp/') and b.name in ('VDDC', 'VDDCI', 'Voltage')}
+    stock = _names(document.source_labels)
     boot = next(b.value for b in document.bindings if _is_boot_voltage(b))
     fixed = [voltage.value for i in range(len(records)) if document.uses_voltage(i) for voltage in document.record_voltages(i, 'VDDC')
              if voltage.value < 0xff00]
@@ -117,11 +123,15 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     for i, record in enumerate(records):
         if record['VDDC'] is binding or not document.uses_voltage(i):
             continue
-        for before, (now, *_), (other, *_) in zip(document.voltages_by_state(i, 'VDDC'), document.voltages_by_state(
-                i, 'VDDC', after, [name for name, _ in new]), document.voltages_by_state(i, 'VDDC', without)):
+        original = restoring and after.get(record['VDDC'].key, record['VDDC'].value) == record['VDDC'].original
+        for before, (now, *_), (other, *_), (first, *_) in zip(
+                document.voltages_by_state(i, 'VDDC'), document.voltages_by_state(i, 'VDDC', after, [name for name, _ in new]),
+                document.voltages_by_state(i, 'VDDC', without), document.voltages_by_state(i, 'VDDC', source, [name for name, _ in stock])):
             follows = before.source and other != before.value
             if follows and now == edits[binding.key]:
                 continue  # It got the voltage of this record before, and still does.
+            if original and outputs(new, edits, now) == outputs(stock, edits, first):
+                continue
             if outputs(names, {}, now if follows else before.value) != outputs(new, edits, now):
                 return f'clock record {i}'
     # The Linux driver also asks for up to 900 mV at high display clocks.
@@ -163,21 +173,30 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
     registers = _registers(document)
     replaced = {field.key for _, field in document.replaced_levels()}
     following = {number for (_, number), (_, field) in zip(names, _name_fields(document)) if _follows(field)}
-    renamed, own = set(), {}
-    for number in needed - {None}:
+
+    def changed(number: int) -> tuple[bool, dict[str, int]]:
+        """Return whether a level has another name, and the source codes that an exact voltage replaced."""
         now, source = ({name for name, item in items if item == number} for items in (names, stock))
-        if now != source and number not in following:
-            renamed.add(number)
-        for _, field in registers[number]:  # Keep a code that was changed by hand.
-            if field.value != field.original and (field.key in replaced or field.automatic and field.value == field.entry['value']):
-                own[field.key] = number, field.original
-    taken = renamed | {number for number, _ in own.values()}
-    if taken:
-        new = _replace(document, names, [item for item in stock if item[1] in taken])
-        edits = _edits(document, names, new, {key: code for key, (_, code) in own.items()}, plain)
-        conflict = _conflict(document, binding, names, new, edits)
-        if not conflict:
-            return edits
+        return now != source and number not in following, {
+            field.key: field.original for _, field in registers[number]  # Keep a code that was changed by hand.
+            if field.value != field.original and (field.key in replaced or field.automatic and field.value == field.entry['value'])}
+
+    def attempt(numbers: set[int]) -> tuple[dict[str, int], str]:
+        new = _replace(document, names, [item for item in stock if item[1] in numbers])
+        edits = _edits(document, names, new, {key: code for number in numbers for key, code in changed(number)[1].items()}, plain)
+        return edits, _conflict(document, binding, names, new, edits, restoring=True)
+
+    taken = {number for number in needed - {None} if any(changed(number))}
+    # An exact voltage can also have used a spare level, which goes back if nothing else needs it after this edit.
+    spare = {number for number in registers.keys() - taken if changed(number)[1]}
+    edits, conflict = attempt(taken | spare)
+    if conflict:
+        for number in sorted(spare):
+            if not attempt(taken | {number})[1]:
+                taken.add(number)
+        edits, conflict = attempt(taken)
+    if not conflict:
+        return edits
     if value >= 0xff00 and taken or value < 0xff00 and select(names, value) is None and select(stock, value) is not None:
         raise ValueError(f'The level for this voltage now belongs to {conflict}. Change that first, or use Undo.')
     return _edits(document, names, names, {}, plain)

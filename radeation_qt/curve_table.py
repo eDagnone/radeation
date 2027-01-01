@@ -143,7 +143,10 @@ class CurveTable(QTableWidget):
                     reason = self.document.follows(b)
                     if s.clock_records and roles.get(key[0]) == 'Boot':
                         reason = 'The Linux driver uses the startup voltage for this state instead.'
-                tip = (f'{b.key}\nDefault: {default.text if default else f"{b.original / scale:.12g}"}\n'
+                text = default.text if default else f'{b.original / scale:.12g}'
+                if default and default.voltage and default.original and default.voltage != default.original:
+                    text = f'{default.original:g}'  # The level has changed, but not its default.
+                tip = (f'{b.key}\nDefault: {text}\n'
                        + (reason or 'Editable'))
                 if name and name.note:
                     tip += f'\n{name.note}'

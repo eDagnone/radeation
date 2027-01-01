@@ -1060,7 +1060,10 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                                         f'For one voltage on all chips, change ID {leakage:#x} in the {rail} voltage lookup table.'
                                         if leakage in fields else 'Enter a lower voltage.')))
             reference = f'{rail}-{row.number}'
-            now, stock = (list(dict.fromkeys(items)) for items in zip(*voltages[row.number]))
+            # Another level can have had this voltage in the source BIOS.
+            source = next((item for item in document.source_labels.get(rail, []) if asked <= item.voltage), row)
+            now = list(dict.fromkeys(voltage for voltage, _ in voltages[row.number]))
+            stock = list(dict.fromkeys(voltage for _, voltage in voltages.get(source.number, [])))
             output, problem = ('≤ ' if varies else '') + ' / '.join(f'{voltage:g}' for voltage in now), ''
             if value == row.voltage:
                 text, note = f'{reference} · {output}', f'The BIOS stores {value} mV, which is the name of {reference}.'

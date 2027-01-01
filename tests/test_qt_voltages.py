@@ -319,6 +319,32 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertTrue(document.by_key['voltage/levels/vddc_1'].automatically_changed)
         self.assertEqual(self.type(tables, 1, ''), 'VDDC-1 · 825')
 
+    def test_cleared_cells_give_back_all_levels(self) -> None:
+        # Some of these use a spare level, and in some, an earlier clear leaves a level that another record still needs.
+        for name, edits, order in (
+                ('HD7870.Sapphire.2048.original.rom', ((0, 1250), (2, 1200)), (2, 0)),
+                ('HD7870.Sapphire.2048.original.rom', ((0, 1250), (2, 1200)), (0, 2)),
+                ('HD5870.Asus.1024.090914.rom', ((1, 1061), (6, 1205), (1, 959)), (1, 6)),
+                ('HD6770.172721.rom', ((3, 1107), (4, 1009)), (3, 4)),
+                ('ATI Radeon HD 5770__Juniper_Powercolor.rom', ((3, 1259),), (3,)),
+                ('ATI Radeon HD 4850__RV770_gainward.rom', ((6, 1203), (3, 848), (6, 1021)), (6, 3))):
+            with self.subTest(name, order=order):
+                document, tables = self.open(name)
+                for index, voltage in edits:
+                    self.type(tables, index, voltage)
+                self.assertTrue([b for b, *_ in document.changes() if b.key.startswith('voltage/')])
+                for index in order:
+                    self.type(tables, index, '')
+                self.assertFalse([b.key for b, *_ in document.changes() if b.key.startswith('voltage/') or b.name in ('VDDC', 'Voltage')])
+
+    def test_the_default_of_a_changed_level(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        table, cell = self.cell(tables, 'voltage/levels/vddc_1')
+        table.item(*cell).setText('950')
+        table, cell = self.cell(tables, 'pp/clocks/1/VDDC')
+        self.assertEqual(table.item(*cell).text(), 'VDDC-1 · 950')
+        self.assertIn('Default: 825\n', table.item(*cell).toolTip())
+
     def test_dependency_tables_follow_a_lower_highest_voltage(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         self.type(tables, 0, 1137)
