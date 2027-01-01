@@ -232,7 +232,7 @@ class CurveTable(QTableWidget):
                 raise ValueError('Too many decimal places for this BIOS field.')
             edits, reason = exact_voltage(self.document, binding, int(raw)) if text and not named else (None, '')
             if edits:
-                self.document.set_values(edits, 'Voltage', levels={key for key in edits if key.startswith('voltage/')})
+                self.document.set_values(edits, 'Voltage', automatic=edits.keys() - {binding.key})
                 return self.refresh()
             check = self.checks[item.row(), item.column()]
             if check and raw not in (binding.value, binding.original):
@@ -244,7 +244,8 @@ class CurveTable(QTableWidget):
                 self.pll_change_needed.emit(int(raw))
             elif check and (not text or raw != binding.value and (
                     raw >= 0xff00 or raw == binding.original and not (named and '→' not in names[raw].text))):
-                self.document.set_values(restore(self.document, binding, int(raw)))
+                edits = restore(self.document, binding, int(raw))
+                self.document.set_values(edits, automatic=edits.keys() - {binding.key})
             else:
                 self.document.set_values({binding.key: int(raw)})
         except Exception as error:

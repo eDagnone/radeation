@@ -375,6 +375,10 @@ class EditorDocument:
                                  for rows in (doc.voltage_labels(), doc.source_labels))
                 binding.automatic = binding.value != binding.original and any(
                     binding.value == level.nearest(name) for name in names - source)
+            # It can also lower the dependency tables to the highest level.
+            highest = max([label.voltage for label in doc.voltage_labels().get('VDDC', [])], default=0) if doc.voltage_levels() else 0
+            for binding in [doc.by_key[key] for key in diffs if key.startswith('pp/vddc_') and key.endswith('/Voltage')]:
+                binding.automatic = binding.automatic or binding.value == highest < binding.original < 0xff00
         if not _plain(diffs):
             # Other edits bring the adjustments, so a missing one was switched off.
             doc.tweaks_off = {rule for rule, _, _ in doc._automatic_rules} - {
@@ -464,8 +468,8 @@ class EditorDocument:
         for key in {binding.key for binding, _ in states} | current.generated.keys() | target.generated.keys():
             self._values[key] = self.by_key[key].value
 
-    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit', adjust: bool = True, levels: Set[str] = frozenset()) -> bool:
-        """Apply an edit. These regulator levels only change for the voltage of a clock record."""
+    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit', adjust: bool = True, automatic: Set[str] = frozenset()) -> bool:
+        """Apply an edit. These fields only change because of another one in it."""
         direct = {}
         for key, value in proposals.items():
             binding = self.by_key[key]
@@ -478,10 +482,10 @@ class EditorDocument:
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
         adjust = adjust and value_changed and not _plain(direct)
-        automatic = self._automatic_values(direct) if adjust else {}
+        adjustments = self._automatic_values(direct) if adjust else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
-                  for key, value in automatic.items() if key not in direct}
-        states.update({key: ValueState(value, key in levels and (value != self.by_key[key].value or self.by_key[key].automatic))
+                  for key, value in adjustments.items() if key not in direct}
+        states.update({key: ValueState(value, key in automatic and (value != self.by_key[key].value or self.by_key[key].automatic))
                        for key, value in direct.items()})
         changes = []
         for key, after in states.items():

@@ -391,13 +391,26 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual(self.type(tables, 3, table.names[cell][0][1185].text), 'VDDC-3 · 1185')
         self.assertFalse([b.key for b, *_ in document.changes() if b.key.startswith('voltage/')])
 
-    def test_a_changed_dependency_follows_a_lower_highest_voltage(self) -> None:
+    def test_a_dependency_that_was_changed_by_hand_stays(self) -> None:
+        key = 'pp/vddc_sclk_dependency/3/Voltage'
+        for manual, after in ((True, 1150), (False, 1185)):
+            with self.subTest(manual=manual):
+                document, tables = self.open('Radeon HD 6870 (6738)__kernel-bug-attachment-124081.rom')
+                table, cell = self.cell(tables, key)
+                if manual:
+                    table.item(*cell).setText('1150')
+                self.type(tables, 3, 1150)
+                self.assertEqual(document.by_key[key].value, 1150)
+                self.assertEqual(document.by_key[key].automatically_changed, not manual)
+                self.type(tables, 3, '')
+                self.assertEqual(document.by_key[key].value, after)
+        # The highest level stays for it, so the record gets another one.
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         self.type(tables, 0, 1250)
         table, cell = self.cell(tables, 'pp/vddc_sclk_dependency/2/Voltage')
         table.item(*cell).setText('1250')
-        self.type(tables, 0, 1100)
-        self.assertEqual(table.item(*cell).text(), 'VDDC-3 · 1100')
+        self.assertEqual(self.type(tables, 0, 1100), 'VDDC-0 · 1100')
+        self.assertEqual(table.item(*cell).text(), 'VDDC-3 · 1250')
 
     def test_an_exact_voltage_never_takes_a_level_that_was_changed_by_hand(self) -> None:
         for name, level, index in (('HD7870.Sapphire.2048.original.rom', 'voltage/levels/vddc_0', 2),

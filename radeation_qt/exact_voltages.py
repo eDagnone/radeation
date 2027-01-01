@@ -83,14 +83,21 @@ def _edits(document: EditorDocument, names: Names, new: Names, levels: dict[str,
     edits = voltages | levels | (_rename(_name_fields(document), names, new) if new != names else {})
     linked = document._linked_voltages(voltages)
     stock, top, limit = _names(document.source_labels), max(names)[0], max(new)[0]
-    for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
-        for row in document._pp_records(section):
-            voltage = row['Voltage']
-            # The driver finds no level for a dependency above the highest name.
-            value = voltage.original if voltage.original > voltage.value == top else voltage.value
-            if voltage.key not in linked and value <= max(max(stock)[0], top) and min(value, limit) != voltage.value and voltage.editable:
-                edits[voltage.key] = min(value, limit)
+    for voltage in _dependencies(document):
+        # The driver finds no level for a dependency above the highest name.
+        value = max(voltage.original, voltage.value) if voltage.automatic else voltage.value
+        if (voltage.key not in linked and value <= max(max(stock)[0], top) and min(value, limit) != voltage.value and voltage.editable
+                and not _manual(voltage)):
+            edits[voltage.key] = min(value, limit)
     return edits
+
+
+def _dependencies(document: EditorDocument) -> list[FieldBinding]:
+    return [row['Voltage'] for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency') for row in document._pp_records(section)]
+
+
+def _manual(field: FieldBinding) -> bool:
+    return field.value != field.original and not field.automatic
 
 
 def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new: Names, edits: dict[str, int],
@@ -105,6 +112,8 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     registers = _registers(document)
     records = document._pp_records('clocks')
     after = edits | document._linked_voltages(edits)
+    if any(_manual(voltage) and voltage.key not in after and max(new)[0] < voltage.value <= max(names)[0] for voltage in _dependencies(document)):
+        return 'a voltage that you changed in a dependency table'
     without = {binding.key: 0}  # To find the records that get their voltage from this one
     without |= document._linked_voltages(without)
     source = {b.key: b.original for b in document.bindings if b.key.startswith('pp/') and b.name in ('VDDC', 'VDDCI', 'Voltage')}
