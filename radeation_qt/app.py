@@ -149,6 +149,11 @@ class MainWindow(QMainWindow):
                 if series.note.startswith(('Read-only', 'Editable')):
                     title.setToolTip(series.note)
                 stack.addWidget(title)
+                if series.warning:
+                    warning = QLabel('⚠ ' + series.warning)
+                    warning.setWordWrap(True)
+                    warning.setStyleSheet('color:#ffcc80')
+                    stack.addWidget(warning)
                 table = CurveTable(document, series)
                 table.pll_change_needed.connect(partial(self.show_pll_page, pll_page))
                 stack.addWidget(table)

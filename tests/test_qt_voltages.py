@@ -31,6 +31,9 @@ class OverclockingVoltageTests(unittest.TestCase):
         row = self.row(table, label)
         return [table.item(row, col).text() for col in range(first, table.columnCount(), 2)]
 
+    def cell(self, tables: dict[str, CurveTable], key: str) -> tuple[CurveTable, tuple[int, int]]:
+        return next((table, cell) for table in tables.values() for cell, (binding, _) in table.targets.items() if binding.key == key)
+
     def test_states_refer_to_the_lookup_table(self) -> None:
         document, tables = self.open('ATI Radeon HD 4850__RV770_gainward.rom')
         states, lookup = tables['Core / memory clock records'], tables['VDDC voltage lookup']
@@ -73,7 +76,7 @@ class OverclockingVoltageTests(unittest.TestCase):
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         states = tables['Core / memory clock records']
         self.assertEqual(self.values(states, 'VDDC (mV)'),
-                         ['ID 0xff01 · 1219', 'VDDC-1 · 825', 'VDDC-2 · 900', 'VDDC-2 · 900', 'VDDC-0 · 800'])
+                         ['ID 0xff01 · ≤ 1219', 'VDDC-1 · 825', 'VDDC-2 · 900', 'VDDC-2 · 900', 'VDDC-0 · 800'])
         key = next(b.key for b in document.bindings if b.name == 'voltage_level_mv' and b.value == 825)
         document.set_values({key: 830})
         self.assertEqual(self.values(states, 'VDDC (mV)')[1], '825 → VDDC-1 · 825')
@@ -115,26 +118,116 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual([title for title, other in headers.items() if other == color], ['VDDCI-3'])
 
     def test_numbers_can_replace_voltages_that_depend_on_the_chip(self) -> None:
-        for name, title, label, key, shown in (
-                ('HD5870.Asus.1024.090914.rom', 'Core / memory clock records', 'VDDC (mV)', 'pp/clocks/0/VDDC', '1100 → VDDC-3 · 1162.5 / 1125'),
-                ('HD6970.ATI.2048.101124.rom', 'Core / memory clock records', 'VDDC (mV)', 'pp/clocks/0/VDDC', '1100 → VDDC-2 · 1150'),
-                ('HD7870.Sapphire.2048.original.rom', 'Core / memory clock records', 'VDDC (mV)', 'pp/clocks/0/VDDC', '1100 → VDDC-3 · 1219'),
-                ('HD7970.XFX.3072.120715.rom', 'Core / memory clock records', 'VDDC (mV)', 'pp/clocks/0/VDDC', '1100'),
-                ('R9290X.Asus.4096.140805.rom', None, None, 'pp/vddc_sclk_dependency/7/Voltage', '1100'),
-                ('RX580.Asus.8192.170328.rom', None, None, 'pp/vddc_lookup/7/Vdd', '1100')):
+        for name, key, number, shown in (
+                ('HD5870.Asus.1024.090914.rom', 'pp/clocks/0/VDDC', 1140, '1140 → VDDC-0 · 1150'),
+                ('HD6970.ATI.2048.101124.rom', 'pp/clocks/0/VDDC', 1100, '1100 → VDDC-2 · 1150'),
+                ('HD7870.Sapphire.2048.original.rom', 'pp/clocks/0/VDDC', 900, 'VDDC-2 · 900'),
+                ('HD7970.XFX.3072.120715.rom', 'pp/clocks/0/VDDC', 1100, '1100'),
+                ('R9290X.Asus.4096.140805.rom', 'pp/vddc_sclk_dependency/7/Voltage', 1100, '1100'),
+                ('R9380X.Asus.4096.151105.rom', 'pp/vddgfx_lookup/7/Vdd', 1100, '1100'),
+                ('RX580.Asus.8192.170328.rom', 'pp/vddc_lookup/7/Vdd', 1100, '1100')):
             with self.subTest(name):
                 document, tables = self.open(name)
-                table, cell = next((table, cell) for table in tables.values() for cell, (binding, _) in table.targets.items()
-                                   if binding.key == key)
-                source = document.by_key[key].original
-                self.assertGreaterEqual(source, 0xff00)
-                before = table.item(*cell).text()
+                table, cell = self.cell(tables, key)
+                source, before = document.by_key[key].original, table.item(*cell).text()
                 self.assertTrue(before.startswith(f'ID {source:#x}'))
-                table.item(*cell).setText('1100')
-                self.assertEqual((document.by_key[key].value, table.item(*cell).text()), (1100, shown))
-                self.assertEqual(EditorDocument._from_rom(document.build()).by_key[key].value, 1100)
+                table.item(*cell).setText(str(number))
+                self.assertEqual((document.by_key[key].value, table.item(*cell).text()), (number, shown))
+                self.assertEqual(EditorDocument._from_rom(document.build()).by_key[key].value, number)
                 table.item(*cell).setText(f'ID {source:#x}')
-                self.assertEqual((document.by_key[key].value, table.item(*cell).text()), (source, before))
+                self.assertEqual(table.item(*cell).text(), before)
+                self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.endswith(('Voltage', 'VDDC', 'Vdd'))])
+
+    def test_numbers_that_do_not_give_a_fixed_voltage_are_rejected(self) -> None:
+        for name, number in (('HD5870.Asus.1024.090914.rom', 1100), ('HD7770.Asus.2048.130410.rom', 1100),
+                             ('HD7870.Sapphire.2048.original.rom', 901), ('HD7870.Sapphire.2048.original.rom', 1219),
+                             ('R9280X.Sapphire.3072.140727.rom', 1200), ('HD6970.ATI.2048.101124.rom', 1176),
+                             ('HD6970.ATI.2048.101124.rom', 950),
+                             ('HD7970.XFX.3072.120715.rom', 1176),
+                             ('R9280X.Sapphire.3072.140727.rom', 850)):
+            with self.subTest(name, number=number), patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+                document, tables = self.open(name)
+                table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
+                table.item(*cell).setText(str(number))
+                warning.assert_called_once()
+                self.assertFalse(document.changes())
+
+    def driver_voltages(self, document: EditorDocument) -> list[int]:
+        """Return the voltage of each clock record after the rules of the Linux driver for the HD 6900 to R9 280X."""
+        def records(section: str) -> list[dict[str, int]]:
+            return [{name: binding.value for name, binding in record.items()} for record in document._pp_records(section)]
+
+        chip = {0xff01: 1170, 0xff02: 1175}  # Of an example chip
+        states = records('clocks')
+        voltages = [chip.get(state['VDDC'], state['VDDC']) for state in states]
+        limit = voltages[max(range(len(states)), key=lambda i: states[i]['EngineClock'])]  # The fastest performance level
+        for section, clock in (('vddc_sclk_dependency', 'EngineClock'), ('vddc_mclk_dependency', 'MemoryClock')):
+            rows = records(section)
+            for i, state in enumerate(states):
+                floor = next((chip.get(row['Voltage'], row['Voltage']) for row in rows if state[clock] <= row['Clock']), limit)
+                voltages[i] = max(voltages[i], min(floor, limit))
+        return voltages
+
+    def test_the_driver_uses_every_number_that_replaces_an_id(self) -> None:
+        cells = 0
+        for name in ('HD6970.ATI.2048.101124.rom', 'HD6970.Powercolor.2048.110110.rom', 'HD7770.Asus.2048.130410.rom',
+                     'HD7870.Sapphire.2048.original.rom', 'HD7970.XFX.3072.120715.rom', 'R9280X.Sapphire.3072.140727.rom'):
+            document, tables = self.open(name)
+            stock = self.driver_voltages(document)
+            for binding, _ in [target for table in tables.values() for target in table.targets.values()]:
+                if not 0xff00 <= binding.original <= 0xffff or not binding.key.endswith(('/VDDC', '/Voltage')):
+                    continue
+                self.assertRegex(binding.key, 'pp/clocks/./VDDC')
+                index = int(binding.key.split('/')[2])
+                for number in (850, 900, 950, 1000, 1100):
+                    if document.voltage_problem(binding, number):
+                        continue
+                    with self.subTest(name, index=index, number=number):
+                        document.set_values({binding.key: number})
+                        voltages = self.driver_voltages(document)
+                        document.undo()
+                        self.assertEqual(voltages[index], number)
+                        for i, voltage in enumerate(voltages):
+                            # Records above their own stored voltage got it from the ID.
+                            stored = document.by_key[f'pp/clocks/{i}/VDDC'].value
+                            self.assertIn(voltage, {stock[i], number if i == index else max(number, stored)})
+                        cells += 1
+        self.assertGreaterEqual(cells, 15)
+
+    def test_a_record_above_the_dependency_table_needs_the_fastest_state_first(self) -> None:
+        document, tables = self.open('HD6970.Powercolor.2048.110110.rom')
+        fastest, video = (self.cell(tables, f'pp/clocks/{i}/VDDC') for i in (3, 4))
+        with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+            video[0].item(*video[1]).setText('1100')
+            self.assertIn('clock record 3', warning.call_args[0][2])
+            fastest[0].item(*fastest[1]).setText('1100')
+            video[0].item(*video[1]).setText('1100')
+            warning.assert_called_once()
+        self.assertEqual(self.driver_voltages(document)[3:], [1100, 1100])
+
+    def test_cells_that_follow_another_are_read_only(self) -> None:
+        for name, keys in {
+                'HD6970.ATI.2048.101124.rom': ['pp/vddc_sclk_dependency/2/Voltage'],
+                'HD6970.Powercolor.2048.110110.rom': ['pp/vddc_sclk_dependency/2/Voltage', 'pp/clocks/0/VDDC'],
+                'R9290X.Asus.4096.140805.rom': [f'pp/vddc_mclk_dependency/{i}/Voltage' for i in range(1, 8)]}.items():
+            document, tables = self.open(name)
+            shown = {target[0].key for table in tables.values() for target in table.targets.values()}
+            with self.subTest(name):
+                self.assertFalse(shown & set(keys))
+
+    def test_other_clocks_follow_the_core_voltage(self) -> None:
+        document, tables = self.open('R9290X.Asus.4096.140805.rom')
+        table, cell = self.cell(tables, 'pp/vddc_sclk_dependency/7/Voltage')
+        keys = [f'pp/{section}/7/Voltage' for section in ('vddc_mclk_dependency', 'vce_limits', 'uvd_limits', 'samu', 'acp')]
+        for text, value in (('1100', 1100), ('1150', 1150), ('', 0xff08)):
+            table.item(*cell).setText(text)
+            self.assertEqual([document.by_key[key].value for key in keys], [value] * 5)
+
+    def test_warning_for_chips_that_adjust_their_voltage(self) -> None:
+        for name, warned in (('RX580.Asus.8192.170328.rom', True), ('RX480.MSI.8192.161128_1.rom', True),
+                             ('R9380X.Asus.4096.151105.rom', False), ('R9290X.Asus.4096.140805.rom', False)):
+            with self.subTest(name):
+                self.assertEqual(any(series.warning for series in curves(EditorDocument.load(BIOS / name))), warned)
 
     def test_voltages_from_pins_without_a_regulator_level(self) -> None:
         document, tables = self.open('HD7970.XFX.3072.120715.rom')
@@ -143,15 +236,6 @@ class OverclockingVoltageTests(unittest.TestCase):
         states.item(*cell).setText('1100')
         self.assertIn('1125 mV', states.item(*cell).toolTip())
         self.assertIn(1175, states.names[cell][0])
-
-    def test_a_number_equal_to_the_voltage_of_the_chip_is_stored_as_a_number(self) -> None:
-        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
-        states = tables['Core / memory clock records']
-        states.item(self.row(states, 'VDDC (mV)'), 1).setText('1219')
-        self.assertEqual(document.by_key['pp/clocks/0/VDDC'].value, 1219)
-        self.assertEqual(self.values(states, 'VDDC (mV)')[0], 'VDDC-3 · 1219')
-        states.item(self.row(states, 'VDDC (mV)'), 1).setText('1300')
-        self.assertEqual(self.values(states, 'VDDC (mV)')[0], '1300 → none')
 
     def test_early_cards(self) -> None:
         document, tables = self.open('X1900XT.Sapphire.512.060331.rom')

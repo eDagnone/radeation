@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
@@ -6,7 +7,7 @@ from PySide6.QtWidgets import (QComboBox, QHeaderView, QMessageBox, QStyledItemD
                                QTableWidgetItem)
 
 from .clock_context import clock_record_labels
-from .document import CellName
+from .document import AVFS_WARNING, CellName
 from .memory_pll import needs_pll_change
 
 
@@ -106,6 +107,7 @@ class CurveTable(QTableWidget):
         self.clearSpans()
         self.clearContents()
         self.targets = {}
+        self.checks = {}
         self.names = {}  # The names of the values of each target, and whether it accepts others
         self.setColumnCount(2 * len(self.columns) + 1)
         self.setRowCount(1 + len(rows))
@@ -134,18 +136,26 @@ class CurveTable(QTableWidget):
                     names = names | {b.original: CellName(f'ID {b.original:#x}')}  # To go back to it
                 name, default = names.get(b.value), names.get(b.original)
                 value = name.text if name else f'ID {b.value:#x}' if virtual else f'{b.value / scale:.12g}'
+                reason = '' if b.editable else b.reason
+                if voltage and b.original >= 0xff00 and not reason:
+                    reason = self.document.follows(b)
+                    if s.clock_records and roles.get(key[0]) == 'Boot':
+                        reason = 'The Linux driver uses the startup voltage for this state instead.'
                 tip = (f'{b.key}\nDefault: {default.text if default else f"{b.original / scale:.12g}"}\n'
-                       + ('Editable' if b.editable else b.reason))
+                       + (reason or 'Editable'))
                 if name and name.note:
                     tip += f'\n{name.note}'
-                if virtual and b.editable:
-                    tip += ('\nThe driver sets this voltage for each chip. Enter a number in mV to use the same voltage for all.')
-                item = self.cell(row, col, value, tip, b.editable)
+                if virtual and not reason:
+                    tip += '\nThe driver sets this voltage for each chip. Enter a number in mV to use the same voltage for all.'
+                    if b.key.startswith('pp/vddc_lookup/'):
+                        tip += f'\n{AVFS_WARNING}'
+                item = self.cell(row, col, value, tip, not reason)
                 if name:
                     self.mark(item, name.reference)
-                if b.editable:
+                if not reason:
                     self.targets[row, col] = b, scale
                     self.names[row, col] = names, trace is None or trace.free or not trace.names
+                    self.checks[row, col] = trace.names if trace else None
                 if b.automatically_changed:
                     item.setBackground(QColor('#ffe066'))
                     item.setForeground(QColor('#172637'))
@@ -205,6 +215,12 @@ class CurveTable(QTableWidget):
                 raw = Decimal(text) * scale if text else binding.original
             if raw != int(raw):
                 raise ValueError('Too many decimal places for this BIOS field.')
+            check = self.checks[item.row(), item.column()]
+            if check and raw not in (binding.value, binding.original):
+                name = check(replace(binding, entry=dict(binding.entry, value=int(raw)), preview_values=None)).get(int(raw))
+                problem = name.problem if name and not named else ''
+                if problem := problem or self.document.voltage_problem(binding, int(raw)):
+                    raise ValueError(problem)
             if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):
                 self.pll_change_needed.emit(int(raw))
             else:

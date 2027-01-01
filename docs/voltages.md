@@ -4,11 +4,24 @@ What you can change depends on how the card makes its voltages. The controls of 
 
 In the Qt editor, all of them are under **Overclocking**. Several PowerPlay states can share one voltage, so a state shows the name of a level and its voltage, such as `VDDC-3 · 1262.5`. Each name has its own color, which is the same in all tables. Choose another level in the state, or change the voltage of the level for all states in the **voltage lookup** table below. The same fields are under **Registers**.
 
-`ID 0xff01` and similar values stand for a voltage that the driver sets for each chip. Type a number in mV over one to use the same voltage on all chips. Choose the ID from the list, or clear the cell, to go back to it.
+`ID 0xff01` and similar values stand for a voltage that the driver sets for each chip. Type a number in mV over one to use the same voltage on all chips. Choose the ID from the list, or clear the cell, to go back to it. This follows the source of the Linux driver. The Windows driver and real cards were not checked.
 
-- On the R9 290X to RX 590, the number is the core voltage.
-- On the HD 7970, pins select one of the voltages in the list. The Linux driver takes the next one that is not lower than the number.
-- On cards with regulator levels, the number only selects a level. `1100 → VDDC-2 · 1150` means that the BIOS stores 1100 mV and the card gets the 1150 mV of VDDC-2. To get another voltage, change the level.
+| Cards | Result of a number instead of an ID |
+| --- | --- |
+| R9 285, R9 380X | The number is the core voltage. |
+| R7 260X, R9 290X | The number is the core voltage. The memory, video and audio tables use the same IDs, so they follow the core voltage. |
+| HD 7970 | Pins select the voltage. The driver takes the next one in the list that is not lower than the number. |
+| HD 5870, HD 6970, HD 7770, HD 7870, R9 280X | The number selects a regulator level. `1100 → VDDC-2 · 1150` means that the BIOS stores 1100 mV and the card gets the 1150 mV of VDDC-2. |
+| RX 480, RX 580 | **Not certain.** These chips can adjust their own voltage (AVFS). The driver turns this off for a table that it loads from a file, but not for the table in the BIOS. |
+
+The editor does not accept a number that the driver would not use as a fixed voltage:
+
+- It selects a level that depends on the chip, such as VDDC-3 on the HD 7870. To get one voltage on all chips, change that level in the lookup table.
+- It is above all voltages of the card.
+- It is lower than a lower level of the same state, or than the number that a dependency table has for the same clocks.
+- The clocks of the record are above those in the dependency table. The driver then uses the voltage of the fastest state, so replace that one first.
+
+Some cells with an ID are read-only, because a change there alone has no effect. In the dependency tables, the ID follows the clock records or the core voltage, and a changed one is yellow. A record that is only for the startup state has no effect in the driver.
 
 | Cards | Control |
 | --- | --- |

@@ -122,9 +122,10 @@ class SharedClockRecordsTests(unittest.TestCase):
                 raw = FieldModel(document, [binding])
                 row, col = next(pos for pos, (b, _) in graph.targets.items() if b is binding)
                 # A cell can show a voltage reference, but takes the stored number too.
-                graph.item(row, col).setText(str(binding.value / graph.targets[row, col][1] + 1))
+                step = -1 if field.startswith('VDD') else 1  # A voltage can be the highest of the card.
+                graph.item(row, col).setText(str(binding.value / graph.targets[row, col][1] + step))
                 changed = binding.value
-                self.assertGreater(changed, before[key])
+                self.assertNotEqual(changed, before[key])
                 self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, {key})
                 self.assertEqual(raw.data(raw.index(0, 2)), str(changed))
                 expected = {use: (record, changed if record == index else value)

@@ -69,8 +69,9 @@ class LegacyCurvesTests(unittest.TestCase):
                 col = next(c for r, c in table.targets if r == row)
                 binding, scale = table.targets[row, col]
                 before = binding.value
-                table.item(row, col).setText(str(before + 1))
-                self.assertGreater(binding.value, before)
+                step = -1 if expected[-1].startswith('VDD') else 1  # A voltage can be the highest of the card.
+                table.item(row, col).setText(str(before + step))
+                self.assertNotEqual(binding.value, before)
                 changed = binding.value
                 window.document.undo()
                 self.assertEqual(binding.value, before)
