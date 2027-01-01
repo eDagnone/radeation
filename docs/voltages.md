@@ -85,7 +85,7 @@ Type any voltage from 800 to 1400 mV into the VDDC of a clock record. If the reg
 2. It writes the code of the nearest voltage that the chip can give. `1137` becomes 1137.5 mV on the HD 7870.
 3. It gives the level the same name, so the driver knows the real voltage. The rows with the names stay in rising order.
 
-The edit never changes the voltage that the driver uses for another clock record, except one that takes its voltage from this record. If the highest voltage falls, higher numbers in the dependency tables follow.
+The editor does not change the voltage of another clock record to make room. The driver itself can still [raise or lower other levels](#voltages-that-the-driver-changes) of the same state, which the table shows. If the highest voltage falls, higher numbers in the dependency tables follow.
 
 Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level, but not levels that you changed in the lookup table.
 
