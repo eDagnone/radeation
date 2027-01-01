@@ -85,7 +85,8 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     without = {binding.key: 0}  # To find the records that get their voltage from this one
     without |= document._linked_voltages(without)
     boot = next(b.value for b in document.bindings if _is_boot_voltage(b))
-    fixed = [voltage for i in range(len(records)) if document.uses_voltage(i) and (voltage := document.driver_voltage(i, 'VDDC').value) < 0xff00]
+    fixed = [voltage.value for i in range(len(records)) if document.uses_voltage(i) for voltage in document.record_voltages(i, 'VDDC')
+             if voltage.value < 0xff00]
 
     def output(direct: Mapping[str, int], number: int | None) -> tuple:
         return tuple(direct.get(field.key, field.value) for _, field in registers.get(number, []))
@@ -104,12 +105,13 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     for i, record in enumerate(records):
         if record['VDDC'] is binding or not document.uses_voltage(i):
             continue
-        before, now = document.driver_voltage(i, 'VDDC'), document.driver_voltage(i, 'VDDC', after, [name for name, _ in new]).value
-        follows = bool(before.source) and document.driver_voltage(i, 'VDDC', without).value != before.value
-        if follows and now == edits[binding.key]:
-            continue  # It got the voltage of this record before, and still does.
-        if outputs(names, {}, now if follows else before.value) != outputs(new, edits, now):
-            return f'clock record {i}'
+        for before, (now, *_), (other, *_) in zip(document.voltages_by_state(i, 'VDDC'), document.voltages_by_state(
+                i, 'VDDC', after, [name for name, _ in new]), document.voltages_by_state(i, 'VDDC', without)):
+            follows = before.source and other != before.value
+            if follows and now == edits[binding.key]:
+                continue  # It got the voltage of this record before, and still does.
+            if outputs(names, {}, now if follows else before.value) != outputs(new, edits, now):
+                return f'clock record {i}'
     # The Linux driver also asks for up to 900 mV at high display clocks.
     floors = {900} | {record['Voltage'].value for record in document._pp_records('vce_limits') if 'Voltage' in record}
     if any(select(names, floor) is not None and select(new, floor) is None for floor in floors):

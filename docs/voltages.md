@@ -44,8 +44,10 @@ On the HD 6000 to R9 280X, the Linux driver compares the clock records of a stat
 
 - **HD 6000:** a level gets at least the voltage of the lower levels of the same state.
 - **HD 7000 to R9 280X:** a level gets at most the VDDC of the higher levels, and at least the VDDCI of the lower ones. During video playback, all levels use the voltages of the highest one.
-- A level gets at least the voltage that the dependency tables have for its clocks, but not more than the fastest state for that reason. On the HD 6000, clocks above a table need the voltage of the fastest state.
+- A level gets at least the voltage that the dependency tables have for its clocks, but the fastest state limits this: if a table asks for more than both, the level gets the voltage of the fastest state. On the HD 6000, clocks above a table need the voltage of the fastest state.
 - VDDC and VDDCI can be at most 200 mV apart. The driver raises the lower one.
+
+Two states can share a record. `VDDC-3 · 950 (video ≤ 1200)` means 950 mV in normal states, and up to 1200 mV during video playback.
 
 This is for normal use with one display. The driver uses more for several displays, a fast display clock or video encoding. It also changes some uncommon combinations of core and memory clocks, which the editor does not follow.
 

@@ -133,7 +133,7 @@ class CurveTable(QTableWidget):
                     continue
                 virtual = voltage and b.value >= 0xff00
                 names = trace.names(b) if trace and trace.names else {}
-                free = not names or trace.free
+                free = not names.keys() - {b.value} or trace.free
                 if voltage and b.original >= 0xff00 and b.original not in names:
                     names = names | {b.original: CellName(f'ID {b.original:#x}')}  # To go back to it
                 name, default = names.get(b.value), names.get(b.original)
@@ -209,7 +209,9 @@ class CurveTable(QTableWidget):
         text = item.text().strip()
         try:
             same = binding.value in names and text == names[binding.value].text
-            entries = [(value, name) for value, name in names.items() if '→' not in name.text]
+            entries = [(value, name._replace(text=name.text.split(' (video')[0])) for value, name in names.items() if '→' not in name.text]
+            if binding.value >= 0xff00 and text.lower() == f'id {binding.value:#x}':
+                same = True  # The name of an ID that gives another voltage is longer.
             named = ([binding.value] if same else
                      [value for value, name in entries if text.lower() in (
                          name.text.lower(), name.text.lower().split(' · ')[0], name.reference.lower())]

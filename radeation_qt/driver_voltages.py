@@ -13,6 +13,7 @@ MAXIMUM_DIFFERENCE = 200  # Between VDDC and VDDCI, in mV
 class Voltage(NamedTuple):
     value: int  # In mV, or the ID of a voltage that depends on the chip
     source: str = ''  # What asks for it, if it is not the voltage of the clock record
+    video: bool = False  # Only for the state of video playback
 
 
 def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, int],
@@ -50,7 +51,7 @@ def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, i
         for i in range(last):
             for rail in CLOCKS:
                 if result[i][rail].value != result[last][rail].value:
-                    take(i, last, rail, 'the highest level of the same state. The driver uses it for all levels during video playback')
+                    take(i, last, rail, 'the highest level of the same state, for all its levels during video playback')
         clocks = [{clock: max(level[clock] for level in clocks[1:] or clocks) for clock in clocks[0]}] * len(levels)
     for i in range(1, len(levels)):
         for rail in ('VDDCI',) if hd7000 else CLOCKS:
@@ -64,10 +65,14 @@ def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, i
             limit, source = fastest.get(rail, 0), f"clock record {fastest['index']}"
             wanted = next((voltage for maximum, voltage in rows if level[clock] <= maximum), None)
             if wanted is None:
+                wanted = limit
                 source += f', because the clocks of this record are above those in a {rail} dependency table'
             elif order(wanted) <= order(limit):
                 limit, source = wanted, f'a {rail} dependency table at the clocks of this record'
-            if order(limit) > order(voltages[rail].value):
+            else:
+                source += f', which limits the voltage that a {rail} dependency table asks for'
+            # If the table asks for more, the driver takes the limit, even if it is lower than before.
+            if order(wanted) > order(voltages[rail].value) and limit != voltages[rail].value:
                 voltages[rail] = Voltage(limit, source)
         for low, high in (('VDDCI', 'VDDC'), ('VDDC', 'VDDCI')):
             minimum = mv(voltages[high].value) - MAXIMUM_DIFFERENCE
