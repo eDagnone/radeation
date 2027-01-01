@@ -176,6 +176,10 @@ def _parse(data) -> tuple:
                 add_boot_clocks(table('FirmwareInfo', firmware['offset'], firmware['size'], format=1, revision=4), 'Boot clock.')
             if fan:
                 features['fan'] = fan
+            if _device_class(u16(pcir + 6)) == 11 and any(
+                    (item['kind'], item['index'], item['format'], item['revision']) == ('data', 15, 3, 1)
+                    for item in image.tables):
+                parse_states(data, image, add, table, 11)
         else:
             if header_size < 0x34 or span(0x30, 10) != b' 761295520':
                 raise BiosError('Invalid early COMBIOS header')
@@ -197,6 +201,8 @@ def _parse(data) -> tuple:
         if atom:
             from .atombios.timings import add_fields as add_timings
             add_timings(data, image, _device_class(u16(pcir + 6)), fields.items, add)
+            from .atombios.voltages import add_fields as add_voltages
+            add_voltages(image, _device_class(u16(pcir + 6)), add)
         layout = dict(kind='ATOM' if atom else 'COMBIOS', header=header, header_size=header_size,
                       integrity=integrity, pci_images=images, tables=tables, display_only=True,
                       features=features, clock_control=None, radedit=None, modes=modes)
@@ -240,7 +246,7 @@ def _parse(data) -> tuple:
             clock + 52, 4, unit='10 kHz', editable=False,
             reason='Derived from the default PowerPlay state when saving in RaBiT mode; edit that state clock.',
             description='3D acceleration engine clock.')
-        pp_records = parse_states(data, image, add, table)
+        pp_records = parse_states(data, image, add, table, device_class)
         kind = 'ATOM'
         header_size = image.u16(header)
     else:
@@ -290,6 +296,8 @@ def _parse(data) -> tuple:
     if atom:
         from .atombios.timings import add_fields as add_timings
         add_timings(data, image, device_class, fields.items, add)
+        from .atombios.voltages import add_fields as add_voltages
+        add_voltages(image, device_class, add)
     from .rabit_features import parse_features
     features = parse_features(data, atom=atom, header=header, device_class=device_class,
                               add=add, table=table)
