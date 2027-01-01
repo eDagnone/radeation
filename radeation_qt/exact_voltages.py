@@ -32,7 +32,7 @@ def _voltages_of_id(document: EditorDocument, value: int, names: list[tuple[int,
         if key.startswith('voltage/objects/') and key.endswith('/voltage_mode') and mode.value == 0xff12 - value:
             root = key.removesuffix('voltage_mode') + 'lut/'
             return {b.value for b in document.bindings if b.key.startswith(root) and b.name == 'VoltageLevel'}
-    return set(range(lowest + 1, names[-1][0] + 1))  # The BIOS does not say, so keep all levels above the fixed voltages.
+    return set(range(lowest + 1, max(names)[0] + 1))  # The BIOS does not say, so keep all levels above the fixed voltages.
 
 
 Names = list[tuple[int, int]]  # A voltage in mV and its level for each row, in the order of the BIOS
@@ -54,26 +54,40 @@ def _names(rows: dict) -> Names:
 def _rename(fields: list[tuple[FieldBinding, FieldBinding]], old: Names, new: Names) -> dict[str, int]:
     """Return the edits that replace the names of the levels. The pins follow their level."""
     pins = {number: field.value for (_, number), (field, _) in zip(old, fields)}
-    return {field.key: value for (name, number), row in zip(new, fields) for field, value in zip(row, (pins[number], name))}
+    return {field.key: value for (name, number), row in zip(new, fields) for field, value in zip(row, (pins[number], name))
+            if field.value != value}
+
+
+def _follows(field: FieldBinding) -> bool:
+    """Return whether another field decides the value of this one, such as the voltage of an ID. It accepts no other value then."""
+    return field.value != field.entry['value']
+
+
+def _replace(document: EditorDocument, names: Names, new: dict[int, int]) -> Names:
+    """Return the rows with these new names of levels. They stay in rising order, unless one cannot move."""
+    result = [(new.get(number, name), number) for name, number in names]
+    return result if any(_follows(field) for row in _name_fields(document) for field in row) else sorted(result)
 
 
 def _edits(document: EditorDocument, names: Names, new: Names, levels: dict[str, int], voltages: dict[str, int]) -> dict[str, int]:
     """Return all edits for new codes of the levels, new names and new voltages of clock records."""
     edits = voltages | levels | (_rename(_name_fields(document), names, new) if new != names else {})
     linked = document._linked_voltages(voltages)
-    stock, top, limit = _names(document.source_labels), names[-1][0], new[-1][0]
+    stock, top, limit = _names(document.source_labels), max(names)[0], max(new)[0]
     for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
         for row in document._pp_records(section):
             voltage = row['Voltage']
             # The driver finds no level for a dependency above the highest name.
             value = voltage.original if voltage.original > voltage.value == top else voltage.value
-            if voltage.key not in linked and value <= stock[-1][0] and min(value, limit) != voltage.value and voltage.editable:
+            if voltage.key not in linked and value <= max(stock)[0] and min(value, limit) != voltage.value and voltage.editable:
                 edits[voltage.key] = min(value, limit)
     return edits
 
 
 def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new: Names, edits: dict[str, int]) -> str:
     """Return what else gets another voltage with these edits, if anything."""
+    if any(_follows(field) and field.value != value for field, value in ((document.by_key[key], value) for key, value in edits.items())):
+        return 'a level that follows another edit'
     registers = _registers(document)
     records = document._pp_records('clocks')
     after = edits | document._linked_voltages(edits)
@@ -133,7 +147,7 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
     if not _has_levels(document, binding):
         if (binding.key.startswith('pp/vddc_') and binding.name == 'Voltage' and value < 0xff00 and names and select(names, value) is None
                 and select(stock, value) is not None):
-            raise ValueError(f'The highest VDDC is now {names[-1][0]} mV. Change the clock record with this voltage first.')
+            raise ValueError(f'The highest VDDC is now {max(names)[0]} mV. Change the clock record with this voltage first.')
         return plain
     if value < 0xff00:
         needed = {select(stock, value)}
@@ -143,17 +157,18 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
         needed = needed or {number for name, number in stock if name > lowest}
     registers = _registers(document)
     replaced = {field.key for _, field in document.replaced_levels()}
+    following = {number for (_, number), (_, field) in zip(names, _name_fields(document)) if _follows(field)}
     renamed, own = set(), {}
     for number in needed - {None}:
         now, source = ({name for name, item in items if item == number} for items in (names, stock))
-        if now != source:
+        if now != source and number not in following:
             renamed.add(number)
         for _, field in registers[number]:  # Keep a code that was changed by hand.
             if field.value != field.original and (field.key in replaced or field.automatic and field.value == field.entry['value']):
                 own[field.key] = number, field.original
     taken = renamed | {number for number, _ in own.values()}
     if taken:
-        new = sorted([item for item in names if item[1] not in taken] + [item for item in stock if item[1] in taken])
+        new = _replace(document, names, {number: name for name, number in stock if number in taken})
         edits = _edits(document, names, new, {key: code for key, (_, code) in own.items()}, plain)
         conflict = _conflict(document, binding, names, new, edits)
         if not conflict:
@@ -200,7 +215,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
     affected = set()
     for number in sorted(registers, key=lambda number: (number != current, abs(outputs[number] - voltage))):
         if rename:  # One more or less avoids a level with the same name and states that ask for the same number.
-            attempts = [sorted((name, number) if item[1] == number else item for item in names)
+            attempts = [_replace(document, names, {number: name})
                         for name in (voltage, voltage + 1, voltage - 1) if level.nearest(name) == level.nearest(voltage)]
         else:
             order = [voltage if item[1] == number else outputs[item[1]] for item in names]

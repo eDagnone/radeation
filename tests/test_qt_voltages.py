@@ -283,6 +283,17 @@ class OverclockingVoltageTests(unittest.TestCase):
             self.type(tables, 1, '')
             self.assertEqual(table.item(*cell).text(), manual)
 
+    def test_an_exact_voltage_after_a_change_of_an_id(self) -> None:
+        for field, index, voltage in (('voltage/vddc_mv', 0, 1300), ('voltage/vddc_mv', 0, 1150), ('voltage/vddc_boost_mv', 6, 1000)):
+            with self.subTest(field, voltage=voltage):
+                document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
+                document.set_values({field: 1100 if index == 0 else 1250})
+                changed = document.build()
+                document.set_values(exact_voltage(document, document.by_key[f'pp/clocks/{index}/VDDC'], voltage)[0], 'Voltage')
+                self.assertEqual(self.outputs(document)[index], voltage)
+                self.type(tables, index, '')
+                self.assertEqual(document.build(), changed)
+
     def test_a_cleared_cell_restores_a_level_after_redo(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         self.type(tables, 1, 850)

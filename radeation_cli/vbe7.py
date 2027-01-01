@@ -128,7 +128,7 @@ def validate_voltage_edits(data, result, shape, requested) -> None:
         for i in range(data[lookup + 5]):
             at = lookup + 12 + i * 6
             if result[at:at + 4] != data[at:at + 4]:
-                raise BiosError('Conflicting GPIO lookup keys and semantic voltage edits')
+                raise BiosError('Conflicting edits: another edit moved the rows of the GPIO voltage table. Undo it before you change the voltage of an ID.')
 
 
 def voltage_patches(data, shape, requested, *, clock_data, normalize: bool = False):
@@ -147,9 +147,11 @@ def voltage_patches(data, shape, requested, *, clock_data, normalize: bool = Fal
     aliases = {alias for alias, clock in clocks}
     for i, path in enumerate(PATHS):
         if path in requested and 0xff01 + i not in aliases:
-            raise BiosError('Requested VBE7 voltage alias is not used by a clock record')
+            raise BiosError('No clock record uses this voltage ID, so its voltage cannot change.')
     has_boost = any(alias == 0xff02 and clock for alias, clock in clocks)
-    couple = boost is not None and not has_boost and new[0] != old[0]
+    # If a number replaced the boost alias, its GPIO lookup entry can have another use.
+    replaced = 0xff02 not in aliases and any(r['fields']['VDDC']['value'] == 0xff02 for r in shape.clocks())
+    couple = boost is not None and not has_boost and not replaced and new[0] != old[0]
     if couple:
         if PATHS[1] in requested and new[1] != new[0]:
             raise BiosError('Boost voltage must equal normal voltage when no boost clock is active')
@@ -178,7 +180,7 @@ def voltage_patches(data, shape, requested, *, clock_data, normalize: bool = Fal
         for row in rows:
             key = integer(data, row, 4)
             for i in range(2):
-                if (i == 0 or boost is not None) and key == keys[i]:
+                if (i == 0 or boost is not None) and key == keys[i] and new[i] != old[i]:
                     patches.append((row + 4, new[i].to_bytes(2, 'little')))
     return patches
 
