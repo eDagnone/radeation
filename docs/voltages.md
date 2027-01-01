@@ -18,13 +18,23 @@ The editor does not accept a number that the driver would not use as a fixed vol
 
 - It selects a level that depends on the chip, such as VDDC-3 on the HD 7870. To get one voltage on all chips, change that level in the lookup table.
 - It is above all voltages of the card.
-- On the HD 6000 and later, it is lower than a lower level of the same state, or than the number that a dependency table has for the same clocks.
-- The clocks of the record are above those in the dependency table. The driver then uses the voltage of the fastest state, so replace that one first.
+- On the HD 6000 and later, the driver would use another voltage, as the next section explains. This also applies to VDDCI.
 - It is not between 500 and 2000 mV, or is an ID that the BIOS does not use.
 
-A state can also ask for less than the driver uses, in the source BIOS or after a change under **Registers**. `850 → VDDC-0 · 1000` shows both.
+A state can also ask for another voltage than the driver uses, in the source BIOS or after a change under **Registers**. `850 → VDDC-0 · 1000` shows both.
 
 Some cells with an ID are read-only, because a change there alone has no effect. In the dependency tables, the ID follows the clock records or the core voltage, and a changed one is yellow. The driver does not use the voltage of a record that is only for startup or video encoding (VCE).
+
+## Voltages that the driver changes
+
+On the HD 6000 to R9 280X, the Linux driver compares the clock records of a state before it uses them. The editor follows these rules for VDDC and VDDCI, and the tooltip of a cell says which one applies:
+
+- **HD 6000:** a level gets at least the voltage of the lower levels of the same state.
+- **HD 7000 to R9 280X:** a level gets at most the VDDC of the higher levels, and at least the VDDCI of the lower ones. During video playback, all levels use the voltages of the highest one.
+- A level gets at least the voltage that the dependency tables have for its clocks, but not more than the fastest state for that reason. On the HD 6000, clocks above a table need the voltage of the fastest state.
+- VDDC and VDDCI can be at most 200 mV apart. The driver raises the lower one.
+
+This is for normal use with one display. The driver uses more for several displays, a fast display clock or video encoding. It also changes some uncommon combinations of core and memory clocks, which the editor does not follow.
 
 | Cards | Control |
 | --- | --- |

@@ -58,7 +58,7 @@ class RegulatorTests(unittest.TestCase):
             found = levels(Image(data))
             with self.subTest(name):
                 self.assertEqual([binding.value for binding in fields], [data[level.offset] for level in found])
-                edits = {binding.key: next(code for code in level.voltages if code != data[level.offset])
+                edits = {binding.key: next(code for code in binding.entry['allowed_values'] if code != data[level.offset])
                          for binding, level in zip(fields, found)}
                 document.set_values(edits, adjust=False)
                 output = document.build()
