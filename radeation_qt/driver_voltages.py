@@ -15,6 +15,7 @@ class Voltage(NamedTuple):
     source: str = ''  # What asks for it, if it is not the voltage of the clock record
     video: bool = False  # Only for the state of video playback
     fixed: bool = True  # The same on all chips
+    asked: frozenset[tuple[int, int]] = frozenset()  # The voltage in mV for each kind of chip, by its index
 
 
 def driver_voltages(levels: Sequence[Mapping[str, int]], fastest: Mapping[str, int],

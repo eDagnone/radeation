@@ -360,6 +360,10 @@ class OverclockingVoltageTests(unittest.TestCase):
         # A regulator level with the name of the ID comes first and has its own voltage.
         document.set_values({'voltage/vddc_mv': 900, 'voltage/levels/vddc_2': 127})
         self.assertEqual(self.values(tables['Core / memory clock records'], 'VDDC (mV)')[0], 'ID 0xff01 · 1100')
+        # Chips with a low voltage for the ID select another level, which can give more than the highest voltage of the ID.
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        document.set_values({'voltage/objects/1/lut/2/voltage_level_mv': 1125, 'voltage/levels/vddc_2': 159})
+        self.assertEqual(self.values(tables['Core / memory clock records'], 'VDDC (mV)')[0], 'ID 0xff01 · ≤ 1300')
         document, tables = self.open('HD7970.XFX.3072.120715.rom')
         table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
         table.item(*cell).setText('1100')

@@ -753,7 +753,7 @@ class EditorDocument:
         found = {}
         for voltage in self.voltages_by_state(index, rail, direct):
             other = found.setdefault(voltage.value, voltage)
-            found[voltage.value] = other._replace(fixed=other.fixed and voltage.fixed)
+            found[voltage.value] = other._replace(fixed=other.fixed and voltage.fixed, asked=other.asked | voltage.asked)
         return list(found.values())
 
     def voltages_by_state(self, index: int, rail: str, direct: Mapping[str, object] = {}) -> list[Voltage]:
@@ -784,19 +784,19 @@ class EditorDocument:
         ids = {label.leakage_id: label.voltage for label in self.voltage_labels().get('VDDC', []) if label.leakage_id}
         ids |= {value: current(field) for value, field in _leakage_voltages(self).items()}
         outputs = {rail: [label.voltage for label in items] for rail, items in self.voltage_labels().items()}
-        chips = [{value: level.value for value, (level, _) in zip(self.id_rows, rows)} for rows in zip(*self.id_rows.values())]
+        chips = [ids | {value: level.value for value, (level, _) in zip(self.id_rows, rows)} for rows in zip(*self.id_rows.values())] or [ids]
         found = []
         for state, levels in sorted(states, key=lambda item: bool(item[0].get('DCLK'))):
             if index not in levels:
                 continue
             video, at = bool(state.get('DCLK')), levels.index(index)
-            by_chip = [(chip, driver_voltages([records[level] for level in levels], records[fastest], variant, outputs, chip,
-                                              self._is_hd7000, video)[at][rail])
-                       for chip in [ids, *({**ids, **chip} for chip in chips)] for variant in variants]
-            values = [chip.get(voltage.value, voltage.value) for chip, voltage in by_chip]
+            by_chip = [(i, driver_voltages([records[level] for level in levels], records[fastest], variant, outputs, chip,
+                                           self._is_hd7000, video)[at][rail])
+                       for i, chip in enumerate(chips) for variant in variants]
+            values = [chips[i].get(voltage.value, voltage.value) for i, voltage in by_chip]
             _, highest = by_chip[values.index(max(values))]
-            values = {next((output for output in outputs.get(rail, []) if value <= output), value) for value in values}
-            found.append(highest._replace(video=video, fixed=len(values) == 1))
+            rows = {next((output for output in outputs.get(rail, []) if value <= output), value) for value in values}
+            found.append(highest._replace(video=video, fixed=len(rows) == 1, asked=frozenset((i, value) for (i, _), value in zip(by_chip, values))))
         return found or own
 
     def voltage_problem(self, binding: FieldBinding, number: int) -> str:
@@ -925,12 +925,12 @@ def _leakage_voltages(document: EditorDocument) -> dict[int, FieldBinding]:
     return {value: document.by_key[key] for value, key in keys.items() if key in document.by_key}
 
 
-def _id_outputs(document: EditorDocument, value: int) -> set[float]:
+def _id_outputs(document: EditorDocument, value: int) -> list[float]:
     """Return the voltages in mV behind an ID, one for each kind of chip."""
-    result = set()
+    result = []
     for level, code in document.id_rows.get(value, []):
         output = document.id_controller.decode(code.value) if document.id_controller else level.value
-        result.add(level.value if abs(output - level.value) < 1 else output)  # The BIOS stores whole numbers.
+        result.append(level.value if abs(output - level.value) < 1 else output)  # The BIOS stores whole numbers.
     return result
 
 
@@ -942,20 +942,29 @@ def _row_id(document: EditorDocument, row: Label) -> int | None:
                  if document.id_controller and max((level.value for level, _ in chips), default=0) == row.voltage), None)
 
 
+def _card_outputs(document: EditorDocument, rail: str, asked: Iterable[tuple[int, int]]) -> set[float | None]:
+    """Return what the card gives for the voltages that the driver uses on each kind of chip. None is a voltage above all levels."""
+    rows, voltages = document.voltage_labels().get(rail, []), _reference_voltages(document, rail)
+    result = set()
+    for chip, voltage in asked:
+        row = next((row for row in rows if voltage <= row.voltage), None)
+        other = _id_outputs(document, _row_id(document, row)) if row and rail == 'VDDC' else []
+        if row is None:
+            result.add(None if rows else voltage)
+        elif other:
+            result.add(other[min(chip, len(other) - 1)])
+        else:
+            result.update(voltage for voltage, _ in voltages.get(row.number, [(row.voltage, 0)]))
+    return result
+
+
 def _id_voltage(document: EditorDocument, value: int, asked: int) -> tuple[float | None, bool]:
-    """Return the highest voltage that the driver gives for an ID that asks for a voltage, and whether it depends on the chip."""
-    rows, voltages = document.voltage_labels().get('VDDC', []), _reference_voltages(document, 'VDDC')
-    row = next((row for row in rows if asked <= row.voltage), None)
-    varies = len(_id_outputs(document, value)) != 1
-    if not rows:
-        return max(_id_outputs(document, value), default=asked), varies
-    if row is None:
-        return None, varies
-    other = _row_id(document, row)
-    found = _id_outputs(document, other) if other else set()
-    if voltages:
-        found = found or {voltage for voltage, _ in voltages[row.number]}
-    return max(found, default=row.voltage), varies or len(found) > 1
+    """Return the highest voltage that the card gives for an ID, and whether it depends on the chip."""
+    chips = [level.value for level, _ in document.id_rows.get(value, [])]
+    found = _card_outputs(document, 'VDDC', enumerate(chips or [asked]))
+    if not document.voltage_labels().get('VDDC'):
+        found = set(_id_outputs(document, value)) or found
+    return None if None in found else max(found), len(found) > 1 or not chips
 
 
 def _reference_voltages(document: EditorDocument, rail: str) -> dict[int, list[tuple[float, float]]]:
@@ -990,7 +999,7 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                 return None
             # The pins of this row can also select the voltage of an ID.
             leakage = row and rail == 'VDDC' and _row_id(document, row)
-            varies = leakage and len(_id_outputs(document, leakage)) != 1
+            varies = leakage and len(set(_id_outputs(document, leakage))) != 1
             if row is None and rows:
                 problem = f'The highest {rail} of this card is {max(row.voltage for row in rows)} mV. The Linux driver does not accept more.'
                 return (CellName(f'{label} → none', note=problem, problem=problem) if voltages or value in ids else
@@ -1036,9 +1045,13 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
             def used(voltage: Voltage) -> CellName:
                 value = voltage.value
                 found = result.get(value) or name(value) or CellName(f'ID {value:#x}' if value >= 0xff00 else str(value))
-                if voltage.fixed or '≤' in found.text:
+                if voltage.fixed or not rows or any(asked >= 0xff00 for _, asked in voltage.asked):
                     return found
-                return found._replace(text=re.sub(r'(?<!\w)([\d.]+)$', r'≤ \1', found.text))
+                outputs = _card_outputs(document, rail, voltage.asked)
+                label = re.match(r'(.* (?:→|·) )?', found.text)[0]
+                if None in outputs:
+                    return found._replace(text=f"{label.replace(' · ', ' → ') or f'{value} → '}none", voltage=None)
+                return found._replace(text=f"{label}{'≤ ' if len(outputs) > 1 else ''}{max(outputs):g}", voltage=max(outputs))
 
             normal = [voltage for voltage in found if not voltage.video] or found
             shown, stored = used(normal[0]), result.get(binding.value)

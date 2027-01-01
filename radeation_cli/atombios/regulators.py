@@ -35,10 +35,11 @@ class _Chip(NamedTuple):
 # By regulator ID and I2C address. The formulas match the voltages in the GPIO tables of the same BIOSes.
 _VT1165 = _Chip((0x15, 0x16, 0x17, 0x18), 450, 12.5)
 _UP1637 = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 600, 5)
+_FALLING = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 1350, -12.5)
 _CHIPS = {
     (3, 0xe0): _VT1165, (3, 0xe2): _VT1165,
-    (3, 0x80): _Chip((0xd4, 0xd5, 0xd6, 0xd7), 1350, -12.5),
-    (3, 0xa2): _UP1637, (5, 0xa6): _UP1637, (10, 0x8e): _UP1637,
+    (3, 0x80): _FALLING, (13, 0x80): _FALLING,
+    (3, 0xa2): _UP1637, (5, 0xa6): _UP1637, (10, 0x8e): _UP1637, (12, 0xa2): _UP1637,
     (7, 0xe0): _Chip((0x94, 0x96, 0x98, 0x9a), 250, 10, fraction=True),
     (8, 0x60): _Chip((0xc6, 0xc7, 0xc8, 0xc9), 306.25, 6.25),
 }
