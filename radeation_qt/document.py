@@ -656,7 +656,7 @@ class EditorDocument:
     def id_controller(self) -> vbe7.Controller | None:
         """Return the regulator chip whose codes follow the voltages of the IDs, if the BIOS has them."""
         shape = vbe7.layout(self.original_rom)
-        return None if shape.gpio else vbe7.CONTROLLERS[shape.controller]
+        return None if shape is None or shape.gpio else vbe7.CONTROLLERS[shape.controller]
 
     @cached_property
     def id_rows(self) -> dict[int, list[tuple[FieldBinding, FieldBinding]]]:
@@ -931,8 +931,8 @@ def _id_outputs(document: EditorDocument, value: int) -> set[float]:
 
 def _row_id(document: EditorDocument, row: Label) -> int | None:
     """Return the ID whose voltage the pins of a VDDC row select."""
-    return row.leakage_id or next((value for value, field in _leakage_voltages(document).items()
-                                   if document.id_controller and field.value == row.voltage), None)
+    return row.leakage_id or next((value for value, chips in sorted(document.id_rows.items())
+                                   if document.id_controller and max((level.value for level, _ in chips), default=0) == row.voltage), None)
 
 
 def _id_voltage(document: EditorDocument, value: int, asked: int) -> tuple[float | None, bool]:
@@ -1000,8 +1000,9 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                     return CellName(str(value), value, value)
                 return CellName(f"{value} → {'≤ ' if varies else ''}{output:g}", output, output,
                                 note='The Linux driver takes the next voltage that the pins can select.', problem='' if not varies else (
-                                    f'{value} mV selects the voltage of ID {leakage:#x}, which depends on the chip. '
-                                    f'For one voltage on all chips, change ID {leakage:#x} in the {rail} voltage lookup table.'))
+                                    f'{value} mV selects the voltage of ID {leakage:#x}, which depends on the chip. ' + (
+                                        f'For one voltage on all chips, change ID {leakage:#x} in the {rail} voltage lookup table.'
+                                        if leakage in fields else 'Enter a lower voltage.')))
             reference = f'{rail}-{row.number}'
             now, stock = (list(dict.fromkeys(items)) for items in zip(*voltages[row.number]))
             output, problem = ('≤ ' if varies else '') + ' / '.join(f'{voltage:g}' for voltage in now), ''
@@ -1036,7 +1037,7 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
             shown, stored = used(normal[0]), result.get(binding.value)
             if [voltage.value for voltage in normal] != [binding.value]:
                 asked = f'ID {binding.value:#x}' if binding.value >= 0xff00 else binding.value
-                shown = shown._replace(text=f"{asked} → {' / '.join(used(voltage).text.split(' → ')[-1] for voltage in normal)}")
+                shown = shown._replace(text=f"{asked} → {' / '.join(dict.fromkeys(used(voltage).text.split(' → ')[-1] for voltage in normal))}")
             notes = [f'The Linux driver uses the voltage of {voltage.source}.' for voltage in normal if voltage.source]
             if len(normal) > 1:
                 shown = shown._replace(voltage=None, reference='')
