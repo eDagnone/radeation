@@ -36,6 +36,7 @@ _CHIPS = {
     (8, 0x60): _Chip((0xc6, 0xc7, 0xc8, 0xc9), 306.25, 6.25),
 }
 _RAILS = {1: 'VDDC', 4: 'VDDCI'}
+PREFIX = 'voltage/levels/'  # Of the field paths in GCN exports
 
 
 def _objects(raw: bytes, revision: tuple[int, int]) -> Iterator[tuple[int, int, int, int]]:
@@ -124,20 +125,24 @@ def describe(level: Level) -> dict:
     if level.leakage is not None:
         name += ' (other chips)' if level.leakage == 255 else f' (leakage ID {level.leakage})'
     text = 'Voltage that the regulator chip gives when the GPIO pins select this level.'
-    if level.names:
-        voltages = ' or '.join(f'{voltage} mV' for voltage in sorted(set(level.names)))
-        text += f' The driver and the PowerPlay states still call it {voltages} after a change.'
-    else:
+    if level.rail == 'Regulator 2':
         text += ' The BIOS does not say what this regulator supplies.'
+    else:
+        text += ' The driver and the PowerPlay states still show the old voltage after a change.'
     choices = [dict(label=f'{voltage:g} mV', value=code)
                for code, voltage in sorted(level.voltages.items(), key=lambda item: item[1])]
     return dict(name=name, description=text, choices=choices, allowed_values=[choice['value'] for choice in choices])
 
 
 def append_gcn(image: Image, fields) -> None:
+    seen = set()
     for level in levels(image):
+        path = f'{PREFIX}{level.rail.lower()}_{level.number}'
+        if path in seen:
+            continue
+        seen.add(path)
         text = describe(level)
-        field = fields.add(f'voltage/levels/{level.rail.lower()}_{level.number}', 'Voltage', text['name'],
+        field = fields.add(path, 'Voltage', text['name'],
                            level.offset, 1, description=text['description'])
         field.update(choices=text['choices'], allowed_values=text['allowed_values'])
 

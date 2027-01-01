@@ -5,13 +5,18 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
+from typing import NamedTuple
 
+from radeation_cli.atombios.regulators import PREFIX, Level, levels
+from radeation_cli.binary import Image
 from radeation_cli.combios import startup as combios_startup
 from radeation_cli import engine, mac, project as projects
 from radeation_cli.memory_channels import is_channel_field
+
+LEVEL_PREFIXES = PREFIX, 'voltage/regulator_levels/'
 
 
 @dataclass
@@ -251,6 +256,8 @@ class EditorDocument:
         self.listeners = []
         self.undo_stack = []
         self.redo_stack = []
+        self._levels = None
+        self._level_names = {}, {}  # By the edits that they follow from
         self.tweaks_off = set()  # Rules that edits skip, unless all their values are applied
         for path in [*(path for path in fields if path not in policy_bindings), *policy_bindings]:
             field = fields[path]
@@ -482,6 +489,24 @@ class EditorDocument:
     def changes(self) -> list[tuple[FieldBinding, object, object]]:
         return [(b, b.original, b.value) for b in self.bindings if self._values[b.key] != b.original]
 
+    def voltage_levels(self) -> list[tuple[Level, FieldBinding]]:
+        """Return the regulator levels of the source BIOS with the names that the edited BIOS gives them."""
+        bindings = [b for b in self.bindings if b.key.startswith(LEVEL_PREFIXES)]
+        if not bindings:
+            return []
+        if self._levels is None:
+            self._levels = levels(Image(self.original_rom, strict=False))
+        found = self._levels
+        edits = {b.key: b.value for b in self.bindings if b.key.startswith('voltage/') and b.value != b.original
+                 and not b.key.startswith(LEVEL_PREFIXES)}
+        if edits:
+            if self._level_names[0] != edits:
+                self._level_names = edits, {(level.rail, level.number): level.names
+                                            for level in levels(Image(self.build(), strict=False))}
+            names = self._level_names[1]
+            found = [level._replace(names=names.get((level.rail, level.number), [])) for level in found]
+        return list(zip(found, bindings))
+
     def save(self, path: str | Path, rom: bool = False) -> list[Path]:
         """Write the project, the ROM, or the two halves of a ROM that was opened as such. Return the new files."""
         path = Path(path).resolve()
@@ -612,12 +637,22 @@ class RecordCell:
         return self.y
 
 
+class CellName(NamedTuple):
+    """How a table shows a stored value that is a code, an index or a label."""
+    text: str
+    voltage: float | None = None  # In mV, now and in the source BIOS
+    original: float | None = None
+
+
 @dataclass
 class TableRow:
     label: str
     points: list[RecordCell]
     scale: float = 1
     voltage: bool = False
+    names: Callable[[FieldBinding], dict[int, CellName]] | None = None
+    unit: str | None = None  # Instead of the usual one
+    free: bool = False  # Accept values without a name
 
 
 @dataclass
@@ -634,6 +669,7 @@ class RecordTable:
     note: str = ''
     clock_records: bool = False
     voltage_x: bool = False
+    columns: dict[int, str] | None = None  # Titles of the columns, by index
 
     def table_rows(self) -> list[TableRow]:
         return self.traces or [TableRow('Fan duty', [RecordCell(x, y, i) for i, (x, y) in enumerate(self.points)], self.y_scale)]
@@ -650,6 +686,79 @@ class RecordTable:
                     if binding:
                         keys.add(binding.key)
         return [document.by_key[key] for key in sorted(keys, key=lambda key: (key not in x_keys, key))]
+
+
+def _choice_names(binding: FieldBinding) -> dict[int, CellName]:
+    """Name values by the choices of the field, with a number if it is a voltage."""
+    result = {}
+    for choice in binding.entry.get('choices', []):
+        text = choice['label'].removesuffix(' mV')
+        voltage = float(text) if text != choice['label'] else None
+        result[choice['value']] = CellName(text, voltage, voltage)
+    return result
+
+
+def _leakage_voltages(document: EditorDocument) -> dict[int, FieldBinding]:
+    """Return the voltages behind the IDs in PowerPlay states, which depend on the leakage of the chip."""
+    keys = {0xff01: 'voltage/vddc_mv', 0xff02: 'voltage/vddc_boost_mv'}
+    return {value: document.by_key[key] for value, key in keys.items() if key in document.by_key}
+
+
+def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBinding], dict[int, CellName]]:
+    """Name the voltages of PowerPlay states by the regulator levels that the driver selects with them."""
+    def names(_: FieldBinding) -> dict[int, CellName]:
+        found = {}
+        for level, binding in document.voltage_levels():
+            if level.rail == rail:
+                for label in level.names:
+                    found.setdefault(label, []).append((level, binding))
+        result = {}
+        for label, items in found.items():
+            numbers = ' or '.join(dict.fromkeys(str(level.number) for level, _ in items))
+            now = list(dict.fromkeys(level.voltages[binding.value] for level, binding in items))
+            stock = {level.voltages[binding.original] for level, binding in items}
+            result[label] = CellName(f"Ref {numbers} · {' / '.join(f'{mv:g}' for mv in now)}",
+                                     now[0] if len(now) == 1 else None, stock.pop() if len(stock) == 1 else None)
+        if rail == 'VDDC':
+            for value, binding in _leakage_voltages(document).items():
+                result[value] = CellName(f'ID {value:#x} · {binding.value}', binding.value, binding.original)
+        return result
+    return names
+
+
+def _level_tables(document: EditorDocument) -> list[RecordTable]:
+    """Make the tables with the voltages behind the references in PowerPlay states."""
+    by_rail = {}
+    for level, binding in document.voltage_levels():
+        by_rail.setdefault(level.rail, []).append((level, binding))
+    aliases = _leakage_voltages(document)
+    if aliases:
+        by_rail.setdefault('VDDC', [])
+    result = []
+    for rail, items in by_rail.items():
+        columns, output = {}, []
+        for i, (level, binding) in enumerate(items):
+            leakage = {None: '', 255: '\nOther chips'}.get(level.leakage, f'\nLeakage ID {level.leakage}')
+            columns[i] = f'Ref {level.number}{leakage}'
+            output.append(RecordCell(None, binding, i))
+        rows = [TableRow('Regulator output', output, voltage=True, names=_choice_names)]
+        if rail != 'Regulator 2' and items:
+            def label(binding: FieldBinding, rail: str = rail) -> dict[int, CellName]:
+                level = [level for level, _ in document.voltage_levels() if level.rail == rail][binding.value]
+                return {binding.value: CellName(' / '.join(map(str, level.names)) or '—')}
+
+            rows.append(TableRow('Name in the driver and PowerPlay', [
+                RecordCell(None, FieldBinding('', dict(value=i, reason='The voltage that the driver shows and looks for'),
+                                              'Name', '', '', False, i), i) for i in range(len(items))],
+                voltage=True, names=label))
+        if rail == 'VDDC':
+            for alias, binding in aliases.items():
+                columns[alias] = f'ID {alias:#x}'
+                output.append(RecordCell(None, binding, alias))
+        title = f'{rail} levels' if rail == 'Regulator 2' else f'{rail} voltage lookup'
+        result.append(RecordTable(title, [], 'Reference', index_x=True, traces=rows, columns=columns, note=(
+            'Editable. All PowerPlay states with the same reference share its voltage.')))
+    return result
 
 
 def _modern_curves(document: EditorDocument) -> list[RecordTable]:
@@ -674,7 +783,8 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
         def add_table(section: str, field: str, title: str, scale: float = 1,
                       voltage: bool = False, count: int | None = None,
                       context: Iterable[FieldBinding] = (), note: str = '',
-                      x_label: str = 'Stored table entry index') -> None:
+                      x_label: str = 'Stored table entry index', references: Iterable[tuple[str, str, str]] = (),
+                      extra: Iterable[TableRow] = (), columns: dict[int, str] | None = None) -> None:
             rows = records(section)
             visible_rows = rows if count is None else rows[:count]
             if not visible_rows or any(field not in row for row in visible_rows):
@@ -683,13 +793,31 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
             trace = TableRow('Stored/base voltage' if voltage else 'Stored frequency',
                               [RecordCell(None, row[field], i) for i, row in enumerate(visible_rows)],
                               scale, voltage)
+            rows_below = [TableRow(name, [RecordCell(None, row[index], i) for i, row in enumerate(visible_rows)],
+                                   voltage=True, names=partial(lookup_names, lookup))
+                          for name, index, lookup in references if all(index in row for row in visible_rows)]
             result.append(RecordTable(
                 title + suffix, [], x_label,
-                index_x=True, traces=[trace],
+                index_x=True, traces=[trace, *rows_below, *extra], columns=columns,
                 sources=[b for row in rows for b in row.values()] + list(context),
                 note=f'{access} {identity}. {note} These are stored BIOS values, not measured operating curves.'))
 
+        def lookup_names(lookup: str, _: FieldBinding) -> dict[int, CellName]:
+            return {i: CellName(f"Ref {i} · {row['usVdd'].value}", row['usVdd'].value, row['usVdd'].original)
+                    for i, row in enumerate(records(lookup + '.entries'))}
+
+        def add_voltages(title: str, columns: dict[int, str], rows: dict[str, list[FieldBinding | None]], scale: float) -> None:
+            traces = [TableRow(name, [RecordCell(None, binding, i) for i, binding in enumerate(cells)], scale, True)
+                      for name, cells in rows.items() if all(cells)]
+            if traces:
+                result.append(RecordTable(title + suffix, [], 'Limit', index_x=True, traces=traces, columns=columns,
+                                          note=f'Editable {identity}. Stored voltage limits.'))
+
         if family == 'vega10':
+            core = ('VDDC', 'ucVddInd', 'VddcLookupTable')
+            memory = (('Memory voltage', 'ucVddMemInd', 'VddmemLookupTable'), ('VDDCI', 'ucVddciInd', 'VddciLookupTable'))
+            lookups = (('VddcLookupTable', 'VDDC voltage lookup'), ('VddmemLookupTable', 'Memory voltage lookup'),
+                       ('VddciLookupTable', 'VDDCI voltage lookup'))
             for section, field, title in (
                 ('GfxclkDependencyTable', 'ulClk', 'Core clock'),
                 ('MclkDependencyTable', 'ulMemClk', 'Memory clock'),
@@ -700,13 +828,13 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
                 ('PhyClkDependencyTable', 'ulClk', 'PHY clock'),
             ):
                 add_table(section + '.entries', field, title, scale=100,
-                          note='Clock storage uses 10 kHz units. Voltage indices and offsets remain in Registers; no operating voltage is inferred.')
-            for section, title in (('VddcLookupTable', 'VDDC lookup'),
-                                   ('VddmemLookupTable', 'Memory voltage lookup'),
-                                   ('VddciLookupTable', 'VDDCI lookup')):
-                add_table(section + '.entries', 'usVdd', title, voltage=True,
-                          note='Lookup entries are base voltages in mV. Virtual voltage IDs are omitted from the line.',
-                          x_label='Voltage lookup index')
+                          references=(core, *memory) if section == 'MclkDependencyTable' else (core,),
+                          note='Clock storage uses 10 kHz units. Each clock refers to an entry of the voltage lookup tables.')
+                if section == 'SocclkDependencyTable':
+                    for lookup, name in lookups:
+                        add_table(lookup + '.entries', 'usVdd', name, voltage=True, x_label='Reference',
+                                  columns={i: f'Ref {i}' for i in range(len(records(lookup + '.entries')))},
+                                  note='Base voltages in mV. All clocks with the same reference share its voltage.')
         elif family in navi_clocks and 'smc_pptable' in policy['decoded_sections']:
             prefix = 'smc_pptable.SkuTable' if family == 'navi48' else 'smc_pptable'
             descriptors = records(prefix + '.DpmDescriptor')
@@ -732,9 +860,25 @@ def _modern_curves(document: EditorDocument) -> list[RecordTable]:
                     note = 'One declared frequency entry in MHz for this fine-grained clock domain.'
                     x_label = 'Stored frequency entry index'
                 domain = f'{clock} {0 if index in (4, 5) else 1}' if family == 'navi22' and clock in ('Dclk', 'Vclk') else clock
-                add_table(section, 'value', domain + ' frequency', count=count.value,
+                voltages = []
+                if clock == 'Uclk' and family != 'navi48':
+                    for name in ('Vddci', 'Mvdd'):
+                        rows = records(f'{prefix}.Mem{name}Voltage')[:count.value]
+                        voltages.append(TableRow(name.upper(), [RecordCell(None, row['value'], i) for i, row in enumerate(rows)],
+                                                 4, True))
+                add_table(section, 'value', domain + ' frequency', count=count.value, extra=voltages,
                           context=descriptor.values(), x_label=x_label,
                           note=note + ' Unused array slots and the descriptor remain in Registers.')
+                if clock == 'Uclk' and family != 'navi48':
+                    table = records(prefix)[0]
+                    add_voltages('Voltage limits', {0: 'Minimum', 1: 'Maximum'}, {
+                        name: [table.get(f'{limit}Voltage{rail}') for limit in ('Min', 'Max')]
+                        for name, rail in (('Core (GFX) voltage', 'Gfx'), ('SoC voltage', 'Soc'))}, 4)
+                    if family == 'navi10':
+                        low, high = records('overdrive_table.min'), records('overdrive_table.max')
+                        add_voltages('Voltage curve limits for overclocking tools', {i: f'Curve point {i + 1}' for i in range(3)}, {
+                            name: [rows[i]['value'] for i in (3, 5, 7)] if len(rows) > 7 else [None]
+                            for name, rows in (('Lowest voltage', low), ('Highest voltage', high))}, 1)
     return result
 
 
@@ -765,7 +909,7 @@ def curves(document: EditorDocument) -> list[RecordTable]:
         if records:
             title, label = 'PowerPlay clock states', 'PowerPlay state index'
             note = ('Each point is a stored PowerPlay state. Drag a clock point to edit that state. '
-                    'Voltage settings are available in the field tables.')
+                    'Voltage settings are in the same table if the BIOS has them.')
             sources = [binding for binding in document.bindings if binding.key.startswith('powerplay.')]
         else:
             # The mach64 GX has one clock for each memory type.
@@ -779,8 +923,30 @@ def curves(document: EditorDocument) -> list[RecordTable]:
         traces = [TableRow(name, [RecordCell(None, pair[axis], i)
                                           for i, pair in enumerate(records)], 100)
                   for axis, (_, name) in enumerate(axes)]
+        boot = lookup.get('boot.voltage_index')
+        for key, name, unit in (('voltage_index', 'Core voltage', 'mV'), ('low_voltage', 'Low core voltage', '')):
+            settings = [lookup.get(f'powerplay.{i}.{key}') for i in range(len(records))]
+            if index and all(settings) and (boot or not unit):
+                traces.append(TableRow(name, [RecordCell(None, binding, i) for i, binding in enumerate(settings)], unit=unit,
+                                       voltage=True, names=(lambda _: _choice_names(boot)) if unit else _choice_names))
         result = [RecordTable(title, [], label, index_x=True,
                               traces=traces, sources=sources, note=note)] if records[0] else []
+        pin = lookup.get('boot.voltage_pin')
+        if boot or pin:
+            result.append(RecordTable(
+                'Startup voltage', [], 'Setting', index_x=True, columns={0: 'At startup'},
+                traces=[TableRow('Core voltage' if boot else pin.name, [RecordCell(None, boot or pin, 0)], voltage=True,
+                                 unit='mV' if boot else '', names=_choice_names)],
+                note='Editable. ' + (boot or pin).description))
+        memory = [b for b in document.bindings if b.key.startswith('memory.voltage.')]
+        if memory:
+            vendors = list(dict.fromkeys(b.group for b in memory))
+            result.append(RecordTable(
+                'Memory voltage at startup', [], 'Memory vendor', index_x=True,
+                columns={i: group.removeprefix('Memory voltage, ') for i, group in enumerate(vendors)},
+                traces=[TableRow(name, [RecordCell(None, b, vendors.index(b.group)) for b in memory if b.name == name],
+                                 voltage=True, names=_choice_names) for name in dict.fromkeys(b.name for b in memory)],
+                note='Editable. A card uses only the voltages for its own memory.'))
         pixel_clocks = [binding for binding in document.bindings if binding.key.startswith('pll.source.')]
         if pixel_clocks:
             result.append(RecordTable(
@@ -867,7 +1033,9 @@ def curves(document: EditorDocument) -> list[RecordTable]:
             if voltage or reference:
                 volts.append(RecordCell(None, voltage, i, reference, 'vddc_lookup'))
         if volts:
-            traces.insert(0, TableRow(label + ' ' + section.split('_')[0].upper() + ' stored voltage', volts, voltage=True))
+            rail = section.split('_')[0].upper()
+            traces.insert(0, TableRow(f'{label} {rail} stored voltage', volts, voltage=True, free=True,
+                                      names=_state_voltages(document, rail)))
         note = 'Each point uses its own dependency record. Separate SCLK and MCLK tables have independent indices.'
         if section == 'sclk_dependency':
             note += ' VddInd selects VDDC or VDDGFX at runtime; no physical voltage is inferred. Both candidate lookup tables are listed below.'
@@ -904,12 +1072,14 @@ def curves(document: EditorDocument) -> list[RecordTable]:
         for name, label, scale, voltage in fields:
             points = [RecordCell(None if indexed_clocks else b, lookup[b.key.rsplit('/', 1)[0] + '/' + name], i) for i, b in enumerate(engines) if b.key.rsplit('/', 1)[0] + '/' + name in lookup]
             if points:
-                traces.append(TableRow(label, points, scale, voltage))
+                traces.append(TableRow(label, points, scale, voltage, free=True,
+                                       names=_state_voltages(document, label) if voltage else None))
         if traces:
             sources = clocks + section_fields('states') + section_fields('nonclock')
             sources += context({'MaxEngineClock', 'MaxMemoryClock'})
             voltage_note = '' if any(t.voltage for t in traces) else ' This clock-record layout stores no voltages; see the separate dependency tables.'
             result.insert(0, RecordTable('Core / memory clock records', [], 'Clock record index' if indexed_clocks else 'Core frequency (MHz)', 100, index_x=indexed_clocks, traces=traces, sources=sources, clock_records=indexed_clocks, note='Edit the stored record directly. Required dependency adjustments appear in yellow. Core, memory and available voltages share the same clock record. State indices reference these records; policy maxima are context, not additional operating points. Virtual voltage IDs appear in hexadecimal.' + voltage_note))
+    result[bool(engines):bool(engines)] = _level_tables(document)
     points = [(lookup.get(f'pp/fan/0/T{suffix}'), lookup.get(f'pp/fan/0/PWM{suffix}')) for suffix in ('Min', 'Med', 'High')]
     if all(x and y for x, y in points):
         result.append(RecordTable('Fan temperature / PWM', points, 'Temperature (°C)', 100, 100, fan=True, sources=section_fields('fan'), note='Temperature and fan duty use degrees Celsius and percent.'))

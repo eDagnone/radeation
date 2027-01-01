@@ -89,7 +89,7 @@ The X1800 fan table has eight points. The first temperature is fixed at zero. Ot
 
 ## X1800 and X1900 voltages
 
-These fields select a step in the voltage tables of the BIOS. The BIOS sends the converter code of that step to the voltage converter. All 17 BIOSes of X1800, X1900, X1950 XT and X1950 XTX cards in the test set have them. They have not been checked on real cards. In the Qt editor they are under **Registers**: the PowerPlay states in **PowerPlay**, the memory in **Memory timings** and the boot voltage in **Other fields**.
+These fields select a step in the voltage tables of the BIOS. The BIOS sends the converter code of that step to the voltage converter. All 17 BIOSes of X1800, X1900, X1950 XT and X1950 XTX cards in the test set have them. They have not been checked on real cards. In the Qt editor they are under **Overclocking**.
 
 | Field | Sets | Steps |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 What you can change depends on how the card makes its voltages. The controls of the X1600 to X1950, the regulator levels and the signed cards have not been checked on real cards. Change a voltage in small steps and measure it.
 
-In the Qt editor, the regulator levels and the X1600 pin are under **Registers** > **Other fields**, and the voltages of the signed cards under **Registers** > **PowerPlay**.
+In the Qt editor, all of them are under **Overclocking**. Several PowerPlay states can share one voltage, so a state shows a reference and its voltage, such as `Ref 3 · 1262.5`. Choose another reference in the state, or change the voltage of the reference for all states in the **voltage lookup** table below. The same fields are under **Registers**.
 
 | Cards | Control |
 | --- | --- |
@@ -34,7 +34,8 @@ The fields are `voltage/regulator_levels/<rail>_level_<n>` up to the HD 6970, an
 
 Other BIOSes of the same cards can have another regulator. The fields only appear for the ones in this table.
 
-- The driver and the PowerPlay states still show the old voltage after a change. For example, a state with 1263 mV on an HD 4870 uses whatever level 3 gives.
+- The PowerPlay states store the name of a level, such as 1263 mV, and the driver looks for the pins with that name. It still shows this name after a change. The lookup table lists the names. A state without a reference has a voltage that is not in this list.
+- `ID 0xff01` and `ID 0xff02` stand for a voltage that depends on the leakage of the chip. On the HD 7000 and R9 200 series, the lookup table has them too.
 - Some levels have one value for chips with a certain leakage ID and one for all others. If you do not know the ID, change both.
 - On the HD 7000 and R9 200 series, levels that depend on the leakage of the chip are not here. Use [`voltage/vddc_mv`](vbe7.md) for them.
 - The HD 4890 BIOS does not say what its second regulator supplies. Its fields are `regulator_2_level_<n>`.

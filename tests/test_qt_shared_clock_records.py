@@ -121,7 +121,8 @@ class SharedClockRecordsTests(unittest.TestCase):
                 self.app.processEvents()
                 raw = FieldModel(document, [binding])
                 row, col = next(pos for pos, (b, _) in graph.targets.items() if b is binding)
-                graph.item(row, col).setText(str(float(graph.item(row, col).text()) + 1))
+                # A cell can show a voltage reference, but takes the stored number too.
+                graph.item(row, col).setText(str(binding.value / graph.targets[row, col][1] + 1))
                 changed = binding.value
                 self.assertGreater(changed, before[key])
                 self.assertEqual({b.key for b in document.bindings if b.editable and not b.automatically_changed and b.value != before[b.key]}, {key})

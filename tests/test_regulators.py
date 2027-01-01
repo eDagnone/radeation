@@ -72,6 +72,16 @@ class RegulatorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     document.set_values({next(iter(edits)): 255})
 
+    def test_the_raw_fields_of_the_levels_stay_editable(self) -> None:
+        data = (BIOS / 'HD7870.Sapphire.2048.original.rom').read_bytes()
+        export = engine.export_document(data)
+        for name in ('voltage_level_mv', 'i2c_reg_index', 'i2c_slave_addr', 'gpio_mask_val'):
+            document = EditorDocument(export, rom=data)
+            field = [binding for binding in document.bindings if binding.name == name][-1]
+            with self.subTest(name):
+                document.set_values({field.key: field.value + 1}, adjust=False)
+                self.assertNotEqual(document.build(), data)
+
     def test_cards_without_levels(self) -> None:
         for name in ('RX480.MSI.8192.161128_1.rom', 'ATI Radeon X1600 PRO__X1600PRO.VBI'):
             with self.subTest(name):

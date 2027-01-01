@@ -33,7 +33,7 @@ class LegacyCurvesTests(unittest.TestCase):
     def test_table_edit_and_undo(self):
         window = MainWindow()
         self.assertTrue(window.open_path(next((ROOT / 'bios').glob('*5770*.rom'))))
-        clocks, fan = window.curve_tabs.widget(0).findChildren(CurveTable)
+        clocks, _, fan = window.curve_tabs.widget(0).findChildren(CurveTable)
         self.assertEqual(fan.item(1, 0).text(), 'Temperature (°C)')
         self.assertEqual(clocks.item(1, 1).text(), '850')
         self.assertFalse(clocks.item(1, 2).flags() & Qt.ItemIsEditable)
