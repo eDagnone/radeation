@@ -365,6 +365,19 @@ class OverclockingVoltageTests(unittest.TestCase):
                     document = EditorDocument._from_rom(document.build())
                 document.set_values({'voltage/vddc_mv': 1100})
                 self.assertEqual([label.voltage for label in document.voltage_labels()['VDDC']], [850, 950, 1100, 1256])
+                # Also if the level gets another voltage after that
+                tables = {series.title: CurveTable(document, series) for series in curves(document)}
+                table, cell = self.cell(tables, 'voltage/levels/vddc_2' if reopened else 'pp/clocks/0/VDDC')
+                table.item(*cell).setText('1200')
+                self.type(tables, 0, 1150)
+                self.assertEqual([self.outputs(document)[i] for i in (0, 6)], [1200 if reopened else 1150] * 2)
+
+    def test_the_source_value_in_the_list_brings_its_level_back(self) -> None:
+        document, tables = self.open('Radeon HD 6870 (6738)__kernel-bug-attachment-124081.rom')
+        self.assertEqual(self.type(tables, 3, 1150), 'VDDC-3 · 1150')
+        table, cell = self.cell(tables, 'pp/clocks/3/VDDC')
+        self.assertEqual(self.type(tables, 3, table.names[cell][0][1185].text), 'VDDC-3 · 1185')
+        self.assertFalse([b.key for b, *_ in document.changes() if b.key.startswith('voltage/')])
 
     def test_a_changed_dependency_follows_a_lower_highest_voltage(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
@@ -461,6 +474,7 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.type(tables, 0, 1137)
         table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
         names, _ = table.names[cell]
+        self.assertEqual(names[0xff01].text, 'ID 0xff01')  # Without the voltage that the level has now
         self.assertEqual(self.type(tables, 0, names[0xff01].text), 'ID 0xff01 · ≤ 1219')
         self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.startswith('voltage/')])
 

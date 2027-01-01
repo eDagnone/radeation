@@ -148,24 +148,24 @@ def voltage_patches(data, shape, requested, *, clock_data, normalize: bool = Fal
     for i, path in enumerate(PATHS):
         if path in requested and 0xff01 + i not in aliases:
             raise BiosError('No clock record uses this voltage ID, so its voltage cannot change.')
-    has_boost = any(alias == 0xff02 and clock for alias, clock in clocks)
-    keys = [0xffffffff, 0xffffffff]
-    rows = [lookup + 12 + i * 6 for i in range(data[lookup + 5])] if lookup is not None else []
-    for i in range(2 if boost is not None else 1):
-        for row in rows:
-            key = integer(data, row, 4)
-            if integer(data, row + 4) == old[i] and (i == 0 or key != keys[0]):
-                keys[i] = key
-                break
+    boosts = [clock for alias, clock in clocks if alias == 0xff02]
     # If a number replaced the boost alias, its GPIO lookup entry can have another use.
-    replaced = 0xff02 not in aliases and (any(r['fields']['VDDC']['value'] == 0xff02 for r in shape.clocks()) or any(
-        next((integer(data, row, 4) for row in rows if integer(data, row + 4) >= number), None) == keys[1]
-        for number in aliases if number < 0xff00))
-    couple = boost is not None and not has_boost and not replaced and new[0] != old[0]
+    couple = boost is not None and boosts and not any(boosts) and new[0] != old[0]
     if couple:
         if PATHS[1] in requested and new[1] != new[0]:
             raise BiosError('Boost voltage must equal normal voltage when no boost clock is active')
         new[1] = new[0]
+    keys = [0xffffffff, 0xffffffff]
+    if lookup is not None:
+        rows = [lookup + 12 + i * 6 for i in range(data[lookup + 5])]
+        for i in range(2):
+            if i and boost is None:
+                continue
+            for row in rows:
+                key = integer(data, row, 4)
+                if integer(data, row + 4) == old[i] and (i == 0 or key != keys[0]):
+                    keys[i] = key
+                    break
     patches = []
     for i, at in enumerate((normal, boost)):
         if at is None or (new[i] == old[i] and not (i == 1 and couple)):

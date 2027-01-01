@@ -242,7 +242,8 @@ class CurveTable(QTableWidget):
                     raise ValueError(f'{problem}\n\n{reason}' if reason and reason != problem else problem)
             if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):
                 self.pll_change_needed.emit(int(raw))
-            elif check and (not text or raw != binding.value and (raw >= 0xff00 or raw == binding.original and not named)):
+            elif check and (not text or raw != binding.value and (
+                    raw >= 0xff00 or raw == binding.original and not (named and '→' not in names[raw].text))):
                 self.document.set_values(restore(self.document, binding, int(raw)))
             else:
                 self.document.set_values({binding.key: int(raw)})

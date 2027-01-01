@@ -1110,6 +1110,10 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                 shown = shown._replace(text=f'{shown.text} (video {output})')
                 notes.append(f"During video playback, the driver uses the voltage of {voltage.source or 'this record'}.")
             result[binding.value] = shown._replace(problem=stored.problem if stored else '', note=' '.join(notes) or shown.note)
+        for value, field in fields.items():
+            # A number took the level of this ID. To choose the ID brings the level back.
+            if index is not None and voltages and value != binding.value and all(row.leakage_id != value for row in rows):
+                result[value] = CellName(f'ID {value:#x}', original=field.original)
         if index is not None and not document.uses_voltage(index):
             result = {value: found._replace(note='The Linux driver does not use the voltage of this record.') for value, found in result.items()}
         return result
