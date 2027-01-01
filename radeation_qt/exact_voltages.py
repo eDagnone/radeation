@@ -5,7 +5,7 @@ functions propose edits and then compare what the driver selects before and afte
 """
 from collections.abc import Mapping
 
-from radeation_cli.atombios.regulators import Level, formula_matches, labels, select
+from radeation_cli.atombios.regulators import Level, formula_matches, select
 from radeation_cli.binary import Image
 
 from .document import EditorDocument, FieldBinding
@@ -61,7 +61,7 @@ def _edits(document: EditorDocument, names: Names, new: Names, levels: dict[str,
     """Return all edits for new codes of the levels, new names and new voltages of clock records."""
     edits = voltages | levels | (_rename(_name_fields(document), names, new) if new != names else {})
     linked = document._linked_voltages(voltages)
-    stock, top, limit = _names(labels(Image(document.original_rom, strict=False))), names[-1][0], new[-1][0]
+    stock, top, limit = _names(document.source_labels), names[-1][0], new[-1][0]
     for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
         for row in document._pp_records(section):
             voltage = row['Voltage']
@@ -127,8 +127,7 @@ def _has_levels(document: EditorDocument, binding: FieldBinding) -> bool:
 def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict[str, int]:
     """Return the edits that put an ID or the source value into a field, with the levels that an exact voltage took from it."""
     plain = {binding.key: value}
-    stock_rows = labels(Image(document.original_rom, strict=False))
-    stock, names = _names(stock_rows), _names(document.voltage_labels())
+    stock, names = _names(document.source_labels), _names(document.voltage_labels())
     if not _has_levels(document, binding):
         if (binding.key.startswith('pp/vddc_') and binding.name == 'Voltage' and value < 0xff00 and names and select(names, value) is None
                 and select(stock, value) is not None):
@@ -137,7 +136,7 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
     if value < 0xff00:
         needed = {select(stock, value)}
     else:
-        needed = {label.number for label in stock_rows['VDDC'] if label.leakage_id == value}
+        needed = {label.number for label in document.source_labels['VDDC'] if label.leakage_id == value}
         lowest = max((record['VDDC'].original for record in document._pp_records('clocks') if record['VDDC'].original < 0xff00), default=0)
         needed = needed or {number for name, number in stock if name > lowest}
     registers = _registers(document)

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QStyleOptionViewItem
 
 from radeation_cli.atombios.regulators import labels, levels
 from radeation_cli.binary import Image
+from radeation_cli.engine import export_document
 from radeation_qt.curve_table import CurveTable
 from radeation_qt.document import EditorDocument, curves
 from radeation_qt.exact_voltages import exact_voltage
@@ -143,8 +144,8 @@ class OverclockingVoltageTests(unittest.TestCase):
                 self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.endswith(('Voltage', 'VDDC', 'Vdd'))])
 
     def test_numbers_that_do_not_give_a_fixed_voltage_are_rejected(self) -> None:
-        for name, number in (('HD5870.Asus.1024.090914.rom', 1050), ('HD7770.Asus.2048.130410.rom', 900),
-                             ('HD7870.Sapphire.2048.original.rom', 899), ('HD6970.ATI.2048.101124.rom', 1176),
+        for name, number in (('HD7770.Asus.2048.130410.rom', 900),
+                             ('HD7870.Sapphire.2048.original.rom', 899), ('HD6970.ATI.2048.101124.rom', 1190),
                              ('HD6970.ATI.2048.101124.rom', 950),
                              ('HD7970.XFX.3072.120715.rom', 1176),
                              ('R9280X.Sapphire.3072.140727.rom', 850)):
@@ -155,42 +156,64 @@ class OverclockingVoltageTests(unittest.TestCase):
                 warning.assert_called_once()
                 self.assertFalse(document.changes())
 
-    def outputs(self, document: EditorDocument) -> list[float | str]:
-        """Return the regulator output in mV that the Linux driver selects for each clock record in the built BIOS."""
+    def outputs(self, document: EditorDocument) -> dict[int, float | str]:
+        """Return the regulator output in mV that the Linux driver selects for each clock record whose voltage it uses.
+
+        This reads the built BIOS and does not use the calculation of the editor.
+        """
         rom = document.build()
-        image, document = Image(rom, strict=False), EditorDocument._from_rom(rom)
-        codes = {}
+        image, codes = Image(rom, strict=False), {}
         for level in levels(image):
             if level.rail == 'VDDC':
                 codes.setdefault(level.number, set()).add(level.voltages[rom[level.offset]])
-        records, rows = document._pp_records('clocks'), labels(image)['VDDC']
-        fastest = [items[-1] for performance, items in document._levels_of_states() if performance and items][-1]
-        result = []
-        for record in records:
-            voltage = max([record['VDDC'].value, *((floor or records[fastest]['VDDC']).value
-                                                   for floor in document._dependencies(record, {}))])
-            row = next((row for row in rows if voltage <= row.voltage), None)
-            self.assertTrue(row or voltage >= 0xff00)
-            result.append('ID' if voltage >= 0xff00 or row.leakage_id or len(codes[row.number]) > 1 else min(codes[row.number]))
+        sections = {name: [{key: entry['value'] for key, entry in record['fields'].items()} for record in shape['records']]
+                    for name, shape in export_document(rom)['powerplay']['sections'].items()}
+        records, highest = sections['clocks'], {row.leakage_id: row.voltage for row in labels(image)['VDDC'] if row.leakage_id}
+        states = []
+        for state in sections['states']:
+            kind = sections['nonclock'][state['NonClockInfoIndex']]
+            states.append((kind['Classification'], kind.get('Classification2', 0),
+                           [value for key, value in state.items() if key.startswith('ClockInfoIndex')]))
+        limit = [items[-1] for first, _, items in states if first & 7 == 5][-1]
+        tables = [(clock, sections[name]) for name, clock in (('vddc_sclk_dependency', 'EngineClock'), ('vddc_mclk_dependency', 'MemoryClock'))
+                  if sections.get(name)]
+        result = {}
+        for first, second, items in states:
+            if first & 8:  # The driver uses the startup voltage.
+                continue
+            lower = []
+            for index in items:
+                voltages = [records[index]['VDDC']]
+                if tables and not second & 2:
+                    lower.append(voltages[0])
+                    voltages += lower
+                    for clock, rows in tables:
+                        floor = next((row['Voltage'] for row in rows if records[index][clock] <= row['Clock']), 0xffff)
+                        voltages.append(min(floor, records[limit]['VDDC']) if floor < 0xff00 or floor == 0xffff else floor)
+                voltage = max(voltages, key=lambda value: (highest.get(value, value), value < 0xff00))
+                row = next((row for row in labels(image)['VDDC'] if voltage <= row.voltage), None)
+                self.assertTrue(row or voltage >= 0xff00)
+                output = 'ID' if voltage >= 0xff00 or row.leakage_id or len(codes[row.number]) > 1 else min(codes[row.number])
+                result[index] = output if result.get(index, output) == output else 'several'
         return result
 
     def test_a_state_gets_the_voltage_that_it_asks_for(self) -> None:
         for name, steps, expected in (
                 ('ATI Radeon HD 4850__RV770_gainward.rom', [(1, 1180)], {1: 1175}),
-                ('ATI Radeon HD 5770__Juniper_Powercolor.rom', [(0, 1250)], {0: 1250}),
+                ('ATI Radeon HD 5770__Juniper_Powercolor.rom', [(3, 1250)], {3: 1250}),
                 ('HD5870.Asus.1024.090914.rom', [(0, 1250)], {0: 1250}),
-                # Both clock records had an ID, so the first edit cannot take its level yet.
-                ('HD6970.ATI.2048.101124.rom', [(0, 1100), (3, 1100)], {0: 1100, 3: 1100}),
-                ('HD7770.Asus.2048.130410.rom', [(0, 1155), (4, 1000)], {0: 1155, 1: 1155, 4: 1000}),
+                # Both clock records had an ID, so the first edit cannot take its level yet. The regulator has steps of 10 mV.
+                ('HD6970.ATI.2048.101124.rom', [(0, 1100), (3, 1100), (0, 1100)], {0: 1095, 3: 1095}),
+                ('HD7770.Asus.2048.130410.rom', [(0, 1155), (3, 850)], {0: 1155, 3: 850}),
                 ('HD7870.Sapphire.2048.original.rom', [(0, 1137), (2, 950), (3, 950), (1, 850)], {0: 1137.5, 1: 850, 2: 950, 3: 950}),
                 ('R9280X.Sapphire.3072.140727.rom', [(0, 1200), (6, 1100), (4, 900)], {0: 1200, 4: 900, 6: 1100})):
             with self.subTest(name):
                 document, tables = self.open(name)
-                wanted = dict(enumerate(self.outputs(document))) | expected
+                wanted = self.outputs(document) | expected
                 for index, number in steps:
                     table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
                     table.item(*cell).setText(str(number))
-                self.assertEqual(dict(enumerate(self.outputs(document))), wanted)
+                self.assertEqual(self.outputs(document), wanted)
                 for index, voltage in expected.items():
                     if index in dict(steps):
                         table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
@@ -215,11 +238,66 @@ class OverclockingVoltageTests(unittest.TestCase):
                         found = self.outputs(document)
                         document.undo()
                         self.assertLessEqual(abs(found[index] - number), 6.25)
-                        for other, before, now in zip(range(len(stock)), stock, found):
+                        for other, before in stock.items():
                             if other != index and before != 'ID':
-                                self.assertEqual(now, before)
+                                self.assertEqual(found[other], before)
                         exact += 1
         self.assertGreaterEqual(exact, 20)
+
+    def type(self, tables: dict[str, CurveTable], index: int, text: object) -> str:
+        table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
+        table.item(*cell).setText(str(text))
+        return table.item(*cell).text()
+
+    def test_the_bytes_of_an_exact_voltage(self) -> None:
+        # The codes are 306.25 + 6.25 * 133 = 1137.5 mV and 600 + 5 * 111 = 1155 mV. The byte after them was part of an ID marker.
+        for name, number, expected in (
+                ('HD7870.Sapphire.2048.original.rom', 1137, {46: (0, 133), 47: (17, 0), 88: (1219 & 255, 1137 & 255)}),
+                ('HD7770.Asus.2048.130410.rom', 1155, {30: (0, 111), 31: (17, 0), 72: (1200 & 255, 1155 & 255)})):
+            with self.subTest(name):
+                document, tables = self.open(name)
+                self.type(tables, 0, number)
+                source, output = document.original_rom, document.build()
+                table = next(item for item in Image(source, strict=False).tables if (item['kind'], item['index']) == ('data', 32))
+                changes = {i: (source[table['offset'] + i], output[table['offset'] + i]) for i in range(table['size'])}
+                self.assertEqual({i: change for i, change in changes.items() if change[0] != change[1]}, expected)
+
+    def test_an_equal_number_in_another_state_stays(self) -> None:
+        document, tables = self.open('HD6970.ATI.2048.101124.rom')
+        self.assertEqual(self.type(tables, 0, 1100), '1100 → VDDC-2 · 1150')
+        self.assertEqual(self.type(tables, 3, 1100), 'VDDC-3 · 1095')
+        self.assertEqual(self.outputs(document)[0], 1150)
+        table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
+        self.assertIn('Enter the number again', table.item(*cell).toolTip())
+
+    def test_a_cleared_cell_gets_a_voltage_that_the_card_has(self) -> None:
+        document, tables = self.open('ATI Radeon HD 5770__Juniper_Powercolor.rom')
+        self.assertEqual(self.type(tables, 3, 1350), 'VDDC-2 · 1350')
+        document = EditorDocument._from_rom(document.build())
+        tables = {series.title: CurveTable(document, series) for series in curves(document)}
+        self.assertEqual(self.type(tables, 3, 1300), 'VDDC-2 · 1300')
+        self.assertEqual(self.type(tables, 3, ''), 'VDDC-2 · 1350')
+        self.assertFalse(document.changes() and [b.key for b, *_ in document.changes() if b.key.startswith('voltage/')])
+
+    def test_a_cleared_cell_keeps_levels_that_were_changed_by_hand(self) -> None:
+        document, tables = self.open('HD6970.ATI.2048.101124.rom')
+        level = 'voltage/regulator_levels/vddc_level_2'
+        table, cell = self.cell(tables, level)
+        table.item(*cell).setText('1050')
+        changed = document.by_key[level].value
+        self.assertEqual(self.type(tables, 0, 1000), 'VDDC-0 · 1000')
+        self.type(tables, 0, '')
+        self.assertEqual(document.by_key[level].value, changed)
+
+    def test_dependency_tables_follow_a_lower_highest_voltage(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        self.type(tables, 0, 1137)
+        document = EditorDocument._from_rom(document.build())
+        tables = {series.title: CurveTable(document, series) for series in curves(document)}
+        keys = [f'pp/vddc_{clock}_dependency/3/Voltage' for clock in ('sclk', 'mclk')]
+        for text, expected in ((1075, 1075), ('', 1137)):
+            self.type(tables, 0, text)
+            self.assertEqual([document.by_key[key].value for key in keys], [expected] * 2)
 
     def test_an_id_brings_its_level_back(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
@@ -233,7 +311,7 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual(table.item(*cell).text(), 'ID 0xff01 · ≤ 1219')
         self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.startswith('voltage/') or binding.name == 'Voltage'])
         document, tables = self.open('HD6970.ATI.2048.101124.rom')
-        for index in (0, 3):
+        for index in (0, 3, 0):
             table, cell = self.cell(tables, f'pp/clocks/{index}/VDDC')
             table.item(*cell).setText('1100')
         with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:

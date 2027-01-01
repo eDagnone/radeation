@@ -75,9 +75,11 @@ Type any voltage from 800 to 1400 mV into the VDDC of a clock record. If the reg
 2. It writes the code of the nearest voltage that the chip can give. `1137` becomes 1137.5 mV on the HD 7870.
 3. It gives the level the same name, so the driver knows the real voltage. The rows with the names stay in rising order.
 
-Undo takes all of it back at once. To return to an ID, choose it from the list or clear the cell.
+The edit never changes the voltage that the driver uses for another clock record, except one that takes its voltage from this record. If the highest voltage falls, higher numbers in the dependency tables follow.
 
-The chip has only four levels, so a card can have at most four core voltages. The level for the startup voltage never changes. The cell shows `1000 → VDDC-0 · 1100` if no level is free, and its tooltip has the reason. Clock records with the same number share a level. If several records have an ID, replace all of them.
+Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level, but not levels that you changed in the lookup table.
+
+The chip has only four levels, so a card can have at most four core voltages. The level for the startup voltage never changes. The cell shows `1000 → VDDC-0 · 1100` if no level is free, and its tooltip has the reason. Clock records with the same voltage can share a level. If several records have an ID, replace all of them, then enter the number again in those that still show `→`.
 
 | Cards | Steps | Limits |
 | --- | --- | --- |

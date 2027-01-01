@@ -263,7 +263,6 @@ class EditorDocument:
         self.undo_stack = []
         self.redo_stack = []
         self.reference_colors = {}  # By voltage reference, so that all tables use the same color
-        self._levels = None
         self._chip_levels = None
         self.exact_codes = {}  # Of the levels that the editor set to the voltage of a clock record
         self._labels = None  # With the edits that they follow from
@@ -519,27 +518,36 @@ class EditorDocument:
     def changes(self) -> list[tuple[FieldBinding, object, object]]:
         return [(b, b.original, b.value) for b in self.bindings if self._values[b.key] != b.original]
 
+    @cached_property
+    def _level_fields(self) -> list[tuple[Level, FieldBinding]]:
+        bindings = [b for b in self.bindings if b.key.startswith(LEVEL_PREFIXES)]
+        return list(zip(levels(Image(self.original_rom, strict=False)), bindings)) if bindings else []
+
     def voltage_levels(self) -> list[tuple[Level, FieldBinding]]:
         """Return the regulator levels with their fields."""
-        bindings = [b for b in self.bindings if b.key.startswith(LEVEL_PREFIXES)]
-        if bindings and self._levels is None:
-            self._levels = levels(Image(self.original_rom, strict=False))
-        return list(zip(self._levels or [], bindings))
+        return self._level_fields
 
     def voltage_labels(self) -> dict[str, list[Label]]:
         """Return the voltages that PowerPlay states can ask for in the edited BIOS, by rail."""
-        edits = {b.key: b.value for b in self.bindings if b.key.startswith('voltage/') and b.value != b.original
-                 and not b.key.startswith(LEVEL_PREFIXES)}
+        edits = {b.key: b.value for b in self._label_fields if b.value != b.original}
         if self._labels is None or self._labels[0] != edits:
             self._labels = edits, labels(Image(self.build() if edits else self.original_rom, strict=False))
         return self._labels[1]
+
+    @cached_property
+    def _label_fields(self) -> list[FieldBinding]:
+        return [b for b in self.bindings if b.key.startswith('voltage/') and not b.key.startswith(LEVEL_PREFIXES)]
+
+    @cached_property
+    def source_labels(self) -> dict[str, list[Label]]:
+        return labels(Image(self.original_rom, strict=False))
 
     def replaced_levels(self) -> list[tuple[Level, FieldBinding]]:
         """Return the levels that depend on the chip in the source BIOS. Their fields hold no voltage until an edit sets one."""
         if self._chip_levels is None:
             places = {b.entry['offset']: b for b in self.bindings if b.name == 'i2c_reg_data'}
             self._chip_levels = [(label.register, places[label.register.offset])
-                                 for items in labels(Image(self.original_rom, strict=False)).values()
+                                 for items in self.source_labels.values()
                                  for label in items if label.register and label.register.offset in places]
         return self._chip_levels
 
