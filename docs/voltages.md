@@ -91,7 +91,7 @@ Type any voltage from 800 to 1400 mV into the VDDC of a clock record. If the reg
 
 The editor does not change the voltage of another clock record to make room. The driver itself can still [raise or lower other levels](#voltages-that-the-driver-changes) of the same state, which the table shows. If the highest voltage falls, higher numbers in the dependency tables follow.
 
-Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level, but not levels that you changed in the lookup table.
+Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level, but not levels that you changed in the lookup table. On the HD 4850 to HD 4890, it does not restore the level after you open a saved project or ROM. Change it in the lookup table.
 
 The chip has only four levels, so a card can have at most four core voltages. The level for the startup voltage never changes. The cell shows `1000 → VDDC-0 · 1100` if no level is free, and its tooltip has the reason. Clock records with the same voltage can share a level. If several records have an ID, replace all of them, then enter the number again in those that still show `→`.
 
