@@ -34,7 +34,8 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}, video: bool = Tr
     hd7000 = powerplay['table']['format_revision'] == 6
 
     def rows(name: str) -> list[tuple[int, int]]:
-        return [(row['Clock'], ids.get(row['Voltage'], row['Voltage'])) for row in sections.get(name, [])]
+        # si_dpm.c replaces the IDs before it reads these tables, which has no effect.
+        return [(row['Clock'], row['Voltage'] if hd7000 else ids.get(row['Voltage'], row['Voltage'])) for row in sections.get(name, [])]
 
     core, memory, memory_vddci = (rows(name) for name in ('vddc_sclk_dependency', 'vddc_mclk_dependency', 'vddci_mclk_dependency'))
     records = [[record['EngineClock'], record['MemoryClock'], ids.get(record['VDDC'], record['VDDC']), record.get('VDDCI', 0)]

@@ -450,9 +450,14 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual(self.values(states, 'VDDC (mV)')[1:3], ['1050 → 950', '950 (video ≤ 1175)'])
         document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
         table, cell = self.cell(tables, 'pp/clocks/6/VDDC')
-        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 · ≤ 1200')
+        # The driver does not replace the ID in the dependency table, so the record gets the voltage of the fastest state.
+        for voltage in (1200, 1100):
+            document.set_values({'voltage/vddc_mv': voltage})
+            self.assertEqual(self.driver_voltages(document)[6], {1175})
+            self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → ID 0xff02 · ≤ 1256')
         document.set_values({'pp/clocks/0/VDDC': 950})
-        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950 (video ≤ 1200)')
+        self.assertEqual(self.driver_voltages(document)[6], {950})
+        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950')
         table.item(*cell).setText('ID 0xff01')  # The list and the cell still accept the ID.
         self.assertEqual(document.by_key['pp/clocks/6/VDDC'].value, 0xff01)
 
@@ -498,12 +503,12 @@ class OverclockingVoltageTests(unittest.TestCase):
             self.assertIn('The highest VDDC of this card is 1175 mV', warning.call_args[0][2])
 
     def test_a_record_of_several_states_shows_all_voltages(self) -> None:
-        document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
-        document.set_values({'pp/clocks/0/VDDC': 950, 'voltage/vddc_mv': 1150})
-        self.assertEqual(self.driver_voltages(document)[6], {950, 1170})
-        table, cell = self.cell(tables, 'pp/clocks/6/VDDC')
-        self.assertEqual(table.item(*cell).text(), 'ID 0xff01 → VDDC-3 · 950 (video 1150)')
-        self.assertIn('During video playback, the driver uses the voltage of this record.', table.item(*cell).toolTip())
+        document, tables = self.open('HD7970.XFX.3072.120715.rom')
+        document.set_values({'voltage/vddc_mv': 1125})
+        self.assertEqual(self.driver_voltages(document)[2], {950, 1170})
+        table, cell = self.cell(tables, 'pp/clocks/2/VDDC')
+        self.assertEqual(table.item(*cell).text(), '950 (video 1125)')
+        self.assertIn('During video playback, the driver uses the voltage of clock record 0', table.item(*cell).toolTip())
 
     def test_what_an_id_gives_follows_from_the_bytes(self) -> None:
         document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
@@ -516,6 +521,9 @@ class OverclockingVoltageTests(unittest.TestCase):
             tables = {series.title: CurveTable(document, series) for series in curves(document)}
             self.assertEqual(self.values(tables['Core / memory clock records'], 'VDDC (mV)')[0], 'ID 0xff01 · 1156.25')
             self.assertEqual(self.values(tables['VDDC voltage lookup'], 'Regulator output (mV)')[3], '1154 → 1156.25')
+        # A regulator level with the name of the ID comes first and has its own voltage.
+        document.set_values({'voltage/vddc_mv': 900, 'voltage/levels/vddc_2': 127})
+        self.assertEqual(self.values(tables['Core / memory clock records'], 'VDDC (mV)')[0], 'ID 0xff01 · 1100')
         document, tables = self.open('HD7970.XFX.3072.120715.rom')
         table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
         table.item(*cell).setText('1100')
