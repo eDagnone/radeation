@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QHeaderView, QMessageBox, QStyledItemD
 
 from .clock_context import clock_record_labels
 from .document import AVFS_WARNING, CellName
+from .exact_voltages import exact_voltage, restore_id
 from .memory_pll import needs_pll_change
 
 
@@ -145,6 +146,8 @@ class CurveTable(QTableWidget):
                        + (reason or 'Editable'))
                 if name and name.note:
                     tip += f'\n{name.note}'
+                    if '→' in name.text and (why := exact_voltage(self.document, b, b.value)[1]):
+                        tip += f'\nThe editor did not set a level to {b.value} mV. {why}'
                 if virtual and not reason:
                     tip += '\nThe driver sets this voltage for each chip. Enter a number in mV to use the same voltage for all.'
                     if b.key.startswith('pp/vddc_lookup/'):
@@ -215,14 +218,20 @@ class CurveTable(QTableWidget):
                 raw = Decimal(text) * scale if text else binding.original
             if raw != int(raw):
                 raise ValueError('Too many decimal places for this BIOS field.')
+            edits, reason = exact_voltage(self.document, binding, int(raw)) if text and not named else (None, '')
+            if edits:
+                self.document.set_values(edits, 'Voltage')
+                return self.refresh()
             check = self.checks[item.row(), item.column()]
             if check and raw not in (binding.value, binding.original):
                 name = check(replace(binding, entry=dict(binding.entry, value=int(raw)), preview_values=None)).get(int(raw))
                 problem = name.problem if name and not named else ''
                 if problem := problem or self.document.voltage_problem(binding, int(raw)):
-                    raise ValueError(problem)
+                    raise ValueError(f'{problem}\n\n{reason}' if reason and reason != problem else problem)
             if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):
                 self.pll_change_needed.emit(int(raw))
+            elif raw >= 0xff00 and binding.value < 0xff00:
+                self.document.set_values(restore_id(self.document, binding, int(raw)))
             else:
                 self.document.set_values({binding.key: int(raw)})
         except Exception as error:
