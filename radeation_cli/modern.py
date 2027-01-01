@@ -2,7 +2,7 @@
 
 Layouts follow Linux v6.18 drivers/gpu/drm/amd/include/atomfirmware.h.
 Signed firmware and flash-container redundancy are preserved without editing.
-Everything is read-only except the Navi 10 fields selected by modern_edit.
+Everything is read-only except the fields selected by modern_edit.
 """
 import base64
 import binascii

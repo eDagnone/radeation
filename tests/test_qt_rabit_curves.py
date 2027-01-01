@@ -19,7 +19,7 @@ from radeation_qt.document import EditorDocument
 ROOT = Path(__file__).resolve().parents[1]
 CASES = (
     ('X1800XT.PowerColor.256.051123.rom', 'PowerPlay clock states',
-     [[600, 625], [700, 750]], 'powerplay.0.sclk'),
+     [[600, 625], [700, 750], [1250, 1350]], 'powerplay.0.sclk'),
     ('X550.RV370.256.050809.rom', 'Boot clocks', [[400], [250]], 'boot.sclk'),
     ('R9700.R300.021024.rom', 'Boot clocks', [[276.75], [270]], 'boot.sclk'),
 )

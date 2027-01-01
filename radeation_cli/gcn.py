@@ -46,7 +46,7 @@ def pci_images(data: bytes | bytearray) -> list[dict[str, int | bool]]:
 
 def export_document(data: bytes) -> dict:
     from . import gcn_commands, gcn_tables, gcn_vram, memory_channels, shader_limits
-    from .atombios import command_fields as atom_command_fields
+    from .atombios import command_fields as atom_command_fields, regulators
     if not supports(data):
         raise BiosError('Unsupported GCN PowerPlay/VRAM table revisions')
     image = Image(data)
@@ -65,6 +65,7 @@ def export_document(data: bytes) -> dict:
     fields = Fields(data)
     gcn_tables.parse(image, fields)
     vbe7.append_fields(data, fields)
+    regulators.append_gcn(image, fields)
     gcn_vram.parse(image, fields)
     memory_channels.append_fields(image, fields)
     shader_limits.append_fields(image, fields)
@@ -230,10 +231,18 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     else:
         output = checksum(result, baseline['pci_images'])
     refreshed = export_document(output)
+    from .atombios import regulators
+    # The regulator levels follow from the raw fields of the same table, so edits to these can add or remove levels.
+    # The VBE7 voltages disappear when no clock record uses their IDs.
+    paths = [{field['path'] for field in document['fields']} for document in (baseline, refreshed)]
+    optional = (paths[0] ^ paths[1]) & set(vbe7.PATHS)
+    old_fields, new_fields = ([field for field in document['fields']
+                               if not field['path'].startswith(regulators.PREFIX) and field['path'] not in optional]
+                              for document in (baseline, refreshed))
     from .gcn_tables import validate_edits
-    validate_edits(baseline['fields'], refreshed['fields'])
+    validate_edits(old_fields, new_fields)
     from .atombios.command_fields import constrain_fields
-    changed = [pair for pair in zip(baseline['fields'], refreshed['fields']) if pair[0] != pair[1]]
+    changed = [pair for pair in zip(old_fields, new_fields) if pair[0] != pair[1]]
     constraints = [dict(original) for original, _ in changed]
     constrain_fields(output, constraints)
     for (original, field), constraint in zip(changed, constraints):
@@ -245,7 +254,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     expected_images = baseline['pci_images']
     if save_mode == 'vbe7' and result[expected_images[0]['pcir'] + 21] & 128:
         expected_images = [dict(expected_images[0], last=True)]
-    if (len(baseline['fields']) != len(refreshed['fields']) or before != after
+    if (len(old_fields) != len(new_fields) or before != after
             or expected_images != refreshed['pci_images']):
         raise BiosError('Edits change the discovered BIOS layout')
     return output

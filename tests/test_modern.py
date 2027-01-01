@@ -23,7 +23,7 @@ class ModernBiosTests(unittest.TestCase):
             with self.subTest(name=name):
                 data=self.data[name]
                 self.assertEqual(doc['format'],modern.SCHEMA)
-                self.assertEqual(doc['read_only'],name!=NAMES[1])
+                self.assertEqual(doc['read_only'],name in NAMES[3:])
                 self.assertEqual(engine.import_document(doc),data)
                 self.assertEqual(any(f['editable'] for f in doc['fields']),not doc['read_only'])
                 self.assertTrue(all(f.get('description') for f in doc['fields']))

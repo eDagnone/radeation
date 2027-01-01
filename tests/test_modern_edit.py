@@ -1,11 +1,14 @@
-"""Navi 10 write support: narrow scope, exact bytes and rejected contradictions."""
+"""Write support of signed cards: narrow scope, exact bytes and rejected contradictions."""
+import contextlib
 import copy
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from radeation_cli import engine, modern
+from radeation_cli.__main__ import main
 from radeation_cli.binary import BiosError
 from radeation_qt.document import EditorDocument
 
@@ -59,9 +62,9 @@ class ModernEditTests(unittest.TestCase):
         self.assertEqual((int.from_bytes(raw, 'little') ^ int.from_bytes(encoded, 'little')) & ~mask, 0)
         return self.data[:start] + encoded + self.data[end:]
 
-    def test_writable_scope_excludes_structure_voltages_masks_and_thermal_limits(self) -> None:
-        for name in ('Version', 'FeaturesToRun/0', 'MaxVoltageGfx', 'MinVoltageSoc', 'MemMvddVoltage/3',
-                     'ThotspotLimit', 'qAvfsGb/0/a', 'FreqTableGfx/2'):
+    def test_writable_scope_excludes_structure_masks_and_thermal_limits(self) -> None:
+        for name in ('Version', 'FeaturesToRun/0', 'UlvVoltageOffsetGfx', 'ThotspotLimit',
+                     'qAvfsGb/0/a', 'FreqTableGfx/2'):
             path = self.policy + name
             with self.subTest(name=name):
                 self.assertFalse(self.fields[path]['editable'])
@@ -84,7 +87,8 @@ class ModernEditTests(unittest.TestCase):
         for values in ({'SocketPowerLimitAc/0': 0}, {'SocketPowerLimitAc/0': 65536}, {'SocketPowerLimitAc/0': -1},
                        {'SocketPowerLimitAc/0': '200'}, {'FanPwmMin': 101}, {'FanZeroRpmEnable': 2},
                        {'FreqTableGfx/0': 2200}, {'FreqTableUclk/2': 900}, {'FanStopTemp': 61},
-                       {'FanMaximumRpm': 2000}):
+                       {'FanMaximumRpm': 2000}, {'MaxVoltageGfx': 6201}, {'MaxVoltageGfx': 2999},
+                       {'MemMvddVoltage/3': 0}):
             with self.subTest(values=values), self.assertRaises(BiosError):
                 self.write({self.policy + name: value for name, value in values.items()})
 
@@ -116,6 +120,33 @@ class ModernEditTests(unittest.TestCase):
             with self.subTest(offset=at):
                 self.assertEqual(any(p.startswith(STRAPS) for p in writable), straps)
                 self.assertFalse(any(p.startswith('powerplay/') for p in writable))
+
+    def test_voltages_change_only_their_bytes_in_the_table_for_the_driver(self) -> None:
+        for name, suffix, stock, count in (('RX5700XT.Dicasver.8192.230213.rom', 'MaxVoltageGfx', 4800, 12),
+                                           ('RX6700XT.Biostar.12288.210125.rom', 'MaxVoltageGfx', 4800, 12),
+                                           ('RXVega64.AMD.8192.170320.rom', 'VddcLookupTable/entries/7/usVdd', 1200, 10)):
+            data = (ROOT / 'bios' / name).read_bytes()
+            document = engine.export_document(data)
+            voltages = [f for f in document['fields'] if f['editable'] and f.get('unit') in ('mV', '0.25 mV')
+                        and 'overdrive_table' not in f['path']]
+            field = next(f for f in voltages if f['path'].endswith(suffix))
+            self.assertEqual((field['value'], len(voltages)), (stock, count), name)
+            field['value'] -= 100
+            output = engine.import_document(document)
+            expected = bytearray(data)
+            expected[field['offset']:field['offset'] + 2] = (stock - 100).to_bytes(2, 'little')
+            expected[0x21] = output[0x21]
+            self.assertEqual(output, bytes(expected), name)
+            with tempfile.TemporaryDirectory() as folder:
+                tables = []
+                for rom in (data, output):
+                    path, table = Path(folder) / 'card.rom', Path(folder) / 'pp_table.bin'
+                    path.write_bytes(rom)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertFalse(main(['extract-table', str(path), 'data', '15', str(table), '--force']))
+                    tables.append(table.read_bytes())
+            self.assertEqual(int.from_bytes(tables[1][:2], 'little'), len(tables[1]))
+            self.assertIn(len([i for i, (a, b) in enumerate(zip(*tables)) if a != b]), (1, 2), name)
 
     def test_editor_saves_reopens_and_undoes_edits(self) -> None:
         document = EditorDocument.load(SOURCE)

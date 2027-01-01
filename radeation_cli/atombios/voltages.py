@@ -2,6 +2,7 @@
 
 A voltage table has a header with the base voltage in 50 mV, the number of steps, the bytes per step, the step in mV and
 the I2C address and register. One converter code for each step follows. SetVoltage takes the table and the step.
+X1600 cards only have a pin that could select the core voltage.
 """
 from collections.abc import Callable
 import re
@@ -18,6 +19,9 @@ _BOOT_CORE = re.compile(rb'\x02\x05\x02\x01\x06(.)\x00\x52\x43', re.DOTALL)
 _BOOT_MEMORY = bytes.fromhex('020d020202 02a20200 5243 020d020302 02aa0200 5243')
 _IF_VENDOR = re.compile(rb'\x3e\x25\x00(.)\x44(..)', re.DOTALL)
 _RETURN_STEPS = re.compile(rb'\x02\x0d\x00(..)', re.DOTALL)
+# ASIC_Init of X1600 cards makes GPIO 15 an output (registers 0x66 and 0x68) and sets its level in bit 15 of 0x67.
+_BOOT_PIN = re.compile(rb'\x0d\x0d\x67\x00\x00([\x03\x83])\x0d\x0d\x66\x00\x00\x83\x0d\x0d\x68\x00\x00\x80'
+                       rb'|\x0d\x65\x66\x00\x83\x0d\x65\x68\x00\x83\x0d\x65\x67\x00([\x00\x80])')
 
 
 def voltage_steps(image: Image, index: int) -> list[tuple[int, int | None]]:
@@ -46,7 +50,27 @@ def _limit(field: dict, steps: list[tuple[int, int | None]], lowest: int = 0) ->
     field['allowed_values'] = [choice['value'] for choice in field['choices']]
 
 
+def _add_pin(image: Image, add: Callable[..., dict]) -> None:
+    """Add the level that ASIC_Init of X1600 cards gives GPIO 15."""
+    try:
+        start = image.table('command', 0)
+    except BiosError:
+        return
+    found = list(_BOOT_PIN.finditer(image.span(start['offset'], start['size'])))
+    if len(found) != 1:
+        return
+    field = add('boot.voltage_pin', 'Boot voltage', 'Possible core voltage pin (GPIO 15)',
+                start['offset'] + found[0].start(found[0].lastindex), 1,
+                description='Level of GPIO 15 when the card starts. Mobility Radeon BIOSes select the lower core voltage '
+                            'with a high level on this pin. It is not confirmed that X1600 cards do too, so a low level '
+                            'may raise the voltage or do nothing. Measure it on the card.')
+    field['choices'] = [dict(value=field['value'] | 0x80, label='High'), dict(value=field['value'] & 0x7f, label='Low')]
+    field['allowed_values'] = [choice['value'] for choice in field['choices']]
+
+
 def add_fields(image: Image, device_class: int | None, add: Callable[..., dict]) -> None:
+    if device_class == 12:
+        _add_pin(image, add)
     if device_class not in _CLASSES:
         return
     try:
