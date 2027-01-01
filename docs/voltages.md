@@ -45,6 +45,7 @@ On the HD 6000 to R9 280X, the Linux driver compares the clock records of a stat
 - **HD 6000:** a level gets at least the voltage of the lower levels of the same state.
 - **HD 7000 to R9 280X:** a level gets at most the VDDC of the higher levels, and at least the VDDCI of the lower ones. During video playback, all levels use the voltages of the highest one.
 - A level gets at least the voltage that the dependency tables have for its clocks, but the fastest state limits this: if a table asks for more than both, the level gets the voltage of the fastest state. On the HD 6000, clocks above a table need the voltage of the fastest state.
+- An ID in a dependency table counts as more than any voltage, so the level gets the voltage of the fastest state. The driver replaces these IDs before it reads the tables, which has no effect. Only the HD 6900 replaces them correctly.
 - VDDC and VDDCI can be at most 200 mV apart. The driver raises the lower one.
 
 An ID can give each chip another voltage. `≤ 1200` is the highest one in the BIOS, also for a number that the driver replaces with an ID on some chips. The voltages come from the bytes of the BIOS, so `1153 → 1150` means that the regulator has no step for 1153 mV.

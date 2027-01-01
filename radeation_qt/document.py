@@ -773,6 +773,10 @@ class EditorDocument:
                   for rail, clocks in CLOCKS.items() for clock in clocks}
         if not tables['VDDC', 'EngineClock'] and not tables['VDDC', 'MemoryClock']:
             return own  # Before the HD 6000, the driver uses each voltage as it is.
+        # An ID in these tables is above all voltages, because si_dpm.c replaces the IDs before it reads the tables.
+        # Of the HD 6000, only the HD 6900 (ni_dpm.c) replaces them correctly.
+        raw = {key: [(clock, 0xffff if voltage >= 0xff00 else voltage) for clock, voltage in rows] for key, rows in tables.items()}
+        variants = [raw] if self._is_hd7000 else [tables, raw]
         # The driver gives the startup state the startup voltage, and the ultra low voltage state its own.
         states = [(state, levels) for state, levels in self._states()
                   if levels and not (state.get('Classification', 0) & 8 or state.get('Classification2', 0) & 2)]
@@ -786,8 +790,9 @@ class EditorDocument:
             if index not in levels:
                 continue
             video, at = bool(state.get('DCLK')), levels.index(index)
-            by_chip = [(chip, driver_voltages([records[level] for level in levels], records[fastest], tables, outputs, chip,
-                                                       self._is_hd7000, video)[at][rail]) for chip in [ids, *({**ids, **chip} for chip in chips)]]
+            by_chip = [(chip, driver_voltages([records[level] for level in levels], records[fastest], variant, outputs, chip,
+                                              self._is_hd7000, video)[at][rail])
+                       for chip in [ids, *({**ids, **chip} for chip in chips)] for variant in variants]
             values = [chip.get(voltage.value, voltage.value) for chip, voltage in by_chip]
             _, highest = by_chip[values.index(max(values))]
             values = {next((output for output in outputs.get(rail, []) if value <= output), value) for value in values}
@@ -930,9 +935,11 @@ def _id_outputs(document: EditorDocument, value: int) -> set[float]:
 
 
 def _row_id(document: EditorDocument, row: Label) -> int | None:
-    """Return the ID whose voltage the pins of a VDDC row select."""
-    return row.leakage_id or next((value for value, chips in sorted(document.id_rows.items())
-                                   if document.id_controller and max((level.value for level, _ in chips), default=0) == row.voltage), None)
+    """Return the ID whose voltage the pins of a VDDC row select. A regulator level has its own voltage."""
+    if row.leakage_id or not document.id_rows or any(level.rail == 'VDDC' for level, _ in document.voltage_levels()):
+        return row.leakage_id
+    return next((value for value, chips in sorted(document.id_rows.items())
+                 if document.id_controller and max((level.value for level, _ in chips), default=0) == row.voltage), None)
 
 
 def _id_voltage(document: EditorDocument, value: int, asked: int) -> tuple[float | None, bool]:
@@ -1031,7 +1038,7 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                 found = result.get(value) or name(value) or CellName(f'ID {value:#x}' if value >= 0xff00 else str(value))
                 if voltage.fixed or '≤' in found.text:
                     return found
-                return found._replace(text=re.sub(r'([\d.]+)$', r'≤ \1', found.text))
+                return found._replace(text=re.sub(r'(?<!\w)([\d.]+)$', r'≤ \1', found.text))
 
             normal = [voltage for voltage in found if not voltage.video] or found
             shown, stored = used(normal[0]), result.get(binding.value)
