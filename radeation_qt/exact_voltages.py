@@ -40,6 +40,11 @@ def usable(level: Level) -> dict[int, float]:
     return {code: voltage for code, voltage in level.voltages.items() if 800 <= voltage <= 1400}
 
 
+def _nearest(level: Level, voltage: float) -> int:
+    """Return the code for the voltage that is nearest to one in mV."""
+    return min(usable(level), key=lambda code: abs(level.voltages[code] - voltage))
+
+
 Names = list[tuple[int, int]]  # A voltage in mV and its level for each row, in the order of the BIOS
 
 
@@ -147,14 +152,23 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
         lowest = max((record['VDDC'].original for record in document._pp_records('clocks') if record['VDDC'].original < 0xff00), default=0)
         needed = needed or {number for name, number in stock if name > lowest}
     registers = _registers(document)
-    # An exact voltage also changes the name of a level if the BIOS has names. Other levels were changed by hand.
-    taken = {number for number in needed if number is not None
-             and ({name for name, item in names if item == number} != {name for name, item in stock if item == number}
-                  or all(document.exact_codes.get(field.key) == field.value != field.original for _, field in registers[number]))}
+    replaced = {field.key for _, field in document.replaced_levels()}
+    renamed, own = set(), {}
+    for number in needed - {None}:
+        now, source = ({name for name, item in items if item == number} for items in (names, stock))
+        if now != source:
+            renamed.add(number)
+        for level, field in registers[number]:
+            # Keep a code that was changed by hand. A project does not say who changed it, but an exact voltage also
+            # sets the name of the level, which can be 1 mV higher or lower.
+            codes = {_nearest(level, name + i) for name in now - source for i in (-1, 0, 1)}
+            if field.value != field.original and (field.key in replaced or field.value in codes
+                                                  or document.exact_codes.get(field.key) == field.value):
+                own[field.key] = number, field.original
+    taken = renamed | {number for number, _ in own.values()}
     if taken:
         new = sorted([item for item in names if item[1] not in taken] + [item for item in stock if item[1] in taken])
-        codes = {field.key: field.original for number in taken for _, field in registers[number] if field.value != field.original}
-        edits = _edits(document, names, new, codes, plain)
+        edits = _edits(document, names, new, {key: code for key, (_, code) in own.items()}, plain)
         conflict = _conflict(document, binding, names, new, edits)
         if not conflict:
             return edits
@@ -174,9 +188,6 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
         return None, problem
     registers, names = _registers(document), _names(document.voltage_labels())
 
-    def nearest(level: Level) -> int:
-        return min(usable(level), key=lambda code: abs(level.voltages[code] - voltage))
-
     def attempt(new: Names, name: int, codes: dict[str, int]) -> tuple[dict[str, int] | None, str]:
         if document.voltage_problem(binding, name):
             return None, ''
@@ -184,7 +195,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
         conflict = _conflict(document, binding, names, new, edits)
         return None if conflict else edits, conflict
 
-    ready = {number for number, items in registers.items() if all(field.value == nearest(level) for level, field in items)}
+    ready = {number for number, items in registers.items() if all(field.value == _nearest(level, voltage) for level, field in items)}
     for name in [voltage] + [name for name, _ in names]:
         if select(names, name) in ready and (edits := attempt(names, name, {})[0]):
             return edits, ''
@@ -193,7 +204,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
         return None, ('The levels do not match the voltages that the source BIOS lists for them, so the regulator may be '
                       'another chip. Change a level in the lookup table only if you know the chip.')
     level = registers[names[0][1]][0][0]
-    if abs(level.voltages[nearest(level)] - voltage) > 6.25:  # Half of the largest step
+    if abs(level.voltages[_nearest(level, voltage)] - voltage) > 6.25:  # Half of the largest step
         return None, f'The regulator can give {min(usable(level).values()):g} to {max(usable(level).values()):g} mV.'
     fields = _name_fields(document)
     rename = [field.value for _, field in fields] == [name for name, _ in names]
@@ -211,7 +222,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
         for new in attempts:
             name = next(name for name, item in new if item == number)
             if select(new, name) == number:
-                edits, conflict = attempt(new, name, {field.key: nearest(level) for level, field in registers[number]})
+                edits, conflict = attempt(new, name, {field.key: _nearest(level, voltage) for level, field in registers[number]})
                 if edits:
                     return edits, ''
                 affected |= {conflict} - {''}

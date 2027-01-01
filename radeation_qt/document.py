@@ -958,9 +958,9 @@ def _id_outputs(document: EditorDocument, value: int) -> set[float]:
 
 
 def _row_id(document: EditorDocument, row: Label) -> int | None:
-    """Return the ID whose voltage the pins of a VDDC row select."""
+    """Return the ID whose voltage the pins of a VDDC row select. A regulator level has its own voltage."""
     return row.leakage_id or next((value for value, field in _leakage_voltages(document).items()
-                                   if document.id_controller and field.value == row.voltage), None)
+                                   if document.id_controller and not document.voltage_levels() and field.value == row.voltage), None)
 
 
 def _id_voltage(document: EditorDocument, value: int, asked: int) -> tuple[float | None, bool]:

@@ -266,6 +266,12 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual(self.type(tables, 0, 1000), 'VDDC-0 · 1000')
         self.type(tables, 0, '')
         self.assertEqual(document.by_key[level].value, changed)
+        # Also a level that an exact voltage set before
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        self.assertEqual(self.type(tables, 1, 850), 'VDDC-1 · 850')
+        table, cell = self.cell(tables, 'voltage/levels/vddc_1')
+        table.item(*cell).setText('875')
+        self.assertEqual(self.type(tables, 1, ''), 'VDDC-1 · 875')
 
     def test_dependency_tables_follow_a_lower_highest_voltage(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
@@ -295,6 +301,22 @@ class OverclockingVoltageTests(unittest.TestCase):
         with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
             table.item(*cell).setText('')
             self.assertIn('Undo', warning.call_args[0][2])
+
+    def test_an_id_brings_its_level_back_in_a_saved_project(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        self.assertEqual(self.type(tables, 0, 1219), 'VDDC-3 · 1218.75')
+        document = EditorDocument.from_project(json.loads(document.project_bytes()))
+        tables = {series.title: CurveTable(document, series) for series in curves(document)}
+        self.assertEqual(self.type(tables, 0, ''), 'ID 0xff01 · ≤ 1219')
+        self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.startswith('voltage/')])
+
+    def test_an_id_without_a_voltage_is_still_in_the_list(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        self.type(tables, 0, 1137)
+        table, cell = self.cell(tables, 'pp/clocks/0/VDDC')
+        names, _ = table.names[cell]
+        self.assertEqual(self.type(tables, 0, names[0xff01].text), 'ID 0xff01 · ≤ 1219')
+        self.assertFalse([binding.key for binding, *_ in document.changes() if binding.key.startswith('voltage/')])
 
     def driver_voltages(self, document: EditorDocument) -> dict[int, set[int]]:
         """Return the VDDC of each clock record on an example chip with the rules of the Linux driver."""
