@@ -88,7 +88,7 @@ def _edits(document: EditorDocument, names: Names, new: Names, levels: dict[str,
             voltage = row['Voltage']
             # The driver finds no level for a dependency above the highest name.
             value = voltage.original if voltage.original > voltage.value == top else voltage.value
-            if voltage.key not in linked and value <= max(stock)[0] and min(value, limit) != voltage.value and voltage.editable:
+            if voltage.key not in linked and value <= max(max(stock)[0], top) and min(value, limit) != voltage.value and voltage.editable:
                 edits[voltage.key] = min(value, limit)
     return edits
 
@@ -97,7 +97,8 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
               restoring: bool = False) -> str:
     """Return what else gets another voltage with these edits, if anything.
 
-    When restoring, a clock record with its source value can also get back the level that it has in the source BIOS.
+    When restoring, a clock record can also get back the level that it has in the source BIOS, if it has its source value.
+    But if this is the name of a level with another voltage, the record can have an exact voltage.
     """
     if any(_follows(field) and field.value != value for field, value in ((document.by_key[key], value) for key, value in edits.items())):
         return 'a level that follows another edit'
@@ -129,7 +130,9 @@ def _conflict(document: EditorDocument, binding: FieldBinding, names: Names, new
     for i, record in enumerate(records):
         if record['VDDC'] is binding or not document.uses_voltage(i):
             continue
-        original = restoring and after.get(record['VDDC'].key, record['VDDC'].value) == record['VDDC'].original
+        original = (restoring and after.get(record['VDDC'].key, record['VDDC'].value) == record['VDDC'].original
+                    and not any(name == record['VDDC'].original and field.value != field.original
+                                for name, number in names for _, field in registers.get(number, [])))
         for before, (now, *_), (other, *_), (first, *_) in zip(
                 document.voltages_by_state(i, 'VDDC'), document.voltages_by_state(i, 'VDDC', after, [name for name, _ in new]),
                 document.voltages_by_state(i, 'VDDC', without), document.voltages_by_state(i, 'VDDC', source, [name for name, _ in stock])):
@@ -202,8 +205,9 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
         edits, conflict = attempt(taken)
     if not conflict:
         return edits
-    if value >= 0xff00 and taken or value < 0xff00 and select(names, value) is None and select(stock, value) is not None:
-        raise ValueError(f'The level for this voltage now belongs to {conflict}. Change that first, or use Undo.')
+    if taken and (value >= 0xff00 or value == binding.value) or value < 0xff00 and select(names, value) is None and select(stock, value) is not None:
+        raise ValueError(f'The level for this voltage now belongs to {conflict}. Change that first, or use Undo.'
+                         + (' You can also change the level in the lookup table.' if value < 0xff00 else ''))
     return _edits(document, names, names, {}, plain)
 
 

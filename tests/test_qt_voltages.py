@@ -337,6 +337,43 @@ class OverclockingVoltageTests(unittest.TestCase):
                     self.type(tables, index, '')
                 self.assertFalse([b.key for b, *_ in document.changes() if b.key.startswith('voltage/') or b.name in ('VDDC', 'Voltage')])
 
+    def test_an_exact_voltage_of_a_level_with_a_fixed_name(self) -> None:
+        for index, text, expected in ((10, 1150, 'VDDC-0 · 1150'), (12, '', 'VDDC-0 · 1100')):
+            with self.subTest(text):
+                document, tables = self.open('Radeon HD 4870 (9440)__kernel-bug-attachment-27308.rom')
+                self.type(tables, 10, 'VDDC-1')
+                self.type(tables, 11, 'VDDC-1')
+                self.assertEqual(self.type(tables, 12, 1150), 'VDDC-0 · 1150')
+                self.assertEqual(self.type(tables, index, text), expected)
+                self.assertEqual([self.outputs(document)[i] for i in (11, 12)], [1162.5, 1150 if text else 1100])
+        # The last level also gives the voltage of another record now.
+        document, tables = self.open('Radeon HD 4870 (9440)__kernel-bug-attachment-27308.rom')
+        self.type(tables, 10, 'VDDC-1')
+        self.type(tables, 11, 'VDDC-1')
+        self.type(tables, 12, 1150)
+        self.type(tables, 10, 'VDDC-0')
+        with patch('radeation_qt.curve_table.QMessageBox.warning') as warning:
+            self.assertEqual(self.type(tables, 12, ''), 'VDDC-0 · 1150')
+            self.assertIn('clock record 10', warning.call_args[0][2])
+
+    def test_a_lower_id_keeps_the_level_of_a_number(self) -> None:
+        for reopened in (False, True):
+            with self.subTest(reopened=reopened):
+                document, tables = self.open('R9280X.Sapphire.3072.140727.rom')
+                self.assertEqual(self.type(tables, 0, 1256), 'VDDC-2 · 1256.25')
+                if reopened:
+                    document = EditorDocument._from_rom(document.build())
+                document.set_values({'voltage/vddc_mv': 1100})
+                self.assertEqual([label.voltage for label in document.voltage_labels()['VDDC']], [850, 950, 1100, 1256])
+
+    def test_a_changed_dependency_follows_a_lower_highest_voltage(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        self.type(tables, 0, 1250)
+        table, cell = self.cell(tables, 'pp/vddc_sclk_dependency/2/Voltage')
+        table.item(*cell).setText('1250')
+        self.type(tables, 0, 1100)
+        self.assertEqual(table.item(*cell).text(), 'VDDC-3 · 1100')
+
     def test_an_exact_voltage_never_takes_a_level_that_was_changed_by_hand(self) -> None:
         for name, level, index in (('HD7870.Sapphire.2048.original.rom', 'voltage/levels/vddc_0', 2),
                                    ('HD7870.Sapphire.2048.original.rom', 'voltage/levels/vddc_2', 2),
