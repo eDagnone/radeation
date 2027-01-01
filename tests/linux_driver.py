@@ -20,10 +20,11 @@ def _closest(table: list[int], voltage: int) -> int:
     return next((value for value in table if value >= voltage), table[-1])
 
 
-def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set[tuple[int, int]]]:
+def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}, video: bool = True) -> dict[int, set[tuple[int, int]]]:
     """Return the VDDC and VDDCI in mV of each clock record, one pair for each state that uses it.
 
-    The IDs give these voltages, or else those of the BIOS. An unknown one stays an ID.
+    The IDs give these voltages, or else those of the BIOS. An unknown one stays an ID. Without video, those of
+    playback are only for records that no normal state uses.
     """
     powerplay = export_document(rom)['powerplay']
     sections = {name: [{key: entry['value'] for key, entry in record['fields'].items()} for record in shape['records']]
@@ -51,8 +52,8 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
         states.append((items, kind.get('DCLK', 0)))
         if kind['Classification'] & 7 == 5:
             limit = records[items[-1]]
-    found = {}
-    for items, video in states:
+    found, normal = {}, {index for items, playback in states if not playback for index in items}
+    for items, playback in states:
         levels = [list(records[index]) for index in items]
         if core or memory:
             if hd7000:
@@ -61,7 +62,7 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
                 for level in levels:
                     level[0] = min(level[0], max(clock for clock, _ in core))
                     level[1] = min(level[1], *(max(clock for clock, _ in table) for table in (memory, memory_vddci) if table))
-                if video:
+                if playback:
                     levels[0] = levels[-1]
                     levels = [[max(level[0] for level in levels), max(level[1] for level in levels), *levels[-1][2:]]] * len(levels)
                     levels = [list(level) for level in levels]
@@ -75,7 +76,8 @@ def clock_record_voltages(rom: bytes, ids: dict[int, int] = {}) -> dict[int, set
                 elif 0 < level[2] < level[3] - 200:
                     level[2] = min(_closest([row.voltage for row in tables['VDDC']], level[3] - 200), limit[2])
         for index, level in zip(items, levels):
-            found.setdefault(index, set()).add(tuple(level[2:]))
+            if video or not playback or index not in normal:
+                found.setdefault(index, set()).add(tuple(level[2:]))
     for index in alone:
         if index not in found:
             found[index] = {tuple(records[index][2:])}

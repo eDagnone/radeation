@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QHeaderView, QMessageBox, QStyledItemD
 
 from .clock_context import clock_record_labels
 from .document import AVFS_WARNING, CellName
+from .exact_voltages import exact_voltage, restore
 from .memory_pll import needs_pll_change
 
 
@@ -142,10 +143,21 @@ class CurveTable(QTableWidget):
                     reason = self.document.follows(b)
                     if s.clock_records and roles.get(key[0]) == 'Boot':
                         reason = 'The Linux driver uses the startup voltage for this state instead.'
-                tip = (f'{b.key}\nDefault: {default.text if default else f"{b.original / scale:.12g}"}\n'
+                text = default.text if default else f'{b.original / scale:.12g}'
+                if default and default.voltage and default.original and default.voltage != default.original:
+                    text = f'{default.original:g}'  # The level has changed, but not its default.
+                elif default and b.value != b.original and default.text.endswith('→ none'):
+                    text = f'ID {b.original:#x}' if b.original >= 0xff00 else str(b.original)  # An edit took its level.
+                tip = (f'{b.key}\nDefault: {text}\n'
                        + (reason or 'Editable'))
                 if name and name.note:
                     tip += f'\n{name.note}'
+                    if '→' in name.text and not self.document.voltage_problem(b, b.value):
+                        edits, why = exact_voltage(self.document, b, b.value)
+                        if edits:
+                            tip += f'\nThe editor can now set a level to {b.value} mV. Enter the number again.'
+                        elif why:
+                            tip += f'\nThe editor did not set a level to {b.value} mV. {why}'
                 if virtual and not reason:
                     tip += '\nThe driver sets this voltage for each chip. Enter a number in mV to use the same voltage for all.'
                     if b.key.startswith('pp/vddc_lookup/'):
@@ -218,14 +230,22 @@ class CurveTable(QTableWidget):
                 raw = Decimal(text) * scale if text else binding.original
             if raw != int(raw):
                 raise ValueError('Too many decimal places for this BIOS field.')
+            edits, reason = exact_voltage(self.document, binding, int(raw)) if text and not named else (None, '')
+            if edits:
+                self.document.set_values(edits, 'Voltage', automatic=edits.keys() - {binding.key})
+                return self.refresh()
             check = self.checks[item.row(), item.column()]
             if check and raw not in (binding.value, binding.original):
                 name = check(replace(binding, entry=dict(binding.entry, value=int(raw)), preview_values=None)).get(int(raw))
-                problem = name.problem if name and not named else ''
+                problem = name.problem if name and (not named or names[raw].text.endswith('→ none')) else ''
                 if problem := problem or self.document.voltage_problem(binding, int(raw)):
-                    raise ValueError(problem)
+                    raise ValueError(f'{problem}\n\n{reason}' if reason and reason != problem else problem)
             if binding.key == 'boot.mclk' and needs_pll_change(self.document, int(raw)):
                 self.pll_change_needed.emit(int(raw))
+            elif check and (not text or raw != binding.value and (
+                    raw >= 0xff00 or raw == binding.original and not (named and '→' not in names[raw].text))):
+                edits = restore(self.document, binding, int(raw))
+                self.document.set_values(edits, automatic=edits.keys() - {binding.key})
             else:
                 self.document.set_values({binding.key: int(raw)})
         except Exception as error:

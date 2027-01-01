@@ -1,11 +1,13 @@
 """Voltage levels in the regulator chips of HD 4800 to R9 200 cards."""
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from radeation_cli import engine
-from radeation_cli.atombios.regulators import labels, levels
+from radeation_cli.atombios.regulators import _CHIPS, formula_matches, labels, levels
 from radeation_cli.binary import BiosError, Image
 from radeation_qt.document import EditorDocument
+from radeation_qt.exact_voltages import exact_voltage
 
 BIOS = Path(__file__).resolve().parents[1] / 'bios'
 # The voltages that the chips give at levels 0 to 3
@@ -47,6 +49,36 @@ class RegulatorTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertLessEqual(near.count(False), 2)  # Two cards have levels with another label.
         self.assertGreaterEqual(cards, 13)
+
+    def test_only_the_formula_of_the_right_chip_matches(self) -> None:
+        cards = 0
+        for path in find('*'):
+            try:
+                image = Image(path.read_bytes(), strict=False)
+                if not levels(image):
+                    continue
+            except BiosError:
+                continue
+            cards += 1
+            with self.subTest(path.name):
+                self.assertTrue(formula_matches(image))
+                matches = set()
+                for formula in _CHIPS.values():
+                    with patch.dict(_CHIPS, {key: formula._replace(registers=chip.registers) for key, chip in _CHIPS.items()}):
+                        if formula_matches(image):
+                            matches.add((formula.base, formula.step))
+                self.assertEqual(len(matches), 1)
+        self.assertGreaterEqual(cards, 13)
+
+    def test_no_exact_voltage_for_another_chip(self) -> None:
+        document = EditorDocument.load(BIOS / 'HD7870.Sapphire.2048.original.rom')
+        state = document.by_key['pp/clocks/0/VDDC']
+        self.assertTrue(exact_voltage(document, state, 1100)[0])
+        with patch.dict(_CHIPS, {(8, 0x60): _CHIPS[8, 0x60]._replace(base=450)}):
+            document = EditorDocument.load(BIOS / 'HD7870.Sapphire.2048.original.rom')
+            edits, reason = exact_voltage(document, document.by_key['pp/clocks/0/VDDC'], 1100)
+        self.assertIsNone(edits)
+        self.assertIn('another chip', reason)
 
     def test_edits_change_only_the_levels(self) -> None:
         for name in ('ATI Radeon HD 4870__RV770_sapphire.rom', 'HD5870.Asus.1024.090914.rom',

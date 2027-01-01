@@ -22,7 +22,7 @@ VBE7's manual maximum-TDP UI can also update NearTDPLimit. Set both values when 
 
 ## Linked voltage and clock edits
 
-The voltage aliases update the selected leakage object's maximum voltage and all its millivolt entries. For non-GPIO controllers they also update controller codes and matching GPIO lookup entries. They preserve the `0xff01` and `0xff02` references in clock records. If no nonzero boost clock remains, a normal-voltage change also updates the boost object. This decision uses the final clock edits in the same import.
+The voltage aliases update the selected leakage object's maximum voltage and all its millivolt entries. For non-GPIO controllers they also update controller codes and matching GPIO lookup entries. They preserve the `0xff01` and `0xff02` references in clock records. If all clocks with the boost ID are zero, a normal-voltage change also updates the boost object. This decision uses the final clock edits in the same import.
 
 Supported controller identifiers are 0, 7, 8, 10, 11, 12, and 13. GPIO-only objects preserve their encoded IDs. Other controllers retain their existing raw fields but do not expose semantic voltage fields. Controller codes use VBE7's clamping and rounding; the stored millivolt request itself is not clamped. VBE7's focus-loss display snapping is a frontend operation and is not applied.
 

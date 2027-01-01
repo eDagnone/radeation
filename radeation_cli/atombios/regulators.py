@@ -17,12 +17,23 @@ class Level(NamedTuple):
     voltages: dict[int, float]  # mV for each code
     leakage: int | None  # The level is for chips with this leakage ID. 255 means all others.
 
+    @property
+    def usable(self) -> dict[int, float]:
+        """Return the codes that the editor offers, with their voltages in mV."""
+        return {code: voltage for code, voltage in self.voltages.items() if 800 <= voltage <= 1400}
+
+    def nearest(self, voltage: float) -> int:
+        """Return the usable code for the voltage that is nearest to one in mV."""
+        usable = self.usable
+        return min(usable, key=lambda code: abs(usable[code] - voltage))
+
 
 class Label(NamedTuple):
     """A voltage that PowerPlay states can ask for. The driver takes the first one that is not lower than the request."""
     voltage: int  # In mV
     number: int  # Of the level
     leakage_id: int | None  # PowerPlay states can use this value, such as 0xff01, for a level that depends on the chip.
+    register: Level | None = None  # Of a level that depends on the chip. A number here makes it the same on all chips.
 
 
 class _Chip(NamedTuple):
@@ -34,6 +45,7 @@ class _Chip(NamedTuple):
 
 # By regulator ID and I2C address. The formulas match the voltages in the GPIO tables of the same BIOSes.
 _VT1165 = _Chip((0x15, 0x16, 0x17, 0x18), 450, 12.5)
+# uP6266 at 0xa2 and 0xa6
 _UP1637 = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 600, 5)
 _FALLING = _Chip((0xd4, 0xd5, 0xd6, 0xd7), 1350, -12.5)
 _CHIPS = {
@@ -112,13 +124,14 @@ def _read(image: Image) -> tuple[list[Level], dict[str, list[Label]]]:
         for number, register in enumerate(chip.registers):
             for at in registers[register]:
                 value, high = raw[at], raw[at + 1] if revision != (1, 1) else 0
-                if revision == (3, 1) and high:  # SetVoltage replaces it with a voltage of the leakage object
-                    leakage_ids[rail, number] = 0xff12 - high  # Object 17 is for 0xff01, object 16 for 0xff02.
-                    continue
                 part = raw[registers[register + 1][0]] / 256 if chip.fraction and register + 1 in registers else 0
                 voltages = {code: chip.base + chip.step * (code + part) for code in range(256)}
-                found.append(Level(rail, number, table['offset'] + at, value, voltages, high or None))
-    return found, {rail: [Label(voltage, number, leakage_ids.get((rail, number))) for number, voltage in items]
+                level = Level(rail, number, table['offset'] + at, value, voltages, high or None)
+                if revision == (3, 1) and high:  # SetVoltage replaces it with a voltage of the leakage object
+                    leakage_ids[rail, number] = 0xff12 - high, level  # Object 17 is for 0xff01, object 16 for 0xff02.
+                else:
+                    found.append(level)
+    return found, {rail: [Label(voltage, number, *leakage_ids.get((rail, number), (None,))) for number, voltage in items]
                    for rail, items in rows.items()}
 
 
@@ -129,6 +142,22 @@ def levels(image: Image) -> list[Level]:
 def labels(image: Image) -> dict[str, list[Label]]:
     """Return the voltages that PowerPlay states can ask for by rail, in the order of the BIOS."""
     return _read(image)[1]
+
+
+def formula_matches(image: Image) -> bool:
+    """Return whether at least two VDDC levels are within 5 mV of the voltages that the same BIOS lists for them.
+
+    Another chip can have the same ID and address. In the test set, no wrong formula gets more than one level right.
+    """
+    found, rows = _read(image)
+    return len({level.number for level in found for row in rows.get('VDDC', [])
+                if level.rail == 'VDDC' and row.number == level.number
+                and abs(level.voltages[image.data[level.offset]] - row.voltage) <= 5}) >= 2
+
+
+def select(names: list[tuple[int, int]], voltage: int) -> int | None:
+    """Return the level that the driver uses for a voltage. Each name is a voltage and its level, in the order of the BIOS."""
+    return next((number for name, number in names if voltage <= name), None)
 
 
 def describe(level: Level) -> dict:
@@ -161,6 +190,17 @@ def append_gcn(image: Image, fields) -> None:
 
 
 def append_legacy(image: Image, fields: list[dict]) -> None:
+    table = next((item for item in image.tables if (item['kind'], item['index']) == ('data', 32)), None)
+    if (table and levels(image) and (table['format'], table['revision']) == (1, 2)
+            and not any(field['name'].startswith('Voltage code') for field in fields)):
+        raw = image.span(table['offset'], table['size'])
+        for number, (kind, _, at, end) in enumerate(_objects(raw, (1, 2))):
+            for row, place in enumerate(range(at + 22, end - 3, 4) if kind == 1 and raw[at + 2] == 0x80 else ()):
+                for i, name in enumerate((f'Voltage code {row + 1}', f'Voltage value {row + 1} mV')):
+                    fields.append(dict(path=[1, 93, 2 * row + i], name=name, tab='Voltage', function=f'Object {number}', choices=[],
+                                       description='', offset=table['offset'] + place + 2 * i, kind='u16', radix=10, ext_flags=0,
+                                       supported=True, read_only=False, unsupported_reason='', bits=16,
+                                       anchor=['data', 32, place + 2 * i]))
     for index, level in enumerate(levels(image)):
         start = image.table('data', 32)['offset']
         fields.append(dict(describe(level), path=[1, 92, index], tab='Voltage', function='Regulator levels',

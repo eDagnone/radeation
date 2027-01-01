@@ -11,13 +11,13 @@ In the Qt editor, all of them are under **Overclocking**. Several PowerPlay stat
 | R9 285, R9 380X | The number is the core voltage. |
 | R7 260X, R9 290X | The number is the core voltage. The memory, video and audio tables use the same IDs, so they follow the core voltage. |
 | HD 7970 | Pins select the voltage. The driver takes the next one in the list that is not lower than the number, such as `1100 → 1125`. |
-| HD 5870, HD 6970, HD 7770, HD 7870, R9 280X | The number selects a regulator level. `1100 → VDDC-2 · 1150` means that the BIOS stores 1100 mV and the card gets the 1150 mV of VDDC-2. |
+| HD 5870, HD 6970, HD 7770, HD 7870, R9 280X | The editor sets a [regulator level](#exact-voltages) to the number. If none is free, `1100 → VDDC-2 · 1150` means that the BIOS stores 1100 mV and the card gets the 1150 mV of VDDC-2. |
 | RX 480, RX 580 | **Not certain.** These chips can adjust their own voltage (AVFS). The driver turns this off for a table that it loads from a file, but not for the table in the BIOS. |
 
 The editor does not accept a number that the driver would not use as a fixed voltage:
 
-- It selects a level that depends on the chip, such as VDDC-3 on the HD 7870. To get one voltage on all chips, change that level in the lookup table.
-- It is above all voltages of the card.
+- It selects a level that depends on the chip, and no level is free for an [exact voltage](#exact-voltages).
+- It is above all voltages of the card, and no level is free.
 - On the HD 6000 and later, the [driver would use another voltage](#voltages-that-the-driver-changes). This also applies to VDDCI.
 - It is not between 500 and 2000 mV, or is an ID that the BIOS does not use.
 
@@ -82,6 +82,36 @@ Other BIOSes of the same cards can have another regulator. The fields only appea
 - The levels are also in the raw fields of the voltage table, such as `i2c_reg_data`. Change only one of the two. The other one follows.
 
 In the emulator, a change to a level only changed the value that the BIOS sent to the chip for that level.
+
+### Exact voltages
+
+Type any voltage from 800 to 1400 mV into the VDDC of a clock record. If the regulator has no level for it, the editor sets one:
+
+1. It takes the level that only this record uses, or one that nothing uses. It never takes a level that you changed in the lookup table.
+2. It writes the code of the nearest voltage that the chip can give. `1137` becomes 1137.5 mV on the HD 7870.
+3. It gives the level the same name, so the driver knows the real voltage. The rows with the names stay in rising order.
+
+The editor does not change the voltage of another clock record to make room. The driver itself can still [raise or lower other levels](#voltages-that-the-driver-changes) of the same state, and gives some records the voltage of the fastest state. The table shows both. If the highest voltage falls, higher numbers in the dependency tables follow. The editor does not change one that you entered yourself, and sets no exact voltage that would leave it without a level. In a saved project, it cannot tell such a number from its own change if it equals the highest voltage, so clearing the clock record can then restore the source value.
+
+Undo takes all of it back at once. To return to the source voltage or ID, clear the cell. This also restores the level. After you open a saved project of an HD 4850 to HD 4890, the editor cannot tell which levels you changed yourself, so it changes none of them. Use the lookup table.
+
+The chip has only four levels, so a card can have at most four core voltages. The level for the startup voltage never changes. The cell shows `1000 → VDDC-0 · 1100` if no level is free, and its tooltip has the reason. Clock records with the same voltage can share a level. If several records have an ID, replace all of them, then enter the number again in those that still show `→`.
+
+| Cards | Steps | Limits |
+| --- | --- | --- |
+| HD 4850, HD 4870, HD 4890 | 12.5 mV | Their levels have fixed names. The voltage must be between those of the next levels, and the driver shows the old name |
+| HD 5770, HD 6770, Asus HD 5870, HD 7770 with regulator 13 | 12.5 mV | |
+| XFX HD 5870, other HD 7770, R7 240 | 5 mV | |
+| HD 6970 | 10 mV (ATI), 6.25 mV (PowerColor) | |
+| HD 7870, R9 280X | 6.25 mV | |
+
+The R7 260X, R9 285, R9 290X and R9 380X do not need this. Their GPU sends the voltage itself to the regulator, in steps of 6.25 mV. HD 7970 BIOSes without regulator levels can only use the voltages that the pins select.
+
+The real voltage at the GPU is lower under load, because the board and the regulator let it drop.
+
+The editor finds the chip by its regulator ID and I2C address in the BIOS, not by the card. Another chip could have the same two numbers. The editor therefore only sets exact voltages if at least two levels are within 5 mV of the voltages that the source BIOS lists for them. All BIOSes with these fields pass, and none of the 13 in the test set passes with the formula of another chip. If you changed levels in the source BIOS before, it may not pass.
+
+Sources: the formula of the HD 7870, R9 280X and PowerColor HD 6970 regulator is in the [CHL8225/CHL8228 datasheet](https://pf.unikeyic.com/datasheet/bd/82/1574/bd/5b138b2b050d4e76d274175913afec92.pdf). The formulas of the other chips come from the voltages that the BIOSes list. The register numbers of the chips match the [hardware database of MSI Afterburner](https://pdfcoffee.com/hardware-database-format-reference-pdf-free.html). In the emulator, the edited BIOSes sent the new codes to the chip and no other register changed, except one that only holds data of the BIOS. No real card was tested.
 
 ## X1600
 

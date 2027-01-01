@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 import tempfile
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Set
 from dataclasses import dataclass
 from functools import cached_property, partial
 from typing import NamedTuple
@@ -265,7 +265,7 @@ class EditorDocument:
         self.undo_stack = []
         self.redo_stack = []
         self.reference_colors = {}  # By voltage reference, so that all tables use the same color
-        self._levels = None
+        self._chip_levels = None
         self._labels = None  # With the edits that they follow from
         self.tweaks_off = set()  # Rules that edits skip, unless all their values are applied
         for path in [*(path for path in fields if path not in policy_bindings), *policy_bindings]:
@@ -369,6 +369,16 @@ class EditorDocument:
             targets = doc._voltage_targets({})
             for binding in replaced:
                 binding.automatic = binding.value == targets.get(binding.key)
+            # An exact voltage sets the code and the name of a level. Another code was changed by hand.
+            for level, binding in doc.voltage_levels():
+                names, source = ({label.voltage for label in rows.get(level.rail, []) if label.number == level.number}
+                                 for rows in (doc.voltage_labels(), doc.source_labels))
+                binding.automatic = binding.value != binding.original and any(
+                    binding.value == level.nearest(name) for name in names - source)
+            # It can also lower the dependency tables to the highest level.
+            highest = max([label.voltage for label in doc.voltage_labels().get('VDDC', [])], default=0) if doc.voltage_levels() else 0
+            for binding in [doc.by_key[key] for key in diffs if key.startswith('pp/vddc_') and key.endswith('/Voltage')]:
+                binding.automatic = binding.automatic or binding.value == highest < binding.original < 0xff00
         if not _plain(diffs):
             # Other edits bring the adjustments, so a missing one was switched off.
             doc.tweaks_off = {rule for rule, _, _ in doc._automatic_rules} - {
@@ -458,7 +468,8 @@ class EditorDocument:
         for key in {binding.key for binding, _ in states} | current.generated.keys() | target.generated.keys():
             self._values[key] = self.by_key[key].value
 
-    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit', adjust: bool = True) -> bool:
+    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit', adjust: bool = True, automatic: Set[str] = frozenset()) -> bool:
+        """Apply an edit. These fields only change because of another one in it."""
         direct = {}
         for key, value in proposals.items():
             binding = self.by_key[key]
@@ -471,10 +482,11 @@ class EditorDocument:
                             or type(value) is not type(self.by_key[key].value)
                             for key, value in direct.items())
         adjust = adjust and value_changed and not _plain(direct)
-        automatic = self._automatic_values(direct) if adjust else {}
+        adjustments = self._automatic_values(direct) if adjust else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
-                  for key, value in automatic.items() if key not in direct}
-        states.update({key: ValueState(value, False) for key, value in direct.items()})
+                  for key, value in adjustments.items() if key not in direct}
+        states.update({key: ValueState(value, key in automatic and (value != self.by_key[key].value or self.by_key[key].automatic))
+                       for key, value in direct.items()})
         changes = []
         for key, after in states.items():
             binding = self.by_key[key]
@@ -519,20 +531,38 @@ class EditorDocument:
     def changes(self) -> list[tuple[FieldBinding, object, object]]:
         return [(b, b.original, b.value) for b in self.bindings if self._values[b.key] != b.original]
 
+    @cached_property
+    def _level_fields(self) -> list[tuple[Level, FieldBinding]]:
+        bindings = [b for b in self.bindings if b.key.startswith(LEVEL_PREFIXES)]
+        return list(zip(levels(Image(self.original_rom, strict=False)), bindings)) if bindings else []
+
     def voltage_levels(self) -> list[tuple[Level, FieldBinding]]:
         """Return the regulator levels with their fields."""
-        bindings = [b for b in self.bindings if b.key.startswith(LEVEL_PREFIXES)]
-        if bindings and self._levels is None:
-            self._levels = levels(Image(self.original_rom, strict=False))
-        return list(zip(self._levels or [], bindings))
+        return self._level_fields
 
     def voltage_labels(self) -> dict[str, list[Label]]:
         """Return the voltages that PowerPlay states can ask for in the edited BIOS, by rail."""
-        edits = {b.key: b.value for b in self.bindings if b.key.startswith('voltage/') and b.value != b.original
-                 and not b.key.startswith(LEVEL_PREFIXES)}
+        edits = {b.key: b.value for b in self._label_fields if b.value != b.original}
         if self._labels is None or self._labels[0] != edits:
             self._labels = edits, labels(Image(self.build() if edits else self.original_rom, strict=False))
         return self._labels[1]
+
+    @cached_property
+    def _label_fields(self) -> list[FieldBinding]:
+        return [b for b in self.bindings if b.key.startswith('voltage/') and not b.key.startswith(LEVEL_PREFIXES)]
+
+    @cached_property
+    def source_labels(self) -> dict[str, list[Label]]:
+        return labels(Image(self.original_rom, strict=False))
+
+    def replaced_levels(self) -> list[tuple[Level, FieldBinding]]:
+        """Return the levels that depend on the chip in the source BIOS. Their fields hold no voltage until an edit sets one."""
+        if self._chip_levels is None:
+            places = {b.entry['offset']: b for b in self.bindings if b.name == 'i2c_reg_data'}
+            self._chip_levels = [(label.register, places[label.register.offset])
+                                 for items in self.source_labels.values()
+                                 for label in items if label.register and label.register.offset in places]
+        return self._chip_levels
 
     def save(self, path: str | Path, rom: bool = False) -> list[Path]:
         """Write the project, the ROM, or the two halves of a ROM that was opened as such. Return the new files."""
@@ -699,13 +729,20 @@ class EditorDocument:
                 if replaced(state['VDDC']):
                     for voltage in filter(None, self._dependencies(state, direct)):
                         wanted.setdefault(voltage.key, []).append(current(state['VDDC']))
+            gone = {}  # IDs that no clock record has any more. An exact voltage can take their levels.
+            if self.voltage_levels():
+                fields = [state['VDDC'] for state in self._pp_records('clocks')]
+                left = {current(field) for field in fields}
+                for field in fields:
+                    if replaced(field) and field.original not in left:
+                        gone[field.original] = max(gone.get(field.original, 0), current(field))
             for section in ('vddc_sclk_dependency', 'vddc_mclk_dependency'):
                 for row in self._pp_records(section):
                     voltage = row.get('Voltage')
                     # Other states can rely on the numbers in these tables, so only the IDs follow.
                     if voltage and voltage.original >= 0xff00:
                         base = voltage.original if voltage.automatic else current(voltage)
-                        targets[voltage.key] = min([base, *wanted.get(voltage.key, [])])
+                        targets[voltage.key] = min([gone.get(base, base), *wanted.get(voltage.key, [])])
         else:
             # The memory, video and audio clocks have their own voltages with the same IDs as the core clocks.
             core = [row['Voltage'] for row in self._pp_records('vddc_sclk_dependency') if 'Voltage' in row]
@@ -756,10 +793,11 @@ class EditorDocument:
             found[voltage.value] = other._replace(fixed=other.fixed and voltage.fixed, asked=other.asked | voltage.asked)
         return list(found.values())
 
-    def voltages_by_state(self, index: int, rail: str, direct: Mapping[str, object] = {}) -> list[Voltage]:
+    def voltages_by_state(self, index: int, rail: str, direct: Mapping[str, object] = {}, names: list[int] | None = None) -> list[Voltage]:
         """Return the voltage or ID that the driver uses for a clock record in each state, and what asks for it if not the record.
 
-        This is for the chips that get the highest voltage.
+        The result is for the current values, or for these new ones of fields and of the names of the VDDC levels.
+        It is for the chips that get the highest voltage.
         """
         def current(binding: FieldBinding) -> int:
             return direct.get(binding.key, binding.value)
@@ -784,6 +822,7 @@ class EditorDocument:
         ids = {label.leakage_id: label.voltage for label in self.voltage_labels().get('VDDC', []) if label.leakage_id}
         ids |= {value: current(field) for value, field in _leakage_voltages(self).items()}
         outputs = {rail: [label.voltage for label in items] for rail, items in self.voltage_labels().items()}
+        outputs |= {'VDDC': names} if names else {}
         chips = [ids | {value: level.value for value, (level, _) in zip(self.id_rows, rows)} for rows in zip(*self.id_rows.values())] or [ids]
         found = []
         for state, levels in sorted(states, key=lambda item: bool(item[0].get('DCLK'))):
@@ -973,6 +1012,9 @@ def _reference_voltages(document: EditorDocument, rail: str) -> dict[int, list[t
     for level, binding in document.voltage_levels():
         if level.rail == rail:
             result.setdefault(level.number, []).append((level.voltages[binding.value], level.voltages[binding.original]))
+    for level, binding in document.replaced_levels():
+        if level.rail == rail and binding.value in level.voltages:
+            result[level.number] = [(level.voltages[binding.value], level.voltages[binding.value])]
     leakage = _leakage_voltages(document)
     for label in document.voltage_labels().get(rail, []):
         if binding := leakage.get(label.leakage_id):
@@ -1002,6 +1044,8 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
             varies = leakage and len(set(_id_outputs(document, leakage))) != 1
             if row is None and rows:
                 problem = f'The highest {rail} of this card is {max(row.voltage for row in rows)} mV. The Linux driver does not accept more.'
+                if voltages:
+                    problem += f' To get more for all states with {rail}-{rows[-1].number}, raise it in the lookup table.'
                 return (CellName(f'{label} → none', note=problem, problem=problem) if voltages or value in ids else
                         CellName(str(value), value, value, problem=problem))
             if value in ids:
@@ -1020,7 +1064,10 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                                         f'For one voltage on all chips, change ID {leakage:#x} in the {rail} voltage lookup table.'
                                         if leakage in fields else 'Enter a lower voltage.')))
             reference = f'{rail}-{row.number}'
-            now, stock = (list(dict.fromkeys(items)) for items in zip(*voltages[row.number]))
+            # Another level can have had this voltage in the source BIOS.
+            source = next((item for item in document.source_labels.get(rail, []) if asked <= item.voltage), row)
+            now = list(dict.fromkeys(voltage for voltage, _ in voltages[row.number]))
+            stock = list(dict.fromkeys(voltage for _, voltage in voltages.get(source.number, [])))
             output, problem = ('≤ ' if varies else '') + ' / '.join(f'{voltage:g}' for voltage in now), ''
             if value == row.voltage:
                 text, note = f'{reference} · {output}', f'The BIOS stores {value} mV, which is the name of {reference}.'
@@ -1067,6 +1114,11 @@ def _state_voltages(document: EditorDocument, rail: str) -> Callable[[FieldBindi
                 shown = shown._replace(text=f'{shown.text} (video {output})')
                 notes.append(f"During video playback, the driver uses the voltage of {voltage.source or 'this record'}.")
             result[binding.value] = shown._replace(problem=stored.problem if stored else '', note=' '.join(notes) or shown.note)
+        for value, field in fields.items():
+            # A number took the level of this ID. To choose the ID brings the level back, if the source BIOS has it.
+            if index is not None and voltages and value != binding.value and all(row.leakage_id != value for row in rows) and any(
+                    row.leakage_id == value for row in document.source_labels.get(rail, [])):
+                result[value] = CellName(f'ID {value:#x}', original=field.original)
         if index is not None and not document.uses_voltage(index):
             result = {value: found._replace(note='The Linux driver does not use the voltage of this record.') for value, found in result.items()}
         return result
@@ -1101,19 +1153,30 @@ def _level_tables(document: EditorDocument) -> list[RecordTable]:
 
     rows = document.voltage_labels() if by_rail else {}
     for value, binding in _leakage_voltages(document).items():
-        number = next((row.number for row in rows.get('VDDC', []) if row.leakage_id == value), None)
+        # In a saved project, a number can have replaced the ID.
+        number = next((row.number for row in [*rows.get('VDDC', []), *document.source_labels.get('VDDC', [])]
+                       if rows and row.leakage_id == value), None)
         by_rail.setdefault('VDDC', []).append((number, value, binding))
     result = []
     for rail, items in by_rail.items():
         items.sort(key=lambda item: (item[0] is None, item[0]))  # Values without a level come last.
         columns = {}
+
+        def output(binding: FieldBinding, numbers: dict = {item[2].key: item[0] for item in items if (item[1] or 0) > 255}) -> dict:
+            for level, field in document.replaced_levels():
+                if level.number == numbers.get(binding.key) and field.value in level.voltages:
+                    voltage = level.voltages[field.value]
+                    return {binding.value: CellName(f'{voltage:g}', voltage, binding.original, note=(
+                        'A clock record replaced the ID, so this level no longer depends on the chip. Change the clock record.'))}
+            return output_names(binding)
+
         for i, (number, leakage, _) in enumerate(items):
             title = f"{'REG2' if rail == 'Regulator 2' else rail}-{number}" if number is not None else f'ID {leakage:#x}'
             note = ('' if leakage is None else 'Other chips' if leakage == 255 else f'Leakage ID {leakage}' if leakage < 255
                     else 'Depends on the chip' if number is None else f'ID {leakage:#x}, depends on the chip')
             columns[i] = f'{title}\n{note}' if note else title
         traces = [TableRow('Regulator output', [RecordCell(None, binding, i) for i, (*_, binding) in enumerate(items)],
-                           voltage=True, names=output_names)]
+                           voltage=True, names=output)]
         if rail in rows:
             def name(binding: FieldBinding, rail: str = rail, numbers: tuple = tuple(item[0] for item in items)) -> dict[int, CellName]:
                 rows = document.voltage_labels().get(rail, [])
