@@ -48,7 +48,7 @@ def parse_states(data, image, add, table, device_class):
             if voltage_count is not None:
                 index_field['maximum'] = voltage_count - 1
                 if lowest := lowest_core_step(image, device_class):
-                    index_field['minimum'] = lowest
+                    index_field['minimum'] = min(lowest, index_field['value'])
                 if index_field['value'] >= voltage_count:
                     raise BiosError('PowerPlay voltage index exceeds the voltage table')
                 derived = add(path + 'voltage_mv', group, 'Core voltage',

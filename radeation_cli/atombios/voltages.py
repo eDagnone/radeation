@@ -39,7 +39,7 @@ def voltage_steps(image: Image, index: int) -> list[tuple[int, int | None]]:
 
 def lowest_core_step(image: Image, device_class: int | None) -> int:
     """Return the first step from which every code fits the five output pins of an LM64 (register 0x1B)."""
-    if device_class not in _CLASSES:
+    if device_class not in (*_CLASSES, None):  # A card with an unknown ID can have the LM64.
         return 0
     return max((number + 1 for number, (code, _) in enumerate(voltage_steps(image, CORE_TABLE)) if code > 31), default=0)
 
