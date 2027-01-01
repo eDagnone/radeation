@@ -63,9 +63,12 @@ def _follows(field: FieldBinding) -> bool:
     return field.value != field.entry['value']
 
 
-def _replace(document: EditorDocument, names: Names, new: dict[int, int]) -> Names:
-    """Return the rows with these new names of levels. They stay in rising order, unless one cannot move."""
-    result = [(new.get(number, name), number) for name, number in names]
+def _replace(document: EditorDocument, names: Names, new: Names) -> Names:
+    """Return the rows with new names for some levels. They stay in rising order, unless one cannot move."""
+    result = []
+    for name, number in names:
+        found = [item for item in new if item[1] == number]  # On the HD 5870, two rows share a level.
+        result.append(found[min(sum(item[1] == number for item in result), len(found) - 1)] if found else (name, number))
     return result if any(_follows(field) for row in _name_fields(document) for field in row) else sorted(result)
 
 
@@ -168,7 +171,7 @@ def restore(document: EditorDocument, binding: FieldBinding, value: int) -> dict
                 own[field.key] = number, field.original
     taken = renamed | {number for number, _ in own.values()}
     if taken:
-        new = _replace(document, names, {number: name for name, number in stock if number in taken})
+        new = _replace(document, names, [item for item in stock if item[1] in taken])
         edits = _edits(document, names, new, {key: code for key, (_, code) in own.items()}, plain)
         conflict = _conflict(document, binding, names, new, edits)
         if not conflict:
@@ -215,7 +218,7 @@ def exact_voltage(document: EditorDocument, binding: FieldBinding, voltage: int)
     affected = set()
     for number in sorted(registers, key=lambda number: (number != current, abs(outputs[number] - voltage))):
         if rename:  # One more or less avoids a level with the same name and states that ask for the same number.
-            attempts = [_replace(document, names, {number: name})
+            attempts = [_replace(document, names, [(name, number)])
                         for name in (voltage, voltage + 1, voltage - 1) if level.nearest(name) == level.nearest(voltage)]
         else:
             order = [voltage if item[1] == number else outputs[item[1]] for item in names]

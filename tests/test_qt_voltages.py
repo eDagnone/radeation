@@ -283,6 +283,14 @@ class OverclockingVoltageTests(unittest.TestCase):
             self.type(tables, 1, '')
             self.assertEqual(table.item(*cell).text(), manual)
 
+    def test_a_cleared_cell_restores_both_names_of_a_level(self) -> None:
+        document, tables = self.open('HD5870.Asus.1024.090914.rom')
+        names = document.voltage_labels()
+        self.type(tables, 0, 1100)
+        self.assertNotEqual(document.voltage_labels(), names)
+        self.type(tables, 0, '')
+        self.assertEqual(document.voltage_labels(), names)
+
     def test_an_exact_voltage_after_a_change_of_an_id(self) -> None:
         for field, index, voltage in (('voltage/vddc_mv', 0, 1300), ('voltage/vddc_mv', 0, 1150), ('voltage/vddc_boost_mv', 6, 1000)):
             with self.subTest(field, voltage=voltage):
