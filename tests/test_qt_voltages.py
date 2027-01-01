@@ -356,6 +356,19 @@ class OverclockingVoltageTests(unittest.TestCase):
         self.assertEqual(table.item(*cell).text(), '850 → VDDC-0 · 1000')
         self.assertIn('dependency table', table.item(*cell).toolTip())
 
+    def test_records_whose_voltage_the_driver_ignores(self) -> None:
+        document, tables = self.open('HD7770.Asus.2048.130410.rom')
+        self.assertEqual([document.uses_voltage(index) for index in range(6)], [True, False, False, True, True, True])
+        table, cell = self.cell(tables, 'pp/clocks/1/VDDC')
+        self.assertIn('does not use the voltage', table.item(*cell).toolTip())
+
+    def test_an_id_counts_as_its_highest_voltage(self) -> None:
+        document, _ = self.open('R9280X.Sapphire.3072.140727.rom')
+        fastest = document.by_key['pp/clocks/0/VDDC']
+        # A lower level of the same state still has ID 0xff01, which gives up to 1200 mV.
+        self.assertIn('0xff01', document.voltage_problem(fastest, 1190))
+        self.assertEqual(document.voltage_problem(fastest, 1200), '')
+
     def test_the_voltage_of_an_id_can_change(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
         table, cell = self.cell(tables, 'voltage/vddc_mv')
