@@ -305,6 +305,10 @@ class OverclockingVoltageTests(unittest.TestCase):
         document.set_values({'pp/clocks/0/VDDCI': 950, 'pp/clocks/2/VDDCI': 1000})
         self.assertEqual({vddci for _, vddci in clock_record_voltages(document.build())[2]}, {950})
         self.assertEqual(table.item(*cell).text(), '1000 → VDDCI-1 · 950')
+        # VDDCI also raises VDDC, by its number and not by the highest voltage that the card can give.
+        document, _ = self.open('HD7770.Asus.2048.130410.rom')
+        document.set_values({'pp/clocks/3/VDDCI': 1150})
+        self.assertEqual({voltage.value for voltage in document.record_voltages(3, 'VDDC')}, {950})
 
     def test_an_id_selects_the_first_level_in_the_order_of_the_bios(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')
