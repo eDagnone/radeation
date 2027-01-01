@@ -47,8 +47,7 @@ class ControlTests(unittest.TestCase):
                 self.assertFalse(any(f['path'].startswith('radedit.') for f in doc['fields']))
         data = bytearray(base_combios())
         data[0x40b] = 3
-        with self.assertRaisesRegex(BiosError, 'divider configuration'):
-            rabit.export_document(bytes(data))
+        self.assertFalse(field(rabit.export_document(bytes(data)), 'boot.mclk')['editable'])
         data = bytearray(fixture())
         data[0x401] = 0
         doc = rabit.export_document(bytes(data))

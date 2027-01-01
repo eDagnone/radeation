@@ -37,18 +37,18 @@ def refresh_firmware_fields(image, fields) -> None:
 
 
 def firmware_sample(image) -> str | None:
-    """Name the captured ROM with the same FirmwareInfo revision."""
-    table = image.table('data', 4)
-    return FIRMWARE_SAMPLES.get((table['format'], table['revision']))
+    """Name the captured ROM with the same FirmwareInfo revision. Other revisions show no clocks."""
+    return next((FIRMWARE_SAMPLES.get((table['format'], table['revision'])) for table in image.tables
+                 if (table['kind'], table['index']) == ('data', 4)), None)
 
 
 def firmware_schema(image, template: dict) -> dict:
-    table = image.table('data', 4)
     fields = []
     for original in template['fields']:
         spec = FIRMWARE_FIELDS.get(original['id'])
         if spec is None:
             continue
+        table = image.table('data', 4)
         relative, width = spec
         if relative + width > table['size']:
             continue
@@ -56,7 +56,5 @@ def firmware_schema(image, template: dict) -> dict:
         field['offset'] = table['offset'] + relative
         field['anchor'] = ['data', 4, relative]
         fields.append(field)
-    if not fields:
-        raise BiosError('FirmwareInfo has no complete supported scalar fields')
     return dict(layout=image.layout(), tables=image.tables, header=image.header,
                 pcir=image.pcir, fields=fields)

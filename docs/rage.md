@@ -15,6 +15,7 @@ These BIOSes predate the COMBIOS tables of Radeon cards. Radeation edits their d
 | Rage LT (untested, see below) | As Rage II or IIC | As Rage II or IIC |
 | Rage II+DVD 113-40109, Rage II 109-37900 and 113-38500 | One shared clock, shown as the memory clock | All except tCL |
 | Rage II ARS2D | Memory. The core runs at 3/4 of the memory clock | All except tCL |
+| 264VT3, 264VT4, 264LT (untested, see below) | As 264VT or Rage II | As Rage II |
 | Original 3D Rage, 264VT | One shared clock, shown as the memory clock | tRP, tRCD, tRAS, tRFC, tREFI |
 | 264CT | One shared clock, shown as the memory clock, and the pixel clock sources of VGA modes | tRC, tREFI |
 
@@ -33,9 +34,11 @@ For the mach64 GX and CX and for older cards, see [ATI cards from before the Rag
 
 The test set has BIOSes with these PCI device IDs:
 
-| Chip | Tested | Accepted, but no BIOS was available |
+| Chip | Tested | No BIOS was available |
 | --- | --- | --- |
 | Rage II, II+ and IIC | `4754` `4755` `4756` `4757` `4759` `475A` | |
+| 264CT and 264VT | `4354` `5654` | |
+| 264VT3, 264VT4 and 264LT | | `5655` `5656` `4C54` |
 | Rage LT | | `4C47` |
 | Rage Pro | `4742` `4744` `4749` `4750` | `4751` |
 | Rage LT Pro | `4C42` `4C49` | `4C44` `4C50` `4C51` |
@@ -43,7 +46,7 @@ The test set has BIOSes with these PCI device IDs:
 | Rage Mobility | `4C4D` `4C52` | `4C4E` `4C53` |
 | Rage 128 | `4C46` `4D46` `5046` `5245` | Any other |
 
-Radeation recognizes the clock and timing code itself. If a BIOS has other code, its clocks are read-only and its timings are not shown. The Rage Mobility BIOS checks for both `4C4D` and `4C4E`, so these two chips can use the same BIOS. The Rage LT is read as a Rage II because X.org's driver uses the same memory fields for both.
+BIOSes with other device IDs also open, because Radeation reads the chip family from the BIOS header and recognizes the clock and timing code itself. Only the Rage Pro needs a known ID: with another one, the editor hides the timing fields that the Rage II does not have. If a BIOS has other code, its clocks are read-only and its timings are not shown. The Rage Mobility BIOS checks for both `4C4D` and `4C4E`, so these two chips can use the same BIOS. The Rage LT, 264LT, 264VT3 and 264VT4 are read as a Rage II because X.org's driver uses the same memory fields for them. This was only tested by changing the device ID of other BIOSes.
 
 The only `474D` (Rage XL AGP) dump found is the first 32 KB of a 36 KB BIOS, with the size and checksum changed to match. Radeation finds the same clocks and timings in it as in the PCI version, but part of its power-on code is missing. Do not flash it.
 

@@ -57,6 +57,28 @@ def supports(data):
     return data[0x30:0x3a] == b' 761295520'
 
 
+def _find_pll_script(span, script: int, table) -> dict | None:
+    """Find the clock registers in the PLL initialization script. Return None for an unknown clock setup."""
+    if not script:
+        return None
+    position, writes = script, {}
+    while operation := span(position, 1)[0]:
+        width = 1 if operation & 0x80 else 4 if operation & 0x40 else 5
+        span(position, width)
+        register = operation & 0x3f
+        if register in (0x0a, 0x0d, 0x12) and not operation & 0x80:
+            if operation & 0x40:
+                return None
+            writes[register] = position + 1
+        position += width
+    if (set(writes) != {0x0a, 0x0d, 0x12} or span(writes[0x0a], 1)[0] != 4
+            or any(span(writes[register], 1)[0] & 7 != 2 for register in (0x0d, 0x12))):
+        return None
+    table('PLL_Init', script, position + 1 - script)
+    return dict(script=script, size=position + 1 - script,
+                ref_fb=writes[0x0a], spll=writes[0x0d], mpll=writes[0x12])
+
+
 def _parse(data) -> tuple:
     if len(data) > 0x20000:
         raise BiosError('RaBiT support is limited to early ROM files up to 128 KiB')
@@ -222,48 +244,19 @@ def _parse(data) -> tuple:
         kind = 'ATOM'
         header_size = image.u16(header)
     else:
-        from .combios.controls import HEADER_REVISIONS, discover, add_fields
-        if (span(0x30, 10) != b' 761295520' or span(header, 2) not in HEADER_REVISIONS):
-            raise BiosError('Unsupported COMBIOS signature or header revision')
+        from .combios.controls import discover, add_fields
         header_size = data[header + 6]
         if header_size < 0x34:
             raise BiosError('COMBIOS header is too short for clock and TV pointers')
         span(header, header_size)
         protected.append((header, header_size))
         clock = table('PLL_Info', u16(header + 0x30), 0x20)
-        if data[clock] != 10 and (data[header], data[clock]) not in ((4, 8), (5, 9)):
-            raise BiosError('Unsupported COMBIOS PLL metadata')
-        if u16(pcir + 6) & 0xfff8 in (0x4e40, 0x4e50, 0x5b60):
-            if header_size < 0x48:
-                raise BiosError('COMBIOS header is too short for its PLL initialization pointer')
-            script = u16(header + 0x46)
-            if not script:
-                raise BiosError('Missing COMBIOS PLL initialization script')
-            position, writes = script, {}
-            while True:
-                operation = span(position, 1)[0]
-                if operation == 0:
-                    break
-                width = 1 if operation & 0x80 else 4 if operation & 0x40 else 5
-                span(position, width)
-                register = operation & 0x3f
-                if register in (0x0a, 0x0d, 0x12) and not operation & 0x80:
-                    if operation & 0x40:
-                        raise BiosError('Masked PLL register writes are not supported')
-                    writes[register] = position + 1
-                position += width
-            table('PLL_Init', script, position + 1 - script)
-            if set(writes) != {0x0a, 0x0d, 0x12}:
-                raise BiosError('COMBIOS PLL initialization lacks the clock registers')
-            ref_fb = writes[0x0a]
-            if (span(ref_fb, 1)[0] != 4 or span(writes[0x0d], 1)[0] & 7 != 2
-                    or span(writes[0x12], 1)[0] & 7 != 2
-                    or not u16(clock + 14)):
-                raise BiosError('Unsupported COMBIOS clock divider configuration')
-            clock_control = dict(script=script, size=position + 1 - script,
-                                 ref_fb=ref_fb, spll=writes[0x0d], mpll=writes[0x12])
+        known_pll = data[clock] == 10 or (data[header], data[clock]) in ((4, 8), (5, 9))  # Revisions of PLL_Info
+        if (known_pll and u16(pcir + 6) & 0xfff8 in (0x4e40, 0x4e50, 0x5b60)
+                and header_size >= 0x48 and u16(clock + 14)):
+            clock_control = _find_pll_script(span, u16(header + 0x46), table)
         radedit = discover(data, header, size)
-        if (clock_control is None and radedit is not None and radedit['feedback'] is not None
+        if (known_pll and clock_control is None and radedit is not None and radedit['feedback'] is not None
                 and u16(pcir + 6) in (0x5144, 0x4242, 0x514c, 0x4966, 0x4150, 0x4e48)):
             feedback = radedit['feedback']
             if data[feedback] and u16(clock + 14):

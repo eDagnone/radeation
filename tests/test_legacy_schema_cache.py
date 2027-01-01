@@ -93,8 +93,7 @@ class SchemaCacheTests(unittest.TestCase):
     def test_changed_added_and_removed_files_are_noticed(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.object(engine, 'SCHEMAS', Path(directory)):
             path = Path(directory) / SCHEMA.name
-            with self.assertRaises(engine.BiosError):
-                engine.schema_for(self.data)
+            self.assertNotIn('sample', engine.schema_for(self.data))
             shutil.copyfile(SCHEMA, path)
             self.assertEqual(engine.schema_for(self.data)['sample'], ROM.name)
             stat = path.stat()
@@ -103,11 +102,9 @@ class SchemaCacheTests(unittest.TestCase):
             self.assertEqual(path.stat().st_size, stat.st_size)
             self.assertEqual(engine.schema_for(self.data)['sample'], ROM.name[:-1] + 'x')
             path.unlink()
-            with self.assertRaises(engine.BiosError):
-                engine.schema_for(self.data)
+            self.assertNotIn('sample', engine.schema_for(self.data))
         with patch.object(engine, 'SCHEMAS', Path(directory)):
-            with self.assertRaises(engine.BiosError):
-                engine.schema_for(self.data)
+            self.assertNotIn('sample', engine.schema_for(self.data))
 
     def test_every_changed_byte_is_found(self) -> None:
         after = bytearray(self.data)
