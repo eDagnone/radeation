@@ -1,4 +1,4 @@
-"""Memory modules decoded from VRAM_Info 1.3 and 1.4."""
+"""Memory modules decoded from VRAM_Info 1.3, 1.4 and 2.1."""
 from pathlib import Path
 import unittest
 
@@ -22,13 +22,23 @@ class LegacyMemoryTests(unittest.TestCase):
 
     def test_decoded_modules_match_the_captured_layouts(self) -> None:
         # These samples have layouts captured from the native editor.
-        for name in ('HD3850.RV670sapphire.bin', 'HD5870.Asus.1024.090914.rom'):
+        for name in ('HD3850.RV670sapphire.bin', 'HD5870.Asus.1024.090914.rom', 'HD6970.ATI.2048.101124.rom'):
             with self.subTest(name):
                 data = rom(name)
                 places = {(field['name'].strip(), field['offset'], field['kind'])
                           for field in timings(engine.schema_for(data))}
                 self.assertEqual({(field['name'], field['offset'], field['kind'])
-                                  for field in module_fields(Image(data))}, places)
+                                  for field in module_fields(Image(data)) if field['tab'] == 'MemInfo'}, places)
+
+    def test_clock_registers_match_the_captured_layout(self) -> None:
+        data = rom('HD6970.ATI.2048.101124.rom')
+        # The layout also lists the D1 copy, which shares its value, and has no name for 0x2b54.
+        captured = {(field['name'].strip().replace('NOT_IN_DATABASE_2b54 ', 'MC_SEQ_WR_CTL_2'), field['offset'])
+                    for field in engine.schema_for(data)['fields']
+                    if field['function'].startswith('Clock dependent') and '_D1[' not in field['name']}
+        decoded = {(field['name'], field['offset']) for field in module_fields(Image(data)) if field['tab'] == 'MemAdjustment'}
+        self.assertEqual(len(captured), 133)
+        self.assertLessEqual(captured, decoded)
 
     def test_edit_changes_one_timing(self) -> None:
         for name in ('ATI Radeon HD 4870__RV770_sapphire.rom', 'ATI Radeon HD 5770__Juniper_Powercolor.rom',
@@ -47,6 +57,17 @@ class LegacyMemoryTests(unittest.TestCase):
                 self.assertEqual({i for i, (a, b) in enumerate(zip(output, data)) if a != b} - {0x21},
                                  {field['offset']})
                 self.assertEqual(output[field['offset']], expected[field['offset']])
+
+    def test_hd_6000_edits_change_one_register(self) -> None:
+        for path in sorted((ROOT / 'bios').glob('*6[67]*(67??)__*.rom')):
+            with self.subTest(path.name):
+                data = path.read_bytes()
+                document, schema = engine.export_document(data), engine.schema_for(data)
+                found = [field for field in schema['fields'] if field['name'].startswith('mmMC_SEQ_RAS_TIMING')]
+                self.assertTrue(timings(schema) and found)
+                document['fields'][schema['fields'].index(found[-1])]['value'] ^= 1
+                output = engine.import_document(document)
+                self.assertEqual({i for i, (a, b) in enumerate(zip(output, data)) if a != b} - {0x21}, {found[-1]['offset']})
 
     def test_unknown_structure_adds_nothing(self) -> None:
         data = rom('ATI Radeon HD 4870__RV770_sapphire.rom')

@@ -21,6 +21,7 @@ ROMS = {'Cape Verde': 'HD7770.Asus.2048.130410.rom', 'Pitcairn': 'HD7870.Sapphir
 UNSUPPORTED = ('R9380X.Asus.4096.151105.rom', 'R9285.Gigabyte.2048.F4.rom')
 EARLY = ('HD5870.Asus.1024.090914.rom', 'ATI Radeon HD 5770__Juniper_Powercolor.rom', 'ATI Radeon HD 5670__Redwood.rom',
          'ATI Radeon HD 5450__Cedarsapphire.rom', 'HD6970.ATI.2048.101124.rom')
+BARTS = 'Radeon HD 6870 (6738)__kernel-bug-attachment-124081.rom'
 SINGLE = 'ATI Mobility Radeon HD 5450__Park_asus.rom'
 CHMAP, CHREMAP, CHREMAP2, MEMSIZE, BANK_MAP, TWOCHAN, ENABLE = 0x801, 0x802, 0x81c, 0x150a, 0x9d7, 0xc8c, 0x1848
 SEQ_CNTL, STRAP = 0xa25, 0x5cd
@@ -223,7 +224,9 @@ class EarlyMemoryChannelTests(unittest.TestCase):
         return data, export, {field['path']: field['value'] for field in export['fields']}
 
     def test_edited_code_selects_the_channels(self) -> None:
-        for name, total, megabytes in zip(EARLY, (8, 4, 4, 2, 8), (128, 256, 128, 256, 256)):
+        for name, total, megabytes in zip((*EARLY, BARTS), (8, 4, 4, 2, 8, 8), (128, 256, 128, 256, 256, 128)):
+            if not (BIOS / name).exists():
+                continue
             data, export, values = self.load(name)
             channels = MemoryChannels(data, values)
             self.assertEqual((channels.total, channels.vram(1)), (total, f'{megabytes} MB'))

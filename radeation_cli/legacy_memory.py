@@ -1,6 +1,6 @@
-"""Memory modules of VRAM_Info 1.3 and 1.4, used by Radeon HD 2000-5000 cards.
+"""Memory modules of VRAM_Info 1.3, 1.4 and 2.1, used by Radeon HD 2000-6000 cards.
 
-The structures are ATOM_VRAM_MODULE_V3 to V6 in the Linux driver's atombios.h.
+The structures are ATOM_VRAM_MODULE_V3 to V7 in the Linux driver's atombios.h.
 Field names match the captured layouts in legacy_layouts.
 """
 from .binary import BiosError, Image
@@ -71,6 +71,12 @@ _TIMING_GDDR5 = _TIMING + tuple((name, 23 + index, 'u8') for index, name in enum
     'tCCDL', 'tCRCRL', 'tCRCWL', 'tCKE', 'tCKRSE', 'tCKRSX', 'tFAW32')))
 _TIMING_R700_GDDR5 = _TIMING_GDDR5 + (('MR5', 30, 'u16'),)
 _TIMING_EVERGREEN_GDDR5 = _TIMING_GDDR5 + (('MR4', 30, 'u16'), ('MR5', 32, 'u16'))
+# VRAM_Info 2.1 has a list of registers and their values for each clock instead. Names from nid.h and sid.h in Linux.
+_CLOCK_REGISTERS = {
+    0xa2f: 'MC_SEQ_WR_CTL_D0', 0xad5: 'MC_SEQ_WR_CTL_2', 0xa28: 'MC_SEQ_RAS_TIMING', 0xa29: 'MC_SEQ_CAS_TIMING',
+    0xa2a: 'MC_SEQ_MISC_TIMING', 0xa2b: 'MC_SEQ_MISC_TIMING2', 0xa2c: 'MC_SEQ_PMG_TIMING',
+    0xa81: 'MC_SEQ_MISC1', 0xa8b: 'MC_SEQ_MISC3', 0x9dd: 'MC_ARB_DRAM_TIMING', 0x9de: 'MC_ARB_DRAM_TIMING2',
+}
 
 
 def _module_layout(revision: int, memory_type: int, device: int) -> tuple[int, int, tuple, tuple]:
@@ -86,14 +92,51 @@ def _module_layout(revision: int, memory_type: int, device: int) -> tuple[int, i
     return 32, 24, _V4 + _V4_MR2, _TIMING
 
 
+def _field(table: dict, path: list[int], tab: str, function: str, name: str, relative: int, kind: str,
+           options: dict) -> dict:
+    return dict(path=path, tab=tab, function=function, name=name, offset=table['offset'] + relative, kind=kind,
+                radix=options.get('radix', 16), length=0, low_bit=options.get('low', 0),
+                high_bit=options.get('high', 0), ext_flags=options.get('ext_flags', 0),
+                supported=True, unsupported_reason='', read_only=options.get('read_only', False),
+                choices=[dict(value=value, label=label) for value, label in options.get('choices', {}).items()],
+                anchor=['data', 28, relative])
+
+
+def _clock_fields(table: dict, data: bytes) -> list[dict]:
+    """Describe the register values for each memory clock of VRAM_Info 2.1."""
+    def u16(offset: int) -> int:
+        return int.from_bytes(data[offset:offset + 2], 'little')
+
+    start = u16(6)
+    if not start:
+        return []
+    registers, stride = start + 4, u16(start + 2)
+    row = registers + u16(start)
+    # A mode of 0 means that the register takes the value of the previous one.
+    stored = [u16(at) for at in range(registers, row, 3) if data[at + 2]]
+    fields = []
+    while stride == 4 + 4 * len(stored) and row + stride <= len(data) and any(data[row:row + 4]):
+        clock, module = int.from_bytes(data[row:row + 3], 'little') // 100, data[row + 3]
+        for index, register in enumerate(stored):
+            if register in _CLOCK_REGISTERS:
+                fields.append(_field(
+                    table, [TAB + 1, module, len(fields)], 'MemAdjustment',
+                    f'Clock dependent memory parameters adjustment for block #{module}',
+                    f'mm{_CLOCK_REGISTERS[register]}[MEM:{register * 4:04x}:31:0] at {clock} Mhz', row + 4 + 4 * index, 'u32', {}))
+        row += stride
+    return fields
+
+
 def module_fields(image: Image) -> list[dict]:
     """Describe every memory module, or nothing when the table does not match the known structures."""
     table = next((t for t in image.tables if (t['kind'], t['index']) == ('data', 28)), None)
-    if table is None or (table['format'], table['revision']) not in ((1, 3), (1, 4)):
+    if table is None or (table['format'], table['revision']) not in ((1, 3), (1, 4), (2, 1)):
         return []
     data = image.span(table['offset'], table['size'])
     revision = table['revision']
     device = image.u16(image.pcir + 6)
+    if table['format'] == 2 and data[18] != 7:
+        return []
     # The memory adjustment table follows the last module.
     end = int.from_bytes(data[4:6], 'little')
     if not MODULES_OFFSET < end <= len(data):
@@ -106,28 +149,25 @@ def module_fields(image: Image) -> list[dict]:
             return []
         size = int.from_bytes(header[4:6], 'little')
         memory_type = header[24 if revision == 3 else 11] >> 4
-        header_size, stride, header_fields, timing_fields = _module_layout(revision, memory_type, device)
-        count, remainder = divmod(size - header_size, stride)
+        if table['format'] == 2:  # The part number follows the header.
+            header_size, stride, timing_fields = 32, size - 32, ()
+            header_fields = _V4 + (_V4_GDDR5 if memory_type == 5 else _V4_MR2)
+        else:
+            header_size, stride, header_fields, timing_fields = _module_layout(revision, memory_type, device)
+        count, remainder = divmod(size - header_size, stride) if stride > 0 else (0, 0)
         if memory_type not in TYPES or count < 1 or remainder or position + size > end:
             return []
         items = [(position, item) for item in header_fields]
         items += [(position + header_size + index * stride, item)
                   for index in range(count) for item in timing_fields]
         for index, (base, (name, relative, kind, *options)) in enumerate(items):
-            options = options[0] if options else {}
-            fields.append(dict(
-                path=[TAB, module, index], tab='MemInfo', function=f'Memory Information Block #{module}',
-                name=name, offset=table['offset'] + base + relative, kind=kind,
-                radix=options.get('radix', 16), length=0, low_bit=options.get('low', 0),
-                high_bit=options.get('high', 0), ext_flags=options.get('ext_flags', 0),
-                supported=True, unsupported_reason='', read_only=options.get('read_only', False),
-                choices=[dict(value=value, label=label) for value, label in options.get('choices', {}).items()],
-                anchor=['data', 28, base + relative]))
+            fields.append(_field(table, [TAB, module, index], 'MemInfo', f'Memory Information Block #{module}',
+                                 name, base + relative, kind, options[0] if options else {}))
         position += size
         module += 1
-    if revision == 4 and data[19] != module:
-        return []
-    return fields
+    if table['format'] == 2:
+        return fields + _clock_fields(table, data) if data[16] == module else []
+    return fields if revision != 4 or data[19] == module else []
 
 
 def refresh_fields(image: Image, fields: list[dict]) -> list[dict]:
@@ -140,9 +180,10 @@ def refresh_fields(image: Image, fields: list[dict]) -> list[dict]:
         return fields
 
     def places(entries):
-        return {(field['name'].strip(), field['offset']) for field in entries}
+        return {(field['name'].strip(), field['offset']) for field in entries
+                if field['function'].startswith('Memory Information Block')}
 
-    captured = [field for field in fields if field['function'].startswith('Memory Information Block')]
-    if places(captured) == places(modules):
+    if places(fields) == places(modules):
         return fields
-    return [field for field in fields if not field['function'].startswith('Memory Information Block')] + modules
+    replaced = tuple({' '.join(field['function'].split()[:2]) for field in modules})
+    return [field for field in fields if not field['function'].startswith(replaced)] + modules

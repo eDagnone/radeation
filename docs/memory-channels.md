@@ -16,6 +16,7 @@ A channel is 32 bits wide. It drives one GDDR5 chip, or two on boards with chips
 | Redwood | HD 5550, HD 5570, HD 5670 | 4 | 2 | Emulator only |
 | Juniper | HD 5750, HD 5770 | 4 | 2 | Emulator only |
 | Cypress | HD 5850, HD 5870 | 8 | 4 or 2 | Emulator only |
+| Barts | HD 6870 | 8 | 4 or 2 | Emulator only |
 | Cayman | HD 6950, HD 6970 | 8 | 4 or 2 | Emulator only |
 | Cape Verde | HD 7750, HD 7770 | 4 | 2 | Emulator only |
 | Pitcairn | HD 7850, HD 7870, R9 270, R7 370 | 8 | 4 or 2 | Published edits |
@@ -26,7 +27,7 @@ A channel is 32 bits wide. It drives one GDDR5 chip, or two on boards with chips
 
 Pairs share a letter, such as A0 and A1. Single-channel layouts are only offered on the HD 5450, which has no other choice.
 
-The editor recognizes a BIOS by its initialization code, not by the card name. Other cards that share the code also work, such as the FirePro V4800. The HD 6400 to HD 6800 were not checked, except that the HD 6770 is a renamed HD 5770. BIOSes that support several chip sizes show each possible VRAM size, because a board strap selects the chip.
+The editor recognizes a BIOS by its initialization code, not by the card name. Other cards that share the code also work, such as the FirePro V4800. Two of four tested HD 6870 BIOSes are recognized. The tested HD 6850, HD 6670 and FirePro V4900 BIOSes are not. The HD 6770 is a renamed HD 5770. BIOSes that support several chip sizes show each possible VRAM size, because a board strap selects the chip.
 
 AMD uses these settings too. One Mobility HD 5450 BIOS runs a single channel and maps it to A1, with the same fields that this editor changes.
 
@@ -53,7 +54,7 @@ On the RX 470 to 590, layouts with only C and D channels keep the memory at 300 
 
 Windows drivers reject modified BIOSes on RX 400 and RX 500 cards with error 43. A patched driver is needed there. This applies to every BIOS edit, not only to this one.
 
-## HD 5000 and HD 6900 fields
+## HD 5000, HD 6800 and HD 6900 fields
 
 | Field | Change |
 |---|---|
