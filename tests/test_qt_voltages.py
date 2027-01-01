@@ -272,6 +272,24 @@ class OverclockingVoltageTests(unittest.TestCase):
         table, cell = self.cell(tables, 'voltage/levels/vddc_1')
         table.item(*cell).setText('875')
         self.assertEqual(self.type(tables, 1, ''), 'VDDC-1 · 875')
+        # Also one step away from the exact voltage, and after Undo of the same voltage
+        for exact, undo, manual in ((853, False, '856.25'), (850, True, '850')):
+            document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+            self.type(tables, 1, exact)
+            if undo:
+                document.undo()
+            table, cell = self.cell(tables, 'voltage/levels/vddc_1')
+            table.item(*cell).setText(manual)
+            self.type(tables, 1, '')
+            self.assertEqual(table.item(*cell).text(), manual)
+
+    def test_a_cleared_cell_restores_a_level_after_redo(self) -> None:
+        document, tables = self.open('HD7870.Sapphire.2048.original.rom')
+        self.type(tables, 1, 850)
+        document.undo()
+        document.redo()
+        self.assertTrue(document.by_key['voltage/levels/vddc_1'].automatically_changed)
+        self.assertEqual(self.type(tables, 1, ''), 'VDDC-1 · 825')
 
     def test_dependency_tables_follow_a_lower_highest_voltage(self) -> None:
         document, tables = self.open('HD7870.Sapphire.2048.original.rom')

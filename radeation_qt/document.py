@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 import tempfile
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Set
 from dataclasses import dataclass
 from functools import cached_property, partial
 from typing import NamedTuple
@@ -266,7 +266,6 @@ class EditorDocument:
         self.redo_stack = []
         self.reference_colors = {}  # By voltage reference, so that all tables use the same color
         self._chip_levels = None
-        self.exact_codes = {}  # Of the levels that the editor set to the voltage of a clock record
         self._labels = None  # With the edits that they follow from
         self.tweaks_off = set()  # Rules that edits skip, unless all their values are applied
         for path in [*(path for path in fields if path not in policy_bindings), *policy_bindings]:
@@ -370,6 +369,12 @@ class EditorDocument:
             targets = doc._voltage_targets({})
             for binding in replaced:
                 binding.automatic = binding.value == targets.get(binding.key)
+            # An exact voltage sets the code and the name of a level. Another code was changed by hand.
+            for level, binding in doc.voltage_levels():
+                names, source = ({label.voltage for label in rows.get(level.rail, []) if label.number == level.number}
+                                 for rows in (doc.voltage_labels(), doc.source_labels))
+                binding.automatic = binding.value != binding.original and any(
+                    binding.value == level.nearest(name) for name in names - source)
         if not _plain(diffs):
             # Other edits bring the adjustments, so a missing one was switched off.
             doc.tweaks_off = {rule for rule, _, _ in doc._automatic_rules} - {
@@ -459,7 +464,8 @@ class EditorDocument:
         for key in {binding.key for binding, _ in states} | current.generated.keys() | target.generated.keys():
             self._values[key] = self.by_key[key].value
 
-    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit', adjust: bool = True) -> bool:
+    def set_values(self, proposals: Mapping[str, object], label: str = 'Edit', adjust: bool = True, levels: Set[str] = frozenset()) -> bool:
+        """Apply an edit. These regulator levels only change for the voltage of a clock record."""
         direct = {}
         for key, value in proposals.items():
             binding = self.by_key[key]
@@ -475,7 +481,8 @@ class EditorDocument:
         automatic = self._automatic_values(direct) if adjust else {}
         states = {key: ValueState(self.by_key[key].parse(value), True)
                   for key, value in automatic.items() if key not in direct}
-        states.update({key: ValueState(value, False) for key, value in direct.items()})
+        states.update({key: ValueState(value, key in levels and (value != self.by_key[key].value or self.by_key[key].automatic))
+                       for key, value in direct.items()})
         changes = []
         for key, after in states.items():
             binding = self.by_key[key]

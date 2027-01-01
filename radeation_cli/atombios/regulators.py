@@ -17,6 +17,16 @@ class Level(NamedTuple):
     voltages: dict[int, float]  # mV for each code
     leakage: int | None  # The level is for chips with this leakage ID. 255 means all others.
 
+    @property
+    def usable(self) -> dict[int, float]:
+        """Return the codes that the editor offers, with their voltages in mV."""
+        return {code: voltage for code, voltage in self.voltages.items() if 800 <= voltage <= 1400}
+
+    def nearest(self, voltage: float) -> int:
+        """Return the usable code for the voltage that is nearest to one in mV."""
+        usable = self.usable
+        return min(usable, key=lambda code: abs(usable[code] - voltage))
+
 
 class Label(NamedTuple):
     """A voltage that PowerPlay states can ask for. The driver takes the first one that is not lower than the request."""

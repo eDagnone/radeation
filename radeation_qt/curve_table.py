@@ -227,8 +227,7 @@ class CurveTable(QTableWidget):
                 raise ValueError('Too many decimal places for this BIOS field.')
             edits, reason = exact_voltage(self.document, binding, int(raw)) if text and not named else (None, '')
             if edits:
-                self.document.set_values(edits, 'Voltage')
-                self.document.exact_codes |= {key: value for key, value in edits.items() if key.startswith('voltage/')}
+                self.document.set_values(edits, 'Voltage', levels={key for key in edits if key.startswith('voltage/')})
                 return self.refresh()
             check = self.checks[item.row(), item.column()]
             if check and raw not in (binding.value, binding.original):
