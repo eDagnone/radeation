@@ -18,7 +18,7 @@ FirmwareInfo 1.3 maximum engine and memory clocks are editable stored values. Th
 
 In the Qt editor, **Overclocking** shows **PowerPlay clock states** on the X1800 XT and X1900 or **Boot clocks** on COMBIOS and FirmwareInfo 1.4 images. Double-click a writable value to edit it.
 
-In **Registers → Other fields**, the **PCI identity** group exposes Device ID, Subsystem ID, and Subsystem vendor ID. Hexadecimal input such as `0x1234` is accepted. The importer updates matching identity copies, device pipeline configuration, and integrity bytes automatically. Device ID edits must remain within the decoded ASIC class and retain the original high byte. Cross-family device conversions are unsupported. Subsystem identities accept nonzero 16-bit values. The PCI vendor remains read-only as a direct field, but follows a subsystem vendor edit when RaBiT would update that matching copy.
+In **Registers → Other fields**, the **PCI identity** group exposes Device ID, Subsystem ID, and Subsystem vendor ID. Hexadecimal input such as `0x1234` is accepted. The importer updates matching identity copies and integrity bytes automatically. On X1000 cards, a `rabit` save with a new Device ID also clears the count of disabled pixel pipes, as RaBiT does. The default save keeps it. Device ID edits must remain within the decoded ASIC class and retain the original high byte. Cross-family device conversions are unsupported. Subsystem identities accept nonzero 16-bit values. The PCI vendor remains read-only as a direct field, but follows a subsystem vendor edit when RaBiT would update that matching copy.
 
 Use [`export --fields`](../README.md#edit-a-bios) to find keys such as `boot.sclk` and `boot.mclk`. Use `--save-mode rabit` for a RaBiT-compatible save.
 

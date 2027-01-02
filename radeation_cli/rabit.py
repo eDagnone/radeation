@@ -428,7 +428,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
         if save_mode != 'lossless':
             raise BiosError('This BIOS requires lossless saves')
     else:
-        _normalize_identity(result, data, layout)
+        _normalize_identity(result, data, layout, unlock=save_mode == 'rabit')
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':
         from .combios.controls import normalize_clocks
         normalize_clocks(result, data, layout, changed_paths)
@@ -448,7 +448,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     return output
 
 
-def _normalize_identity(result, source, layout) -> None:
+def _normalize_identity(result, source, layout, *, unlock: bool) -> None:
     # Device-tab handlers 0x411330, 0x411450 and 0x411c10 keep aliases
     # synchronized only when each alias matches the identity being replaced.
     atom = layout['kind'] == 'ATOM'
@@ -477,7 +477,8 @@ def _normalize_identity(result, source, layout) -> None:
             result[header + 0x20:header + 0x22] = new.to_bytes(2, 'little')
         result[0x74] = (result[0x74] & 0xfc) | (new & 3)
         if category >= 10:
-            result[0x7c] &= 0xf8
+            if unlock:  # RaBiT also turns on all pixel pipes, even those that the chip does not have.
+                result[0x7c] &= 0xf8
             result[0x7a:0x7c] = new.to_bytes(2, 'little')
     update_aliases(subsystem, (0x76, 0x78, header + 0x1a) if atom else (0x76, 0x78))
     update_aliases(vendor, (0x74, 0x76, pcir + 4))
