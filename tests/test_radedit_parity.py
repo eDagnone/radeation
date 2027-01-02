@@ -242,8 +242,14 @@ class RadEditOracleTests(unittest.TestCase):
                 doc = copy.deepcopy(original)
                 field(doc, key)['value'] = value
                 with self.subTest(file=path.name, operation=operation, value=value):
-                    edited = rabit.import_document(doc)
                     oracle = self.oracle(path, operation, value)
+                    try:
+                        edited = rabit.import_document(doc)
+                    except BiosError as error:
+                        # RadEdit limits the feedback to 255, which gives another clock than the BIOS states.
+                        self.assertIn('PLL feedback range', str(error))
+                        self.assertIn(255, [oracle[i] for i in (info['gpu'], info['ram']) if oracle[i] != data[i]])
+                        continue
                     offsets = [i for i, (a, b) in enumerate(zip(data, oracle)) if a != b]
                     self.assertTrue(offsets)
                     self.assertEqual(bytes(edited[i] for i in offsets), bytes(oracle[i] for i in offsets))
