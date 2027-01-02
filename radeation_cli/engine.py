@@ -158,9 +158,10 @@ def _packed_schema(data: bytes, files: tuple[tuple, ...]) -> bytes:
     from .atombios.command_fields import append_legacy
     from .identification import refresh_fields as refresh_identification
     from .memory_channels import append_legacy as append_channels
+    from .shader_limits import append_legacy as append_limits
     from .vesa import append_fields
     schema = refresh_identification(data, _schema_for(data, files))
-    return marshal.dumps(append_channels(data, append_fields(data, append_legacy(data, schema))))
+    return marshal.dumps(append_limits(data, append_channels(data, append_fields(data, append_legacy(data, schema)))))
 
 
 def schema_for(data: bytes) -> dict:
