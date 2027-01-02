@@ -73,6 +73,22 @@ class FullBiosTests(unittest.TestCase):
             with self.subTest(modify=modify), self.assertRaises(BiosError):
                 gcn.import_document(document)
 
+    def test_subsystem_edits_update_the_boot_straps(self) -> None:
+        for path in ROMS:
+            data = path.read_bytes()
+            (device, device_low), (vendor, vendor_low) = gcn.SUBSYSTEM_STRAPS[
+                2 if path.name.startswith(('R9285', 'R9380', 'RX')) else 1 if path.name.startswith(('R7260', 'R9290')) else 0]
+            document = gcn.export_document(data)
+            for name, value in (('subsystem_device', 0x1234), ('subsystem_vendor', 0xfedc)):
+                next(f for f in document['fields'] if f['path'] == 'board/' + name)['value'] = value
+            output = gcn.import_document(document)
+            with self.subTest(path=path.name):
+                for at, low, value in ((device, device_low, 0x1234), (vendor, vendor_low, 0xfedc)):
+                    old, new = (int.from_bytes(rom[at:at + 4], 'little') for rom in (data, output))
+                    self.assertEqual(new >> low & 0xffff, value)
+                    self.assertEqual((old ^ new) & ~(0xffff << low), 0, 'The other straps stay as they are')
+                self.assertLessEqual(sum(a != b for a, b in zip(data, output)), 4 + 6 + 1)
+
     def test_conflicting_register_and_bitfield_edits_rejected(self) -> None:
         document = gcn.export_document((ROOT / 'bios/HD7970.XFX.3072.120715.rom').read_bytes())
         parent = next(f for f in document['fields'] if f['name'] == 'CG_FDO_CTRL0')
