@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from radeation_cli.binary import BiosError
-from radeation_cli.rabit_integrity import _des, _Rom, _rotate_checksum, normalize
+from radeation_cli.rabit_integrity import _des, _Rom, _rotate_checksum, checksums_match, normalize, stored_key
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +56,22 @@ class IntegrityTests(unittest.TestCase):
         source[0x1a5] ^= 1
         with self.assertRaisesRegex(BiosError, 'digest does not match'):
             normalize(bytes(source))
+
+    def test_stale_digest_with_valid_checksums_is_kept(self) -> None:
+        for name in (SAMPLES[0], SAMPLES[2]):
+            with self.subTest(name=name):
+                data = (FIXTURES / name).read_bytes()
+                # No supported key gives this digest, but the checksums are valid.
+                source = normalize(data, key=bytes(8))
+                self.assertIsNone(stored_key(source))
+                changed = bytearray(source)
+                changed[0x50] ^= 1
+                result = normalize(bytes(changed), source)
+                digest = slice(_Rom(source).crc + 12, _Rom(source).crc + 28)
+                self.assertEqual(result[digest], source[digest])
+                self.assertEqual(result[0x50], changed[0x50])
+                self.assertTrue(checksums_match(result))
+                self.assertEqual(sum(result[:result[2] * 512]) % 256, 0)
 
     def test_truncated_and_unterminated_scripts_are_rejected(self) -> None:
         source = (FIXTURES / SAMPLES[2]).read_bytes()

@@ -107,7 +107,7 @@ The emulated BIOS sent the changed codes to the converters after edits to an X18
 
 ## Recovered behavior
 
-SecureVBIOS uses a SHA-0 digest with little-endian output words. RaBiT encrypts the first 16 bytes with DES. The implementation validates the original digest before updating it. These historical integrity fields do not authenticate firmware.
+SecureVBIOS uses a SHA-0 digest with little-endian output words. RaBiT encrypts the first 16 bytes with DES. The implementation validates the original digest before updating it. Some modified BIOSes have valid checksums but an old digest, because their editor did not update it. Radeation edits them, updates the checksums and keeps that digest. These historical integrity fields do not authenticate firmware.
 
 COMBIOS has two copies of its rotate/XOR checksum and coupled byte-sum fields. ATOM uses one rotate/XOR checksum and a checksum byte at `0x21`. Neither path is a conventional CRC-32 calculation.
 
