@@ -339,6 +339,8 @@ def export_document(data) -> dict:
         decompiler = append_fields(data, recovered)
         from .vesa import append_rabit
         append_rabit(data, recovered)
+        from .pixel_pipes import append_field
+        append_field(data, recovered)
     if layout['kind'] == 'COMBIOS':
         from .combios.decompile import add_fields
         recovered = Fields(data)

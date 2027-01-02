@@ -58,6 +58,8 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 **Shader limits** appears only for a BIOS that limits the GPU at startup. The R9 285 limits its compute units, and the R9 290X limits its double precision rate. Tick a box to remove the limit. No card is known where this worked. See [shader limits](shader-limits.md) for the evidence and risks.
 
+**Pixel pipes** appears for the X800 GT, X800 GTO, X1800 GTO, X1900 GT and X1650 XT if the BIOS turns off some of their pixel pipes. Select how many to leave on. Pipes that fuses turned off stay off. Some X800 GTO, X1800 GTO and X1900 GT owners got 16 pipes this way. See [pixel pipes](pixel-pipes.md) for the evidence, how to check a card and the risks.
+
 ## Test in emulator
 
 **Test in emulator** starts the source BIOS and your edited BIOS on a simulated card, sets every old display mode, and lists the differences. It works for the Radeon 7200 and later, as soon as a value is changed. It takes from a few seconds to a few minutes, and **Cancel** stops it. Nothing is saved.

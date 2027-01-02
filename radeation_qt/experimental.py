@@ -1,4 +1,4 @@
-"""The Experimental page: edits that nobody is known to have checked on a real card. Each kind has a section."""
+"""The Experimental page: edits that nobody, or few people, checked on a real card. Each kind has a section."""
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLabel, QMessageB
 
 from .document import EditorDocument
 
-NOTE = '''These edits were only checked in an emulator or by comparing BIOSes. What they do on a real card is not certain.
+NOTE = '''We only checked these edits in an emulator or by comparing BIOSes. What they do on your card is not certain.
 
 Before flashing, save the original BIOS and plan how to restore it without a picture, such as a BIOS switch or a \
 programmer.'''
@@ -102,5 +102,6 @@ class ExperimentalPage(QWidget):
 
 def sections(document: EditorDocument) -> list[type[Section]]:
     """Return the sections that apply to a BIOS."""
+    from .pixel_pipes import PixelPipes
     from .shader_limits import ShaderLimits
-    return [section for section in (ShaderLimits,) if section.applies(document)]
+    return [section for section in (ShaderLimits, PixelPipes) if section.applies(document)]
