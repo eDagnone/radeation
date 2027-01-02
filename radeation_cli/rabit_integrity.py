@@ -368,7 +368,7 @@ def normalize(data: bytes, source: bytes | None = None, key: bytes | None = None
     """Refresh RaBiT integrity, using the unedited source to identify its key, unless the key is known.
 
     Preserve bytes outside the declared legacy ROM. The digest of a secure source
-    must match, unless its checksums do: some editors update only the checksums.
+    must match, unless its rotated checksums do: some editors update only the checksums.
     Such a digest is already wrong, so it stays as it is.
     """
     rom = _Rom(data)
@@ -378,9 +378,14 @@ def normalize(data: bytes, source: bytes | None = None, key: bytes | None = None
         raise BiosError('RaBiT integrity source has a different ROM layout')
     result = bytearray(data)
     if original.secure():
-        if not key and not checksums_match(original.data):
-            key = _secure_key(bytes(original.check(rom.crc + 12, 16)), original.digest())
-        if key := key or stored_key(original.data):
+        if not key:
+            stored, digest = bytes(original.check(rom.crc + 12, 16)), original.digest()
+            try:
+                key = _secure_key(stored, digest)
+            except BiosError:
+                if not checksums_match(original.data):
+                    raise
+        if key:
             result[rom.crc + 12:rom.crc + 28] = _des(rom.digest(), key)
     elif rom.secure():
         raise BiosError('RaBiT SecureVBIOS state differs from the source')

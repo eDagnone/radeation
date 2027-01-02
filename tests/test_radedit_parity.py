@@ -248,7 +248,7 @@ class RadEditOracleTests(unittest.TestCase):
                     except BiosError as error:
                         # RadEdit limits the feedback to 255, which gives another clock than the BIOS states.
                         self.assertIn('PLL feedback range', str(error))
-                        self.assertIn(255, (oracle[info['gpu']], oracle[info['ram']]))
+                        self.assertIn(255, [oracle[i] for i in (info['gpu'], info['ram']) if oracle[i] != data[i]])
                         continue
                     offsets = [i for i, (a, b) in enumerate(zip(data, oracle)) if a != b]
                     self.assertTrue(offsets)
