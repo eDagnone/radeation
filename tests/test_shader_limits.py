@@ -132,13 +132,13 @@ class ShaderLimitTests(unittest.TestCase):
         except ModuleNotFoundError as error:
             raise unittest.SkipTest('Install requirements-qt.txt for the page check') from error
         from radeation_qt.app import MainWindow
-        from radeation_qt.shader_limits import ShaderLimitsPage
+        from radeation_qt.shader_limits import ShaderLimits
         app = QApplication.instance() or QApplication([])
         for path, key, unlocked in ((TONGA, UNITS, 8), (HAWAII, DOUBLE, 0), (ROOT / 'bios' / OTHERS[0], '', 0)):
             window = MainWindow()
             self.assertTrue(window.open_path(path))
             index = next((i for i in range(window.tabs.count())
-                          if window.tabs.tabText(i).startswith('Shader Limits')), None)
+                          if window.tabs.tabText(i).startswith('Experimental')), None)
             if not key:
                 self.assertIsNone(index)
                 continue
@@ -146,7 +146,7 @@ class ShaderLimitTests(unittest.TestCase):
             window.show()
             app.processEvents()
             self.addCleanup(window.hide)
-            document, (box,) = window.document, window.findChild(ShaderLimitsPage).boxes.values()
+            document, (box,) = window.document, window.findChild(ShaderLimits).boxes.values()
             self.assertFalse(box.isChecked())
             box.click()
             self.assertEqual(document.by_key[key].value, unlocked)

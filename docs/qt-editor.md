@@ -52,9 +52,11 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 **Memory Channels** turns off part of the VRAM of some HD 5000 to RX 500 cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
 
-## Shader limits (experimental)
+## Experimental
 
-**Shader Limits** appears only for a BIOS that limits the GPU at startup. The R9 285 limits its compute units, and the R9 290X limits its double precision rate. Tick a box to remove the limit. No card is known where this worked. See [shader limits](shader-limits.md) for the evidence and risks.
+**Experimental** appears if the BIOS has something that the sections below can edit.
+
+**Shader limits** appears only for a BIOS that limits the GPU at startup. The R9 285 limits its compute units, and the R9 290X limits its double precision rate. Tick a box to remove the limit. No card is known where this worked. See [shader limits](shader-limits.md) for the evidence and risks.
 
 ## Test in emulator
 
@@ -71,7 +73,7 @@ See the details for [COMBIOS](combios.md#test-an-image-in-an-emulator) and [ATOM
 
 ## Automatic edit adjustments
 
-Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel, shader limit and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
+Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel, experimental and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
 
 - Official core and memory overclock maxima receive at least 20 percent headroom above the highest relevant dependency frequency. Existing higher maxima remain. Each limit uses only its own policy instance and clock domain, and clamps to its storage maximum.
 - Supported internal engine and memory spread-spectrum percentages become zero. Decoded engine and memory spread-spectrum capability bits also become zero. Clock IDs 1 and 2 identify memory and engine. Display and DP assignments remain unchanged.

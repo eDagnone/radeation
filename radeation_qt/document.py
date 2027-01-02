@@ -134,7 +134,7 @@ CLOCK_PAIRS = {
 # Edits of these fields bring no automatic adjustments.
 PLAIN = (mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.', 'display.modes.', 'tv.',
          'displays/tv/', 'other/tv_standard/', 'displays/support/tv', 'other/multimedia_config_info_table/',
-         'features.tv_enabled', 'features.vivo_enabled', 'shader/')
+         'features.tv_enabled', 'features.vivo_enabled', 'shader/', 'experimental/')
 
 
 def _plain(keys: Iterable[str]) -> bool:

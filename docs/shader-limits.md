@@ -1,6 +1,6 @@
 # Shader limits (experimental)
 
-The **Shader Limits** tab removes a limit that the BIOS sets on the GPU each time the card starts. The tab appears only if the BIOS has such a limit.
+**Shader limits** in the **Experimental** tab removes a limit that the BIOS sets on the GPU each time the card starts. The section appears only if the BIOS has such a limit.
 
 **No card is known where this worked.** The tests run the edited startup code in an emulator and check the registers it writes. This shows what the BIOS asks for, not what the card then does.
 
