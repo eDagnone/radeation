@@ -1,8 +1,8 @@
 # Shader limits (experimental)
 
-**Shader limits** in the **Experimental** tab removes limits that the BIOS sets on the GPU each time the card starts. It can also remove only some of them, or turn off a faulty unit. The section appears only if the BIOS has such a limit.
+**Shaders** in the **Experimental** tab lists the shader units of the GPU. Click a unit to disable or enable it. The section appears only if the startup code of the BIOS can disable units. **Full rate** under **Double precision** removes the limit of some R9 290 and 290X BIOSes.
 
-The tests run the startup code of each edited BIOS in an emulator and check the registers it writes. This shows what the BIOS asks for, not what the card then does.
+The tests run the startup code of each edited BIOS in an emulator and check the registers that it writes. This shows what the BIOS asks for, not what the card then does.
 
 Before flashing, save the original BIOS and plan how to restore it without a picture. A BIOS switch, a programmer, or a second graphics card for the display all work.
 
@@ -40,27 +40,13 @@ Windows drivers reject an edited BIOS on RX 400 and 500 cards (error 43) unless 
 
 AMD may have turned off a unit because it is faulty. Using it can cause wrong colors, crashes, or a black screen when the driver loads. The card also draws more power.
 
-## Partial unlock
+## Choosing units
 
-The BIOS cannot test units, and it cannot turn on a unit that the fuses turned off. These cases are possible:
+You can disable any combination of units. One unit in each engine must stay on. The BIOS cannot turn on a unit that the fuses turned off, and it cannot test units.
 
-| Case | HD 7000 to RX 500 | HD 5000 and 6000 |
-|---|---|---|
-| The fuses turned off units in some engines | Remove the limit. The other engines get their extra unit. | No gain. If the BIOS finds them, it turns off nothing. |
-| The extra unit of one engine is faulty | Keep the limit of this engine only | Keep the limit of this engine only |
-| A unit that the BIOS leaves on is faulty | Choose the unit that stays off. All limited engines use the same choice. | Choose the unit that stays off in each engine |
-| Faulty units with different numbers in two engines | Not possible, unless they are the units that the BIOS turns off | Possible |
-| Two faulty units in one engine | Not possible | Not possible |
+To find a faulty unit, enable all units in one engine, flash, and test the card with games or a benchmark. If errors appear, disable the unit again. Repeat this for each engine.
 
-Choosing a unit has no effect in an engine that already lost a unit to the fuses.
-
-To find a faulty unit:
-
-1. Start with a card that works with its original BIOS. Allow all units in one engine, flash, and test it with games or a benchmark.
-2. If errors appear, the extra unit of this engine is faulty. Limit the engine again.
-3. Repeat this for each engine. Each good one adds 64 shaders, or 80 on HD 5000 and 6800 cards.
-
-If the card already has errors with the original BIOS, try each unit as the one that stays off.
+An engine that you do not change keeps the original rule: its unit stays on if the fuses already turned off another one. A unit that you disable is always off. HD 5000 and 6000 cards have one rule for all engines, so disabling another unit there also makes the original limits permanent.
 
 For HD 7000 to RX 500 cards, the `amdgpu` driver of Linux can [turn off units](https://github.com/torvalds/linux/blob/v6.12/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c#L107) without flashing. With `amdgpu.disable_cu=2.0.5`, it turns off unit 5 of array 0 in engine 2. The [code](https://github.com/torvalds/linux/blob/v6.12/drivers/gpu/drm/amd/amdgpu/gfx_v8_0.c) replaces the value that the BIOS wrote for this engine, so the unit that the BIOS turned off should come on. This was not tried on a card.
 
@@ -70,17 +56,11 @@ For R9 285, 290 and Fury cards, the [CUINFO tool](https://www.overclock.net/thre
 
 On GCN cards, `CC_GC_SHADER_ARRAY_CONFIG` holds what the fuses of the chip turned off. `GC_USER_SHADER_ARRAY_CONFIG` can restrict the GPU further. On HD 5000 and 6000 cards, the names end in `SHADER_PIPE_CONFIG`. All limits are constants in the code that writes the second register, so an edit cannot override fuses.
 
-**Command table 32** (most GCN cards). `ASIC_Init` calls it with the number of units to keep and the total. For each engine in a list at its end, the table counts the units that the fuses left on. If there are more than the limit, it turns off the last one, or the first one on the R9 290 and FirePro Emerald. The editor changes:
+**Command table 32** (most GCN cards). `ASIC_Init` calls it with the number of units to keep and the total. For each engine in a list at its end, the table counts the units that the fuses left on. If there are more than the limit, it turns off the last one, or the first one on the R9 290 and FirePro Emerald. An edit replaces the code that counts the units. The new code reads a mask for each engine from the table and adds it to the units that the fuses turned off. The highest bit of a mask keeps the original rule. The table keeps its size, and the masks replace the addresses of registers that it never uses.
 
-- the number to keep, to remove the limit from all engines.
-- the list, to remove it from some. Their entries then name an engine that stays limited. The table handles that engine twice, with the same result, because it only reads the fuses.
-- the operand that sets where the search for a unit starts.
+**FirePro M4000 and Chelsea.** A loop at the end of `ASIC_RegistersInit` has the number of units to turn off for each shader array. It subtracts those that the fuses turned off. An edit replaces this count with masks in the same way.
 
-A different unit for each engine would need a rewritten, longer table. The editor does not do this.
-
-**FirePro M4000 and Chelsea.** A loop at the end of `ASIC_RegistersInit` has the number of units to turn off for each shader array. It subtracts those that the fuses turned off. The editor sets these numbers to 0, and can change the mask of the first unit.
-
-**HD 5000 and 6000.** `ASIC_RegistersInit` checks if the fuses turned off any unit. If not, it writes a mask with one unit to each engine. The editor changes these masks. The code reads the fuses once, not for each engine, and it is not known which engine a real card then reports.
+**HD 5000 and 6000.** `ASIC_RegistersInit` checks if the fuses turned off any unit. If not, it writes a mask with one unit to each engine. An edit changes these masks. If it disables another unit, it also removes the check. The code reads the fuses once, not for each engine, and it is not known which engine a real card then reports.
 
 **Double precision.** `ASIC_Init` checks the `DPFP_RATE` field of the fuses. If it is 0, the code writes 2 to the same field of the user register. The edit writes 0 instead. The register headers do not explain the values. That 2 means 1/8 is inferred from the specified rate of the R9 290X. The FirePro W9100 has the same GPU and runs at 1/2. There is no known report of a card where this edit worked.
 

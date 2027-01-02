@@ -1,22 +1,21 @@
-"""The Experimental page: edits that nobody, or few people, checked on a real card. Each kind has a section."""
+"""The Experimental page: switches that disable or enable parts of the GPU. Each kind of part has a section."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLabel, QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .document import EditorDocument
 
-NOTE = '''We only checked these edits in an emulator or by comparing BIOSes. What they do on your card is not certain.
-
-Before flashing, save the original BIOS and plan how to restore it without a picture, such as a BIOS switch or a \
-programmer.'''
+STYLE = '''QWidget#experimental {background:#152231}
+QPushButton {background:#263c51; color:#edf5ff; border:1px solid #3d566e; border-radius:4px; padding:6px 14px}
+QPushButton:hover {border-color:#75dfcd}
+QPushButton[part="true"] {background:#172637; color:#8fa3b7; min-width:56px; padding:6px}
+QPushButton[part="true"]:checked {background:#1d7466; color:#ffffff; border-color:#35a894}'''
 
 
 class Section(QWidget):
-    """One kind of edit. The constructor adds the contents, and refresh shows the values of the document."""
+    """Switches for the bits of some fields. A set bit is a disabled part, and a checked switch is an enabled one."""
     title: str
 
     def __init__(self, document: EditorDocument) -> None:
@@ -24,16 +23,65 @@ class Section(QWidget):
         self.document = document
         self.content = QVBoxLayout(self)
         self.content.setContentsMargins(0, 8, 0, 8)
-        self.content.setSpacing(12)
-        self.text(self.title, 18)
+        self.content.setSpacing(8)
+        self.label(self.title, 18)
+        self.status = self.label()
+        self.switches: dict[str, list[QPushButton]] = {}
 
     @classmethod
     def applies(cls, document: EditorDocument) -> bool:
         """Check if the source BIOS has something that this section can edit."""
         raise NotImplementedError
 
-    def refresh(self) -> None:
+    def values(self, masks: dict[str, int]) -> dict[str, int]:
+        """Return the field values for these disabled parts."""
+        return masks
+
+    def summary(self, masks: dict[str, int]) -> str:
         raise NotImplementedError
+
+    def masks(self) -> dict[str, int]:
+        return {key: self.document.by_key[key].value for key in self.switches}
+
+    def label(self, text: str = '', size: int = 13) -> QLabel:
+        label = QLabel(text)
+        label.setStyleSheet(f'font-size: {size}px' + ('; font-weight: bold' if text else ''))
+        self.content.addWidget(label)
+        return label
+
+    def row(self, buttons: Sequence[QPushButton]) -> None:
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        for button in buttons:
+            row.addWidget(button)
+        row.addStretch()
+        self.content.addLayout(row)
+
+    def add_all(self) -> None:
+        """Add buttons that change every switch."""
+        enable, original = QPushButton('Enable all'), QPushButton('Original')
+        enable.clicked.connect(lambda: self.edit(self.values(dict.fromkeys(self.switches, 0))))
+        original.clicked.connect(lambda: self.edit(self.values({key: self.document.by_key[key].original for key in self.switches})))
+        self.row((enable, original))
+
+    def add_switches(self, key: str, names: Sequence[str]) -> None:
+        self.switches[key] = [switch(name, lambda _, bit=bit: self.toggle(key, bit)) for bit, name in enumerate(names)]
+        self.row(self.switches[key])
+
+    def toggle(self, key: str, bit: int) -> None:
+        masks = self.masks()
+        masks[key] ^= 1 << bit
+        self.edit(self.values(masks))
+
+    def refresh(self) -> None:
+        masks = self.masks()
+        for key, buttons in self.switches.items():
+            on = len(buttons) - masks[key].bit_count()
+            for bit, button in enumerate(buttons):
+                show(button, not masks[key] >> bit & 1)
+                button.setEnabled(on > 1 or not button.isChecked())  # One must stay on.
+        if masks:
+            self.status.setText(self.summary(masks))
 
     def edit(self, values: dict[str, object]) -> None:
         """Set fields by key, as one step for undo."""
@@ -41,47 +89,30 @@ class Section(QWidget):
             self.document.set_values(values, self.title)
         except Exception as error:
             QMessageBox.warning(self, 'Edit rejected', str(error))
-        self.refresh()  # The click already changed the control.
+        self.refresh()  # The click already changed the switch.
 
-    def text(self, text: str, size: int = 0) -> None:
-        label = QLabel(text)
-        label.setWordWrap(True)
-        if size:
-            label.setTextFormat(Qt.RichText)
-            label.setStyleSheet(f'font-size: {size}px; font-weight: bold')
-        self.content.addWidget(label)
 
-    def table(self, headers: Sequence[str], rows: Sequence[Sequence[str]]) -> None:
-        table = QTableWidget(len(rows), len(headers))
-        table.setHorizontalHeaderLabels(headers)
-        table.verticalHeader().hide()
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        table.setSelectionMode(QAbstractItemView.NoSelection)
-        table.setFocusPolicy(Qt.NoFocus)
-        table.setStyleSheet('QTableWidget {background:#172637; color:#edf5ff; gridline-color:#314559}'
-                            'QHeaderView::section {background:#263c51; color:#edf5ff; border:1px solid #314559;'
-                            ' padding:4px}')
-        for row, texts in enumerate(rows):
-            for column, text in enumerate(texts):
-                item = QTableWidgetItem(text)
-                item.setTextAlignment(Qt.AlignCenter)
-                table.setItem(row, column, item)
-        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2
-                             + sum(table.rowHeight(row) for row in range(len(rows))))
-        self.content.addWidget(table)
+def switch(name: str, change: Callable) -> QPushButton:
+    button = QPushButton()
+    button.setProperty('part', True)
+    button.setCheckable(True)
+    button.setAccessibleName(name)
+    button.clicked.connect(change)
+    return button
+
+
+def show(button: QPushButton, on: bool) -> None:
+    button.setChecked(on)
+    button.setText(f'{button.accessibleName()}\n{"On" if on else "Disabled"}')
 
 
 class ExperimentalPage(QWidget):
     def __init__(self, document: EditorDocument) -> None:
         super().__init__()
         content = QWidget(objectName='experimental')
-        content.setStyleSheet('QWidget#experimental {background:#152231}')
+        content.setStyleSheet(STYLE)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(22, 18, 22, 18)
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
-        layout.addWidget(note)
         self.sections = [section(document) for section in sections(document)]
         for section in self.sections:
             layout.addWidget(section)

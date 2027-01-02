@@ -177,6 +177,7 @@ def _same_json(proposed: dict, baseline: dict) -> bool:
 
 def import_document(document: dict, *, save_mode: str = 'lossless',
                     timestamp: datetime | None = None, baseline: dict | None = None) -> bytes:
+    from . import shader_limits
     if save_mode not in ('lossless', 'vbe7') or timestamp is not None:
         raise BiosError('GCN BIOS imports support lossless or vbe7 saves without timestamps')
     data = source_bytes(document)
@@ -192,6 +193,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     result = bytearray(data)
     assigned = {}
     requested_voltage = {}
+    disabled_units = {}
     shape = vbe7.layout(data, required=save_mode == 'vbe7')
 
     def assign(offset, encoded, masks) -> None:
@@ -217,6 +219,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             encoded, masks = encode_field(field, value, data[start:start + size])
             if field['path'] in vbe7.PATHS:
                 requested_voltage[field['path']] = value
+            elif field['path'].startswith(shader_limits.ENGINE):
+                disabled_units[field['path']] = value
             else:
                 assign(start, encoded, masks)
         candidate = incoming[index] = dict(candidate, value=field['value'])
@@ -225,6 +229,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
                 candidate[key] = field[key]
             else:
                 candidate.pop(key, None)
+    for at, encoded in shader_limits.patches(data, disabled_units):
+        assign(at, encoded, b'\xff')
     pp = proposed.get('powerplay')
     payload = powerplay.write_table(data, pp, voltage_data=bytes(result))
     table = Image(data).table('data', 15)

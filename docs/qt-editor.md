@@ -56,9 +56,9 @@ Boot clock edits can update PLL initialization operands, and voltage-index edits
 
 **Experimental** appears if the BIOS has something that the sections below can edit.
 
-**Shader limits** appears only for a BIOS that limits the GPU at startup, such as those of the HD 5850, R9 290, RX 460 and RX 570. Allow all shader units, or only those of some engines if a unit is faulty. Units that fuses turned off stay off. Some RX 460 and HD 6950 owners got all shaders with similar edits. The R9 290X limits only its double precision rate. See [shader limits](shader-limits.md) for the evidence and risks.
+**Shaders** lists the shader units of cards such as the HD 5850, R9 290, RX 460 and RX 570, if the startup code of the BIOS can disable them. Click a unit to disable or enable it. Units that fuses turned off stay off. See [shader limits](shader-limits.md) for the evidence and risks.
 
-**Pixel pipes** appears for the X800 GT, X800 GTO, X1800 GTO, X1900 GT and X1650 XT if the BIOS turns off some of their pixel pipes. Select how many to leave on. Pipes that fuses turned off stay off. Some X800 GTO, X1800 GTO and X1900 GT owners got 16 pipes this way. See [pixel pipes](pixel-pipes.md) for the evidence, how to check a card and the risks.
+**Pixel pipes** does the same for groups of 4 pixel pipes on cards such as the X800 GTO, X1800 GTO and X1900 GT. See [pixel pipes](pixel-pipes.md) for the evidence, how to check a card and the risks.
 
 ## Test in emulator
 

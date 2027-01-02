@@ -376,6 +376,7 @@ def _matches_export(document, baseline):
 
 
 def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
+    from . import pixel_pipes
     if save_mode not in ('lossless', 'rabit') or timestamp is not None:
         raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
     data = source_bytes(document)
@@ -403,6 +404,9 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
                     raise BiosError(f"{field['path']} must be an integer in {minimum}..{maximum}")
             if 'allowed_values' in field and value not in field['allowed_values']:
                 raise BiosError(f"{field['path']} requires one of {field['allowed_values']}")
+            if field['path'] == pixel_pipes.KEY:
+                pixel_pipes.write(data, result, value)
+                continue
             for target in (field, *field.get('aliases', [])):
                 divisor = target.get('divisor', 1)
                 if field['kind'] == 'int' and (type(value) is not int or value % divisor):

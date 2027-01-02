@@ -3,6 +3,7 @@ import json
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
+import random
 import sys
 import unittest
 
@@ -13,7 +14,7 @@ from radeation_cli import engine
 from radeation_cli.atombios.decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
 from radeation_cli.memory_channels import _command
-from radeation_cli.shader_limits import DOUBLE, ENGINE, UNIT, UNITS, Units
+from radeation_cli.shader_limits import DOUBLE, ENGINE, Units
 from tools.gcn_oracle.execute_atom_ir import Machine
 
 BIOSES = ROOT / 'bios'
@@ -97,68 +98,55 @@ def entries(data: bytes) -> dict:
     return {field['path']: field for field in engine.export_document(data)['fields'] if str(field['path']).startswith('shader/')}
 
 
-def choice(units: Units, key: str, unit: int) -> int:
-    return units.units(key)[unit]['value']
+def disabled(units: Units) -> list[int]:
+    return [entry['value'] for entry in units.engines.values()]
 
 
 @unittest.skipUnless(all(path.exists() for path in (TONGA, HAWAII)), 'ROM fixtures absent')
 class ShaderLimitTests(unittest.TestCase):
-    def check(self, data: bytes, units: Units, values: dict[str, int], off: list[int | None]) -> bytes:
-        """Edit a BIOS and run it for several fuse states. off is the unit that the BIOS turns off in each engine."""
-        edited = edit(data, values)
-        count = len(off)
+    def check(self, data: bytes, units: Units, masks: list[int]) -> bytes:
+        """Disable these units of each engine, and run the BIOS for several fuse states."""
+        edited = edit(data, units.edit(dict(zip(units.engines, masks))))
+        count, stock = len(masks), disabled(units)
         states = [[0] * count, [1] * count, [1 << units.total - 1, 0, 2, 0][:count], [0, 3, 0, 1][:count]]
         expected = []
         for fuses in states:
-            # The HD 5000 and 6000 read the fuses once. The others count the units of each engine.
-            skip = fuses if units.shared else [fuses[0]] * count
-            expected.append([fuse | (0 if other or unit is None else 1 << unit) for fuse, other, unit in zip(fuses, skip, off)])
+            if units.fuses:  # The HD 5000 and 6000 read the fuses once, and a newly disabled unit turns this check off.
+                skip = [fuses[0] and not any(mask & ~old for mask, old in zip(masks, stock))] * count
+            else:  # The others check each engine that still has its original value.
+                skip = [fuse and mask == old for fuse, mask, old in zip(fuses, masks, stock)]
+            expected.append([fuse | (0 if other else mask) for fuse, other, mask in zip(fuses, skip, masks)])
         self.assertEqual(run(edited, states), expected)
-        # The edit must be recognized again, and can be undone.
-        again = Units(entries(edited))
-        self.assertEqual(again.limited(again.stock), {index for index, unit in enumerate(off) if unit is not None})
-        restored = edit(edited, units.stock)
-        self.assertEqual((restored[:0x21], restored[0x22:]), (data[:0x21], data[0x22:]), 'Only the checksum can differ')
+        self.assertEqual(disabled(Units(entries(edited))), masks, 'The edit must be recognized again')
         return edited
 
     def test_units(self) -> None:
+        choose = random.Random(1)
         for card, (name, total, stock, before, after) in LIMITED.items():
             if not (BIOSES / name).exists():
                 continue
             with self.subTest(card=card):
                 data = (BIOSES / name).read_bytes()
                 units = Units(entries(data))
-                every = set(range(len(stock)))
-                self.assertEqual((units.total, len(units.engines), units.limited(units.stock)), (total, len(stock), every))
-                self.assertEqual((units.count(every), units.count(())), (before, after))
-                self.check(data, units, {}, stock)
-                edited = self.check(data, units, units.limit(units.stock, ()), [None] * len(stock))
-                # Only the limits and the checksum change.
-                self.assertLessEqual(sum(a != b for a, b in zip(data, edited)), 1 + (1 if UNITS in units.stock else len(stock)))
-                # All units in the first engine, and another unit off in the others
-                other = total // 2
-                values = {**units.stock, **units.limit(units.stock, every - {0}), **{
-                    key: choice(units, key, other) for key in units.pickers[not units.shared:]}}
-                self.check(data, units, values, [None] + [other] * (len(stock) - 1) if len(stock) > 1 else [None])
+                masks = [1 << unit for unit in stock]
+                self.assertEqual((units.total, disabled(units)), (total, masks))
+                self.assertEqual((units.count(dict(enumerate(masks))), units.count(dict.fromkeys(units.engines, 0))), (before, after))
+                self.assertEqual(self.check(data, units, masks), data)
+                self.check(data, units, [0] * len(stock))
+                self.check(data, units, [0] + masks[1:])
+                edited = self.check(data, units, [choose.randrange((1 << total) - 1) for _ in stock])
+                again = Units(entries(edited))
+                self.assertEqual(run(edit(edited, again.edit(dict.fromkeys(again.engines, 0))), [[0] * len(stock)]), [[0] * len(stock)])
 
-    def test_each_unit_can_stay_off(self) -> None:
+    def test_each_unit(self) -> None:
         for card in ('R9 285', 'FirePro Emerald', 'FirePro M4000', 'HD 5850'):
             name, total, stock, *_ = LIMITED[card]
-            if not (BIOSES / name).exists():
-                continue
-            data = (BIOSES / name).read_bytes()
-            units = Units(entries(data))
-            for unit in range(total):
-                with self.subTest(card=card, unit=unit):
-                    self.check(data, units, {key: choice(units, key, unit) for key in units.pickers}, [unit] * len(stock))
-
-    def test_every_choice_of_engines(self) -> None:
-        data = TONGA.read_bytes()
-        units = Units(entries(data))
-        for mask in range(1, 16):
-            limited = {index for index in range(4) if mask >> index & 1}
-            with self.subTest(limited=limited):
-                self.check(data, units, units.limit(units.stock, limited), [7 if index in limited else None for index in range(4)])
+            if (BIOSES / name).exists():
+                data = (BIOSES / name).read_bytes()
+                units = Units(entries(data))
+                for unit in range(total):
+                    with self.subTest(card=card, unit=unit):
+                        self.check(data, units, [1 << unit] + [0] * (len(stock) - 1))
 
     @unittest.skipUnless(CAYMAN.exists(), 'HD 6950 BIOS absent')
     def test_original_code_of_the_hd_6950(self) -> None:
@@ -167,10 +155,9 @@ class ShaderLimitTests(unittest.TestCase):
         data[data.index(bytes.fromhex('4a8d5422ff0f43')) + 6] = 0x49
         data = bytes(data)
         units = Units(entries(data))
-        self.assertEqual((units.total, units.shaders, units.count({0, 1}), units.count(())), (12, 64, 1408, 1536))
-        self.check(data, units, {}, [3, 11])
-        self.check(data, units, units.limit(units.stock, ()), [None, None])
-        self.check(data, units, units.limit(units.stock, {1}), [None, 11])
+        self.assertEqual((units.total, units.shaders, disabled(units)), (12, 64, [1 << 3, 1 << 11]))
+        for masks in ([1 << 3, 1 << 11], [0, 0], [0, 1 << 11], [6, 1]):
+            self.check(data, units, masks)
 
     def test_removing_the_double_precision_limit(self) -> None:
         data = HAWAII.read_bytes()
@@ -183,8 +170,7 @@ class ShaderLimitTests(unittest.TestCase):
             self.assertEqual(Shaders(rom, program, [2] * 4).user, [0] * 4, 'The BIOS leaves a rate set by fuses alone')
 
     def test_other_values_are_rejected(self) -> None:
-        for path, key, value in ((TONGA, UNITS, 9), (TONGA, UNITS, 6), (TONGA, ENGINE + '0', 4), (TONGA, UNIT, 0),
-                                 (HAWAII, DOUBLE, 1)):
+        for path, key, value in ((TONGA, ENGINE + '0', 255), (TONGA, ENGINE + '0', 256), (HAWAII, DOUBLE, 1)):
             with self.subTest(key=key, value=value), self.assertRaises(BiosError):
                 edit(path.read_bytes(), {key: value})
 
@@ -214,15 +200,16 @@ class ShaderLimitTests(unittest.TestCase):
             data[data.index(start) + 4] += 1
             self.assertEqual(entries(bytes(data)), entries(path.read_bytes()))
 
-    @unittest.skipUnless(CYPRESS.exists(), 'HD 5850 BIOS absent')
-    def test_unknown_masks_are_refused(self) -> None:
-        data = bytearray(CYPRESS.read_bytes())
-        data[data.index(bytes.fromhex('0d05552200000100')) + 6] = 3
-        self.assertEqual(entries(bytes(data)), {})
+    def test_changed_code_is_refused(self) -> None:
+        data = TONGA.read_bytes()
+        edited = bytearray(edit(data, {ENGINE + '0': 3}))
+        offset, code = _command(Image(bytes(edited)), 32)
+        edited[offset + code.index(bytes.fromhex('0965417f')) + 3] = 0xff
+        self.assertEqual(entries(bytes(edited)), {})
 
     def test_page(self) -> None:
         try:
-            from PySide6.QtWidgets import QApplication
+            from PySide6.QtWidgets import QApplication, QPushButton
         except ModuleNotFoundError as error:
             raise unittest.SkipTest('Install requirements-qt.txt for the page check') from error
         from radeation_qt.app import MainWindow
@@ -245,42 +232,30 @@ class ShaderLimitTests(unittest.TestCase):
                 self.addCleanup(window.hide)
                 pages.append((window.document, window.findChild(ShaderLimits)))
         for document, page in pages:
-            box = page.all_units or page.double
-            self.assertFalse(box.isChecked())
-            box.click()
-            self.assertNotEqual(document.build(), document.original_rom)
+            switch = page.double or page.switches[ENGINE + '0'][7 if document.original_rom == TONGA.read_bytes() else 0]
+            self.assertFalse(switch.isChecked())
+            switch.click()
+            self.assertTrue(switch.isChecked())
             self.assertTrue(all(b.key.startswith('shader/') for b in document.bindings if b.editable and b.value != b.original))
+            rom = document.build()
+            self.assertNotEqual(rom, document.original_rom)
+            self.assertEqual(EditorDocument.from_project(json.loads(document.project_bytes())).build(), rom)
             document.undo()
-            self.assertFalse(box.isChecked())
-            box.click()
-            box.click()
+            self.assertFalse(switch.isChecked())
+            switch.click()
+            switch.click()
             self.assertEqual(document.build(), document.original_rom)
         document, page = pages[0]
-        for index in range(4):
-            self.assertFalse(page.all_units.isChecked())
-            page.engines[index].click()
-            self.assertEqual(page.units.limited(page.values()), set(range(index + 1, 4)))
-            self.assertIn(f'{1792 + 64 * (index + 1)} of 2048', page.status.text())
-        self.assertTrue(page.all_units.isChecked())
-        self.assertFalse(page.pickers[UNIT].isEnabled())
-        document.undo()
-        self.assertEqual([box.isChecked() for box in page.engines], [True] * 3 + [False])
-        picker = page.pickers[UNIT]
-        picker.setCurrentIndex(2)
-        picker.activated.emit(2)
-        self.assertEqual(Units(entries(document.build())).stock[UNIT], choice(page.units, UNIT, 2))
-        document.undo()
-        self.assertEqual(picker.currentText(), 'Unit 7 (this BIOS)')
-        for document, page in pages:
-            (page.all_units or page.double).click()
-            rom = document.build()
-            self.assertEqual(EditorDocument.from_project(json.loads(document.project_bytes())).build(), rom)
-            if page.all_units:  # The limit can be set again in a BIOS without it.
-                again = ShaderLimits(EditorDocument._from_rom(rom))
-                again.refresh()
-                self.assertTrue(again.all_units.isChecked())
-                again.all_units.click()
-                self.assertEqual(again.units.limited(again.values()), set(range(len(again.units.engines))))
+        buttons = {button.text(): button for button in page.findChildren(QPushButton) if button.text() in ('Enable all', 'Original')}
+        buttons['Enable all'].click()
+        self.assertEqual(page.status.text(), '2048 of 2048 on, 64 in each unit')
+        engine = page.switches[ENGINE + '2']
+        for unit in range(7):
+            engine[unit].click()
+        self.assertFalse(engine[7].isEnabled(), 'One unit must stay on')
+        self.assertEqual(disabled(Units(entries(document.build()))), [0, 0, 127, 0])
+        buttons['Original'].click()
+        self.assertEqual(document.build(), document.original_rom)
 
 
 if __name__ == '__main__':

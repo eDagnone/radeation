@@ -9,37 +9,41 @@ ROOT = Path(os.environ.get('RADEATION_TEST_ROOT', Path(__file__).resolve().paren
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from radeation_cli import engine
-from radeation_cli.binary import BiosError
-from radeation_cli.pixel_pipes import KEY, offers, pipes
+from radeation_cli.atombios.decompile import decompile_rom
+from radeation_cli.binary import BiosError, Image
+from radeation_cli.memory_channels import _command
+from radeation_cli.pixel_pipes import KEY
 from radeation_cli.rabit_integrity import checksums_match, normalize
+from tools.gcn_oracle.execute_atom_ir import Machine
 
-# The offset of the value, and the pipes of the BIOS followed by those that can be set.
+# The offset of the number of groups to turn off, the groups of the chip and those that the BIOS disables.
 LIMITED = {
-    'X800GTO.Sapphire.256.050823.rom': (0x7a, [12, 16]),
-    'X800GTO2.Sapphire.256.050823.BluePCB.rom': (0x7a, [12, 16]),
-    'X800GTO.Palit.256.060502.AGP.rom': (0x7a, [12, 16]),
-    'X800GT.Sapphire.256.050628.rom': (0x7a, [8, 12, 16]),
-    'X800GT.PowerColor.256.050726.rom': (0x7a, [8, 12, 16]),
-    'X1800GTO.MSI.256.051028.rom': (0x7c, [12, 16]),
-    'X1900GT.Sapphire.256.060315.rom': (0x7c, [12, 16]),
-    'X1650XT.PowerColor.256.060725.rom': (0x7c, [8, 12]),
+    'X800GTO.Sapphire.256.050823.rom': (0x7a, 4, 0b1000),
+    'X800GTO2.Sapphire.256.050823.BluePCB.rom': (0x7a, 4, 0b1000),
+    'X800GTO.Palit.256.060502.AGP.rom': (0x7a, 4, 0b1000),
+    'X800GT.Sapphire.256.050628.rom': (0x7a, 4, 0b1010),
+    'X800GT.PowerColor.256.050726.rom': (0x7a, 4, 0b1010),
+    'X1800GTO.MSI.256.051028.rom': (0x7c, 4, 0b1000),
+    'X1900GT.Sapphire.256.060315.rom': (0x7c, 4, 0b1000),
+    'X1650XT.PowerColor.256.060725.rom': (0x7c, 3, 0b010),
 }
-COMPLETE = (
-    'ATI Radeon X800 GTO__R480_sapphire_gto2limitededition.rom', 'ATI Radeon X800 GT__powercolor.rom',
-    'X800XL.HIS.256.050112.rom', 'X850XT.ATI.256.041117.rom', 'X800Pro.MSI.256.040719.AGP.rom',
-    'X700Pro.Sapphire.256.050502.rom', 'X1800XT.PowerColor.256.051123.rom', 'X1900XT.Sapphire.512.060331.rom',
-    'X1300Pro.Asus.256.060428.rom', 'X1600XT.Sapphire.256.051202.rom', 'X1650.Asus.512.070111.rom',
-    'X1950Pro.Asus.256.060831.rom', 'ATI Radeon X1950 GT__sapphire_X1950GT.VBI',
-    'Mobility Radeon X1400 (7145)__oprom_0.rom')
+COMPLETE = ('ATI Radeon X800 GTO__R480_sapphire_gto2limitededition.rom', 'X800XL.HIS.256.050112.rom',
+            'X850XT.ATI.256.041117.rom', 'X1800XT.PowerColor.256.051123.rom', 'X1900XT.Sapphire.512.060331.rom')
+OTHERS = ('X800Pro.MSI.256.040719.AGP.rom', 'X700Pro.Sapphire.256.050502.rom', 'X1300Pro.Asus.256.060428.rom',
+          'X1600XT.Sapphire.256.051202.rom', 'X1650.Asus.512.070111.rom', 'X1950Pro.Asus.256.060831.rom',
+          'ATI Radeon X1950 GT__sapphire_X1950GT.VBI', 'Mobility Radeon X1400 (7145)__oprom_0.rom')
+PIPE_SELECT = 0x100b
+# GB_PIPE_SELECT as owners posted it for these groups, without the bits for fused-off groups.
+POSTED = {0b0000: 0x3fe4, 0b1000: 0x2724, 0b0100: 0x2b84, 0b0010: 0x2d46, 0b0001: 0x2e48,
+          0b1100: 0x1344, 0b1010: 0x1550, 0b0110: 0x1940, 0b1001: 0x1650}
 
 
 def read(name: str) -> bytes:
     return (ROOT / 'bios' / name).read_bytes()
 
 
-def counts(data: bytes) -> list[int]:
-    return [pipes(value) for field in engine.export_document(data)['fields'] if field['path'] == KEY
-            for value in offers(field)]
+def disabled(data: bytes) -> int | None:
+    return next((field['value'] for field in engine.export_document(data)['fields'] if field['path'] == KEY), None)
 
 
 def edit(data: bytes, value: int) -> bytes:
@@ -48,36 +52,83 @@ def edit(data: bytes, value: int) -> bytes:
         dict(field, value=value) if field['path'] == KEY else field for field in export['fields']]))
 
 
-@unittest.skipUnless(all((ROOT / 'bios' / name).exists() for name in (*LIMITED, *COMPLETE)), 'X800 and X1000 ROMs absent')
-class PixelPipeTests(unittest.TestCase):
-    def test_offers(self) -> None:
-        for name, (_, expected) in LIMITED.items():
-            self.assertEqual(counts(read(name)), expected, name)
-        for name in COMPLETE:
-            self.assertLessEqual(len(counts(read(name))), 1, name)
+class Pipes(Machine):
+    """Runs the register setup with a start value of GB_PIPE_SELECT."""
+    def __init__(self, data: bytes, program: dict, select: int) -> None:
+        super().__init__(data, program)
+        self.registers = {PIPE_SELECT: select}
+        self.call(2)
 
-    def test_an_edit_changes_only_the_value_and_the_checksums(self) -> None:
-        for name, (offset, expected) in LIMITED.items():
+    def call(self, index: int, *args) -> None:
+        if index in (2, 9):  # The other tables wait for the hardware.
+            super().call(index, *args)
+
+    def physical_read(self, domain: str, address: int) -> int:
+        return self.registers.get(address, 0) if domain == 'MMIO' else 0
+
+    def physical_write(self, domain: str, address: int, value: int) -> None:
+        if domain == 'MMIO':
+            self.registers[address] = value
+
+
+@unittest.skipUnless(all((ROOT / 'bios' / name).exists() for name in (*LIMITED, *COMPLETE, *OTHERS)), 'X800 and X1000 ROMs absent')
+class PixelPipeTests(unittest.TestCase):
+    def test_source_values(self) -> None:
+        for name, (_, _, expected) in LIMITED.items():
+            self.assertEqual(disabled(read(name)), expected, name)
+        self.assertEqual([disabled(read(name)) for name in COMPLETE], [0] * len(COMPLETE))
+        self.assertEqual([disabled(read(name)) for name in OTHERS], [None] * len(OTHERS))
+
+    def test_every_choice(self) -> None:
+        for name in ('X800GTO.Sapphire.256.050823.rom', 'X1800GTO.MSI.256.051028.rom', 'X1650XT.PowerColor.256.060725.rom'):
+            offset, total, stock = LIMITED[name]
             data = read(name)
-            header = int.from_bytes(data[0x48:0x4a], 'little')
-            integrity = int.from_bytes(data[header + 14:header + 16], 'little')
-            for count in expected[1:]:
-                with self.subTest(name=name, count=count):
-                    value = (16 - count) // 4
+            for value in range((1 << total) - 1):
+                if value == stock:
+                    continue
+                with self.subTest(name=name, disabled=value):
                     edited = edit(data, value)
-                    self.assertEqual(edited[offset], data[offset] & 0xfc | value)
-                    changed = {i for i, (a, b) in enumerate(zip(data, edited, strict=True)) if a != b}
-                    self.assertLessEqual(changed, {offset, 0x21, *range(integrity, integrity + 4)})
+                    self.assertEqual(disabled(edited), value)
                     self.assertTrue(checksums_match(edited))
                     self.assertEqual(sum(edited[:edited[2] * 512]) & 255, 0)
-                    self.assertEqual(counts(edited), expected[expected.index(count):])
-                    # The CRC of the Palit BIOS is already wrong in the source.
-                    self.assertEqual(edit(edited, (16 - expected[0]) // 4), normalize(data))
+                    groups = (1 << total) - 1 & ~value
+                    count = groups.bit_count()
+                    self.assertEqual(edited[offset], data[offset] & 0xfc | 4 - count)
+                    # The GPU starts with its own choice for this number of groups.
+                    start = {4: 0x3fe4, 3: 0x2724, 2: 0x1550, 1: 0x0100}[count]
+                    program = decompile_rom(edited).to_dict()
+                    after = Pipes(edited, program, start).registers[PIPE_SELECT]
+                    self.assertEqual(after >> 8, 0x400 | count - 1 << 4 | groups)
+                    if total == 4 and value in POSTED:
+                        self.assertEqual(after, 0x40000 | POSTED[value])
+                    for fused in (0x12b84, 0x6e48, 0x31344, (count + 2) % 4 << 12 | 0x724):
+                        self.assertEqual(Pipes(edited, program, fused).registers[PIPE_SELECT], fused | 0x40000)
+                    # A later edit can undo it.
+                    enabled = edit(edited, 0) if value else edited
+                    self.assertEqual(enabled, edit(data, 0))
 
-    def test_more_pipes_than_the_chip_has_are_rejected(self) -> None:
-        for name, value in (('X1650XT.PowerColor.256.060725.rom', 0), ('X800GTO.Sapphire.256.050823.rom', 4)):
+    def test_full_unlock_changes_only_the_number_and_the_checksums(self) -> None:
+        for name, (offset, total, _) in LIMITED.items():
+            with self.subTest(name=name):
+                data = read(name)
+                header = int.from_bytes(data[0x48:0x4a], 'little')
+                integrity = int.from_bytes(data[header + 14:header + 16], 'little')
+                edited = edit(data, 0)
+                changed = {i for i, (a, b) in enumerate(zip(data, edited, strict=True)) if a != b}
+                self.assertLessEqual(changed, {offset, 0x21, *range(integrity, integrity + 4)})
+                if LIMITED[name][2] == 0b1000:  # The CRC of the Palit BIOS is already wrong in the source.
+                    self.assertEqual(edit(edited, 0b1000), normalize(data))
+
+    def test_invalid_edits_are_rejected(self) -> None:
+        for name, value in (('X1650XT.PowerColor.256.060725.rom', 7), ('X800GTO.Sapphire.256.050823.rom', 15)):
             with self.assertRaises(BiosError):
                 edit(read(name), value)
+
+    def test_a_changed_table_is_refused(self) -> None:
+        edited = bytearray(edit(read('X800GTO.Sapphire.256.050823.rom'), 1))
+        offset, _ = _command(Image(bytes(edited)), 9)
+        edited[offset + 34] ^= 1
+        self.assertIsNone(disabled(bytes(edited)))
 
     def test_section(self) -> None:
         try:
@@ -88,33 +139,27 @@ class PixelPipeTests(unittest.TestCase):
         from radeation_qt.experimental import ExperimentalPage, sections
         from radeation_qt.pixel_pipes import PixelPipes
         app = QApplication.instance() or QApplication([])
-        for name in LIMITED:
+        for name, (_, total, stock) in LIMITED.items():
             with self.subTest(name=name):
                 document = EditorDocument.load(ROOT / 'bios' / name)
                 page = ExperimentalPage(document)
                 self.addCleanup(page.deleteLater)
-                buttons = page.findChild(PixelPipes).buttons
+                section = page.findChild(PixelPipes)
+                switches = section.switches[KEY]
 
-                def selected() -> list[int]:
-                    return [value for value, button in buttons.items() if button.isChecked()]
+                def shown() -> int:
+                    return sum(1 << bit for bit, switch in enumerate(switches) if not switch.isChecked())
 
-                stock, *others = buttons
-                self.assertEqual(selected(), [stock])
-                for value in others:
-                    buttons[value].click()
-                    self.assertEqual((document.by_key[KEY].value, selected()), (value, [value]))
+                self.assertEqual((len(switches), shown()), (total, stock))
+                for bit, switch in enumerate(switches):
+                    switch.click()
+                    self.assertEqual((document.by_key[KEY].value, shown()), (stock ^ 1 << bit,) * 2)
                     self.assertEqual([b.key for b in document.bindings if b.editable and b.value != b.original], [KEY])
-                    document.undo()
-                    self.assertEqual(selected(), [stock])
-                    buttons[value].click()
-                    buttons[stock].click()
-                    buttons[stock].click()
-                    self.assertEqual(selected(), [stock])
+                    switch.click()
                     self.assertEqual(document.build(), document.original_rom)
-                if stock < 3:
-                    document.set_values({KEY: 3}, 'Registers')
-                    self.assertEqual(selected(), [])
-        for name in COMPLETE:
+                document.set_values({KEY: (1 << total) - 2}, 'Registers')
+                self.assertEqual((section.status.text(), switches[0].isEnabled()), (f'4 of {4 * total} on', False))
+        for name in OTHERS:
             self.assertEqual(sections(EditorDocument.load(ROOT / 'bios' / name)), [], name)
         app.processEvents()
 
