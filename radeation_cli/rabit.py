@@ -339,6 +339,8 @@ def export_document(data) -> dict:
         decompiler = append_fields(data, recovered)
         from .vesa import append_rabit
         append_rabit(data, recovered)
+        from .pixel_pipes import append_field
+        append_field(data, recovered)
     if layout['kind'] == 'COMBIOS':
         from .combios.decompile import add_fields
         recovered = Fields(data)
@@ -374,6 +376,7 @@ def _matches_export(document, baseline):
 
 
 def import_document(document, *, save_mode='lossless', timestamp=None, baseline=None):
+    from . import pixel_pipes
     if save_mode not in ('lossless', 'rabit') or timestamp is not None:
         raise BiosError('Early ATI BIOS imports support lossless or rabit saves without timestamps')
     data = source_bytes(document)
@@ -401,6 +404,9 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
                     raise BiosError(f"{field['path']} must be an integer in {minimum}..{maximum}")
             if 'allowed_values' in field and value not in field['allowed_values']:
                 raise BiosError(f"{field['path']} requires one of {field['allowed_values']}")
+            if field['path'] == pixel_pipes.KEY:
+                pixel_pipes.write(data, result, value)
+                continue
             for target in (field, *field.get('aliases', [])):
                 divisor = target.get('divisor', 1)
                 if field['kind'] == 'int' and (type(value) is not int or value % divisor):
@@ -428,7 +434,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
         if save_mode != 'lossless':
             raise BiosError('This BIOS requires lossless saves')
     else:
-        _normalize_identity(result, data, layout)
+        _normalize_identity(result, data, layout, unlock=save_mode == 'rabit' and pixel_pipes.KEY not in changed_paths)
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':
         from .combios.controls import normalize_clocks
         normalize_clocks(result, data, layout, changed_paths)
@@ -448,7 +454,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
     return output
 
 
-def _normalize_identity(result, source, layout) -> None:
+def _normalize_identity(result, source, layout, *, unlock: bool) -> None:
     # Device-tab handlers 0x411330, 0x411450 and 0x411c10 keep aliases
     # synchronized only when each alias matches the identity being replaced.
     atom = layout['kind'] == 'ATOM'
@@ -477,7 +483,8 @@ def _normalize_identity(result, source, layout) -> None:
             result[header + 0x20:header + 0x22] = new.to_bytes(2, 'little')
         result[0x74] = (result[0x74] & 0xfc) | (new & 3)
         if category >= 10:
-            result[0x7c] &= 0xf8
+            if unlock:  # RaBiT also turns on all pixel pipes, even those that the chip does not have.
+                result[0x7c] &= 0xf8
             result[0x7a:0x7c] = new.to_bytes(2, 'little')
     update_aliases(subsystem, (0x76, 0x78, header + 0x1a) if atom else (0x76, 0x78))
     update_aliases(vendor, (0x74, 0x76, pcir + 4))

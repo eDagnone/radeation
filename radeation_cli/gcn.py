@@ -10,6 +10,10 @@ from .gcn_fields import Fields
 from . import powerplay, vbe7
 
 SCHEMA = 'atombios-bios-v2'
+# The chip loads the subsystem ID from its boot straps at reset: the offset and lowest bit of the device and the vendor.
+SUBSYSTEM_STRAPS = (((0x74, 1), (0x80, 1)),  # HD 7000
+                    ((0x74, 1), (0x7c, 1)),  # R7 260, R9 290
+                    ((0x78, 1), (0x80, 6)))  # R9 285 to RX 590
 
 
 def supports(data: bytes) -> bool:
@@ -136,6 +140,19 @@ def encode_field(field: dict, value: int | str, original: bytes) -> tuple[bytes,
     return encoded, b'\xff' * size
 
 
+def _update_subsystem_straps(data: bytes, result: bytearray) -> None:
+    """Copy an edited subsystem ID from the ROM header to the boot straps."""
+    header = Image(data).header
+    old, new = ([int.from_bytes(rom[header + at:header + at + 2], 'little') for at in (26, 24)] for rom in (data, result))
+    layouts = [layout for layout in SUBSYSTEM_STRAPS if old == [
+        int.from_bytes(data[at:at + 4], 'little') >> low & 0xffff for at, low in layout]]
+    if old == new or len(layouts) != 1:
+        return
+    for (at, low), value in zip(layouts[0], new):
+        word = int.from_bytes(result[at:at + 4], 'little')
+        result[at:at + 4] = (word & ~(0xffff << low) | value << low).to_bytes(4, 'little')
+
+
 def checksum(data: bytes | bytearray, images: list[dict[str, int | bool]]) -> bytes:
     result = bytearray(data)
     size = images[0]['size']
@@ -160,6 +177,7 @@ def _same_json(proposed: dict, baseline: dict) -> bool:
 
 def import_document(document: dict, *, save_mode: str = 'lossless',
                     timestamp: datetime | None = None, baseline: dict | None = None) -> bytes:
+    from . import shader_limits
     if save_mode not in ('lossless', 'vbe7') or timestamp is not None:
         raise BiosError('GCN BIOS imports support lossless or vbe7 saves without timestamps')
     data = source_bytes(document)
@@ -175,6 +193,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
     result = bytearray(data)
     assigned = {}
     requested_voltage = {}
+    disabled_units = {}
     shape = vbe7.layout(data, required=save_mode == 'vbe7')
 
     def assign(offset, encoded, masks) -> None:
@@ -200,6 +219,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             encoded, masks = encode_field(field, value, data[start:start + size])
             if field['path'] in vbe7.PATHS:
                 requested_voltage[field['path']] = value
+            elif field['path'].startswith(shader_limits.ENGINE):
+                disabled_units[field['path']] = value
             else:
                 assign(start, encoded, masks)
         candidate = incoming[index] = dict(candidate, value=field['value'])
@@ -208,6 +229,8 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
                 candidate[key] = field[key]
             else:
                 candidate.pop(key, None)
+    for at, encoded in shader_limits.patches(data, disabled_units):
+        assign(at, encoded, b'\xff')
     pp = proposed.get('powerplay')
     payload = powerplay.write_table(data, pp, voltage_data=bytes(result))
     table = Image(data).table('data', 15)
@@ -229,6 +252,7 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
         result[0x21] = (result[0x21] - sum(result[:data[2] * 512])) & 255
         output = bytes(result)
     else:
+        _update_subsystem_straps(data, result)
         output = checksum(result, baseline['pci_images'])
     refreshed = export_document(output)
     from .atombios import regulators

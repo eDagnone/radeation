@@ -25,6 +25,7 @@ SIZES = {0x2120: 1920, 0x2124: 1440, 0x29c0: 1920, 0x29c4: 1440}  # Where they k
 DAC_CONTROL = 0x58
 AUX_STATUS = range(0x6210, 0x63f0, 0x50)
 COUNTERS = 0x3f54, 0xc354, 0x3b108  # They always run.
+SHADER_LIMITS = 0x8954, 0x89c0, 0x3089c0  # The BIOS never waits for an effect of these.
 PINS = 0x1a4, 0x17a4, 0x7e1c, 0xacc
 PCI_MIRRORS = 0x40, 0x50  # Pages of registers with the PCI configuration
 SMN_INDEX, SMN_DATA, SMN_PCI = 0x30, 0x34, 0x101400
@@ -198,7 +199,7 @@ class Card(common.Card):
         return (0xffffffff if self.powered else 0) if address in PINS else self.registers[address]
 
     def write(self, address: int, value: int, mask: int) -> None:
-        if address not in (MM_INDEX, MM_DATA) and (address, value) not in self.written:  # A new value can end a wait.
+        if address not in (MM_INDEX, MM_DATA, *SHADER_LIMITS) and (address, value) not in self.written:  # A new value can end a wait.
             if len(self.written) > 30:
                 self.written.clear()
             self.written.add((address, value))

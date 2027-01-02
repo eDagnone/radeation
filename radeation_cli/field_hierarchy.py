@@ -45,6 +45,8 @@ def _group(field: dict) -> tuple[str, ...]:
         return ('Displays', 'Panels')
     if tab == 'Tables On/Off':
         return ('Firmware', 'Tables', 'Commands' if 'command tables' in section else 'Data')
+    if tab == 'Shader':
+        return ('Shader',)
     if tab == 'Decompiled':
         return ('Firmware', 'Commands', section)
     if tab == 'Compare':

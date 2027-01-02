@@ -158,9 +158,10 @@ def _packed_schema(data: bytes, files: tuple[tuple, ...]) -> bytes:
     from .atombios.command_fields import append_legacy
     from .identification import refresh_fields as refresh_identification
     from .memory_channels import append_legacy as append_channels
+    from .shader_limits import append_legacy as append_limits
     from .vesa import append_fields
     schema = refresh_identification(data, _schema_for(data, files))
-    return marshal.dumps(append_channels(data, append_fields(data, append_legacy(data, schema))))
+    return marshal.dumps(append_limits(data, append_channels(data, append_fields(data, append_legacy(data, schema)))))
 
 
 def schema_for(data: bytes) -> dict:
@@ -205,7 +206,7 @@ def _export_legacy(data: bytes, schema: dict) -> dict:
         value = codec.read(data, field) if supported else None
         entry = {key: field[key] for key in ('path', 'tab', 'function', 'name', 'kind', 'choices')}
         entry.update(value=value, editable=supported and not field['read_only'])
-        for key in ('unit', 'description', 'bits', 'source', 'allowed_values', 'reason'):
+        for key in ('unit', 'description', 'bits', 'source', 'allowed_values', 'maximum', 'reason'):
             if key in field:
                 entry[key] = field[key]
         if not supported:
@@ -360,6 +361,10 @@ def import_document(document: dict, *, save_mode: str = 'lossless',
             continue
         before = bytes(result)
         try:
+            if 'allowed_values' in field and codec._numeric(value, field) not in field['allowed_values']:
+                raise ValueError(f"Expected one of {field['allowed_values']}")
+            if 'maximum' in field and codec._numeric(value, field) > field['maximum']:
+                raise ValueError(f"Expected at most {field['maximum']}")
             codec.write(result, field, value)
             if field.get('required_prefix')=='113-':
                 refresh_strings(result,schema['fields'])

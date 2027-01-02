@@ -237,6 +237,16 @@ class RabitIdentityTests(unittest.TestCase):
                     self.assertEqual(field(refreshed, path)['value'], value)
                 self.assertEqual(rabit.import_document(refreshed), output)
 
+    def test_only_rabit_saves_turn_on_pixel_pipes_with_a_new_device_id(self) -> None:
+        for name, device in (('X1300Pro.Asus.256.060428.rom', 0x7146), ('X1300HM.Asus.512.061024.rom', 0x7183)):
+            data = (ROOT / 'bios' / name).read_bytes()
+            for mode, expected in (('lossless', 0x1b), ('rabit', 0x18)):  # 3 or 0 groups of 4 pipes turned off
+                document = rabit.export_document(data)
+                field(document, 'pci.device_id')['value'] = device
+                with self.subTest(name=name, mode=mode):
+                    output = rabit.import_document(document, save_mode=mode)
+                    self.assertEqual(output[0x7a:0x7d], device.to_bytes(2, 'little') + bytes([expected]))
+
 
 @unittest.skipUnless(all((FIXTURES / name).exists() for name in SAMPLES),
                      'RaBiT reference ROMs are optional local fixtures')

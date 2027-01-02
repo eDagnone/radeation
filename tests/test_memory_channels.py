@@ -10,8 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from radeation_cli import engine, gcn
 from radeation_cli.atombios.decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.memory_channels import (_DISABLE, _ROWS, CODES, CONTROLLERS, NAMES, Layout, MemoryChannels,
-                                           _command)
+from radeation_cli.memory_channels import (_DISABLE, _ROWS, CODES, CONTROLLERS, NAMES, Layout, MemoryChannels)
 from tools.gcn_oracle.execute_atom_ir import ExecutionStopped, Machine
 
 BIOS = ROOT / 'bios'
@@ -183,7 +182,7 @@ class MemoryChannelTests(unittest.TestCase):
 
     def test_table_pointer_into_the_code_is_rejected(self) -> None:
         data = bytearray(self.roms['Tahiti'])
-        start, code = _command(Image(data), 5)
+        start, code = Image(data).command(5)
         at = start + _ROWS.search(code).start(1)
         data[at:at + 2] = bytes((6, 0))
         with self.assertRaisesRegex(BiosError, 'not supported'):
@@ -278,7 +277,7 @@ class EarlyMemoryChannelTests(unittest.TestCase):
 
     def test_unknown_clock_code_is_rejected(self) -> None:
         data = (BIOS / EARLY[0]).read_bytes()
-        start, code = _command(Image(data), 11)
+        start, code = Image(data).command(11)
         match = _DISABLE.search(code)
         for name, at, value in (('pointer into the code', match.start(1), bytes((6, 0))),
                                 ('other instruction', match.start() + 3, b'\0')):
