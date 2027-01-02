@@ -134,7 +134,7 @@ CLOCK_PAIRS = {
 # Edits of these fields bring no automatic adjustments.
 PLAIN = (mac.KEY, 'board/tables/3/timings/', 'displays/vesa_', 'display.refresh.', 'display.modes.', 'tv.',
          'displays/tv/', 'other/tv_standard/', 'displays/support/tv', 'other/multimedia_config_info_table/',
-         'features.tv_enabled', 'features.vivo_enabled', 'shader/', 'experimental/')
+         'features.tv_enabled', 'features.vivo_enabled', 'shader/', 'unlocking/')
 
 
 def _plain(keys: Iterable[str]) -> bool:
@@ -352,6 +352,8 @@ class EditorDocument:
         source, diffs = projects.FirmwareSource.read(project)
         doc = cls._from_rom(source.raw, path)
         doc._source = source
+        if diffs.pop('shader/units_per_engine', None):  # Projects from before each unit had a switch
+            diffs.update({key: 0 for key in doc.by_key if key.startswith('shader/engine_')})
         states = []
         for key, value in diffs.items():
             binding = doc.by_key.get(key)

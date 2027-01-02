@@ -48,17 +48,15 @@ Copy a rectangular selection with Ctrl+C. Paste one TSV column into Value with C
 
 Boot clock edits can update PLL initialization operands, and voltage-index edits can update derived voltages. Undo and redo include these previews. Use **Review changes** to compare values with the source ROM. Saving preserves highlights. Reopening an exported ROM establishes a new baseline. Reopening a project replays its edits against the embedded original.
 
-## Memory channels
+## Unlocking
 
-**Memory Channels** turns off part of the VRAM of some HD 5000 to RX 500 cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
-
-## Experimental
-
-**Experimental** appears if the BIOS has something that the sections below can edit.
+**Unlocking** appears if the BIOS has something that the sections below can edit.
 
 **Shaders** lists the shader units of cards such as the HD 5850, R9 290, RX 460 and RX 570, if the startup code of the BIOS can disable them. Click a unit to disable or enable it. Units that fuses turned off stay off. See [shader limits](shader-limits.md) for the evidence and risks.
 
 **Pixel pipes** does the same for groups of 4 pixel pipes on cards such as the X800 GTO, X1800 GTO and X1900 GT. See [pixel pipes](pixel-pipes.md) for the evidence, how to check a card and the risks.
+
+**Memory channels** turns off part of the VRAM of some HD 5000 to RX 500 cards. Click the channels to avoid, select a layout, then press **Apply**. **Use all channels** restores the source values. See [memory channels](memory-channels.md) for the supported cards and limits.
 
 ## Test in emulator
 
@@ -75,7 +73,7 @@ See the details for [COMBIOS](combios.md#test-an-image-in-an-emulator) and [ATOM
 
 ## Automatic edit adjustments
 
-Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, memory channel, experimental and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
+Loading a BIOS changes nothing. Changing a value also applies the supported adjustments below, except for display, **Unlocking** and Mac driver edits. The editor validates direct edits, automatic adjustments, and generated previews together. A rejected edit changes none of them. Undo and redo restore the exact values and highlight origins for the whole transaction without recalculating adjustments.
 
 - Official core and memory overclock maxima receive at least 20 percent headroom above the highest relevant dependency frequency. Existing higher maxima remain. Each limit uses only its own policy instance and clock domain, and clamps to its storage maximum.
 - Supported internal engine and memory spread-spectrum percentages become zero. Decoded engine and memory spread-spectrum capability bits also become zero. Clock IDs 1 and 2 identify memory and engine. Display and DP assignments remain unchanged.

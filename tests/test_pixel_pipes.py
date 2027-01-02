@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from radeation_cli import engine
 from radeation_cli.atombios.decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.memory_channels import _command
 from radeation_cli.pixel_pipes import KEY
 from radeation_cli.rabit_integrity import checksums_match, normalize
 from tools.gcn_oracle.execute_atom_ir import Machine
@@ -56,6 +55,7 @@ class Pipes(Machine):
     """Runs the register setup with a start value of GB_PIPE_SELECT."""
     def __init__(self, data: bytes, program: dict, select: int) -> None:
         super().__init__(data, program)
+        self.start = select
         self.registers = {PIPE_SELECT: select}
         self.call(2)
 
@@ -67,6 +67,8 @@ class Pipes(Machine):
         return self.registers.get(address, 0) if domain == 'MMIO' else 0
 
     def physical_write(self, domain: str, address: int, value: int) -> None:
+        if address == PIPE_SELECT:  # The fuses set bits 12 to 17. Bit 18 makes the GPU choose the rest, and reads as 0.
+            value = self.start if value & 0x40000 else self.start & 0x3f000 | value & 0xfff
         if domain == 'MMIO':
             self.registers[address] = value
 
@@ -98,11 +100,11 @@ class PixelPipeTests(unittest.TestCase):
                     start = {4: 0x3fe4, 3: 0x2724, 2: 0x1550, 1: 0x0100}[count]
                     program = decompile_rom(edited).to_dict()
                     after = Pipes(edited, program, start).registers[PIPE_SELECT]
-                    self.assertEqual(after >> 8, 0x400 | count - 1 << 4 | groups)
+                    self.assertEqual(after >> 8, count - 1 << 4 | groups)
                     if total == 4 and value in POSTED:
-                        self.assertEqual(after, 0x40000 | POSTED[value])
+                        self.assertEqual(after, POSTED[value])
                     for fused in (0x12b84, 0x6e48, 0x31344, (count + 2) % 4 << 12 | 0x724):
-                        self.assertEqual(Pipes(edited, program, fused).registers[PIPE_SELECT], fused | 0x40000)
+                        self.assertEqual(Pipes(edited, program, fused).registers[PIPE_SELECT], fused)
                     # A later edit can undo it.
                     enabled = edit(edited, 0) if value else edited
                     self.assertEqual(enabled, edit(data, 0))
@@ -126,9 +128,27 @@ class PixelPipeTests(unittest.TestCase):
 
     def test_a_changed_table_is_refused(self) -> None:
         edited = bytearray(edit(read('X800GTO.Sapphire.256.050823.rom'), 1))
-        offset, _ = _command(Image(bytes(edited)), 9)
-        edited[offset + 34] ^= 1
+        offset, _ = Image(bytes(edited)).command(9)
+        edited[offset + 39] ^= 1
         self.assertIsNone(disabled(bytes(edited)))
+
+    def test_no_room_for_the_table(self) -> None:
+        data = read('X800GTO.Sapphire.256.050823.rom')
+        image = Image(data)
+        directory = image.u16(image.header + 30)
+        end = max(table['offset'] + table['size'] for table in image.tables)
+        for at, value in ((directory, (4 + 2 * 9).to_bytes(2, 'little')), (end + 20, b'\0')):
+            changed = bytearray(data)
+            changed[at:at + len(value)] = value
+            self.assertIsNone(disabled(bytes(changed)))
+
+    def test_rabit_save_with_a_new_device_id_keeps_the_choice(self) -> None:
+        export = engine.export_document(read('X1800XT.PowerColor.256.051123.rom'))
+        for value in (1, 8):
+            values = {KEY: value, 'pci.device_id': 0x7109}
+            edited = engine.import_document(dict(export, fields=[
+                dict(field, value=values.get(field['path'], field['value'])) for field in export['fields']]), save_mode='rabit')
+            self.assertEqual(disabled(edited), value)
 
     def test_section(self) -> None:
         try:
@@ -136,13 +156,13 @@ class PixelPipeTests(unittest.TestCase):
         except ModuleNotFoundError as error:
             raise unittest.SkipTest('Install requirements-qt.txt for the page check') from error
         from radeation_qt.document import EditorDocument
-        from radeation_qt.experimental import ExperimentalPage, sections
+        from radeation_qt.unlocking import UnlockingPage, sections
         from radeation_qt.pixel_pipes import PixelPipes
         app = QApplication.instance() or QApplication([])
         for name, (_, total, stock) in LIMITED.items():
             with self.subTest(name=name):
                 document = EditorDocument.load(ROOT / 'bios' / name)
-                page = ExperimentalPage(document)
+                page = UnlockingPage(document)
                 self.addCleanup(page.deleteLater)
                 section = page.findChild(PixelPipes)
                 switches = section.switches[KEY]

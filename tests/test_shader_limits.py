@@ -13,8 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from radeation_cli import engine
 from radeation_cli.atombios.decompile import decompile_rom
 from radeation_cli.binary import BiosError, Image
-from radeation_cli.memory_channels import _command
-from radeation_cli.shader_limits import DOUBLE, ENGINE, Units
+from radeation_cli.shader_limits import DOUBLE, ENGINE, FUSES as FUSES_RULE, Units
 from tools.gcn_oracle.execute_atom_ir import Machine
 
 BIOSES = ROOT / 'bios'
@@ -170,7 +169,8 @@ class ShaderLimitTests(unittest.TestCase):
             self.assertEqual(Shaders(rom, program, [2] * 4).user, [0] * 4, 'The BIOS leaves a rate set by fuses alone')
 
     def test_other_values_are_rejected(self) -> None:
-        for path, key, value in ((TONGA, ENGINE + '0', 255), (TONGA, ENGINE + '0', 256), (HAWAII, DOUBLE, 1)):
+        for path, key, value in ((TONGA, ENGINE + '0', 255), (TONGA, ENGINE + '0', 256), (HAWAII, DOUBLE, 1),
+                                 (CYPRESS, ENGINE + '0', 1023), (CYPRESS, FUSES_RULE, 248)):
             with self.subTest(key=key, value=value), self.assertRaises(BiosError):
                 edit(path.read_bytes(), {key: value})
 
@@ -191,7 +191,7 @@ class ShaderLimitTests(unittest.TestCase):
         for path in (TONGA, HAWAII):
             for old, new in (('3a00005b', '3a01005b'), ('433a00', '433d00')):  # Select block 1, or jump past the reset.
                 data = bytearray(path.read_bytes())
-                offset, _ = _command(Image(bytes(data)), 35)
+                offset, _ = Image(bytes(data)).command(35)
                 at = data.index(bytes.fromhex(old), offset, offset + 62)
                 data[at:at + len(new) // 2] = bytes.fromhex(new)
                 self.assertEqual(entries(bytes(data)), {})
@@ -203,7 +203,7 @@ class ShaderLimitTests(unittest.TestCase):
     def test_changed_code_is_refused(self) -> None:
         data = TONGA.read_bytes()
         edited = bytearray(edit(data, {ENGINE + '0': 3}))
-        offset, code = _command(Image(bytes(edited)), 32)
+        offset, code = Image(bytes(edited)).command(32)
         edited[offset + code.index(bytes.fromhex('0965417f')) + 3] = 0xff
         self.assertEqual(entries(bytes(edited)), {})
 
@@ -223,7 +223,7 @@ class ShaderLimitTests(unittest.TestCase):
             window = MainWindow()
             self.assertTrue(window.open_path(path))
             index = next((i for i in range(window.tabs.count())
-                          if window.tabs.tabText(i).startswith('Experimental')), None)
+                          if window.tabs.tabText(i) == 'Unlocking'), None)
             self.assertEqual(index is None, path.name in OTHERS)
             if index is not None:
                 window.tabs.setCurrentIndex(index)
@@ -248,7 +248,7 @@ class ShaderLimitTests(unittest.TestCase):
         document, page = pages[0]
         buttons = {button.text(): button for button in page.findChildren(QPushButton) if button.text() in ('Enable all', 'Original')}
         buttons['Enable all'].click()
-        self.assertEqual(page.status.text(), '2048 of 2048 on, 64 in each unit')
+        self.assertEqual(page.status.text(), '2048 of 2048 on')
         engine = page.switches[ENGINE + '2']
         for unit in range(7):
             engine[unit].click()
@@ -256,6 +256,22 @@ class ShaderLimitTests(unittest.TestCase):
         self.assertEqual(disabled(Units(entries(document.build()))), [0, 0, 127, 0])
         buttons['Original'].click()
         self.assertEqual(document.build(), document.original_rom)
+        with self.assertRaises(ValueError):
+            document.set_values({ENGINE + '0': 255})
+        project = json.loads(document.project_bytes())
+        project['diffs'] = {'shader/units_per_engine': 8}
+        self.assertEqual(disabled(Units(entries(EditorDocument.from_project(project).build()))), [0] * 4)
+
+    @unittest.skipUnless(CYPRESS.exists(), 'HD 5850 BIOS absent')
+    def test_a_chosen_rule_is_kept(self) -> None:
+        units = Units(entries(CYPRESS.read_bytes()))
+        stock = {key: entry['value'] for key, entry in units.engines.items()}
+        some, always = units.fuses['allowed_values']
+        enabled = dict.fromkeys(stock, 0)
+        self.assertEqual(units.edit(enabled, {**stock, FUSES_RULE: always})[FUSES_RULE], always)
+        more = {**stock, ENGINE + '0': 3}
+        self.assertEqual(units.edit(more, {**stock, FUSES_RULE: some})[FUSES_RULE], always)
+        self.assertEqual(units.edit(stock, {**more, FUSES_RULE: always})[FUSES_RULE], some)
 
 
 if __name__ == '__main__':

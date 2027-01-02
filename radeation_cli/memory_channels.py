@@ -58,11 +58,6 @@ def is_channel_field(key: str) -> bool:
     return bool(_FIELDS.match(key))
 
 
-def _command(image: Image, index: int) -> tuple[int, bytes]:
-    table = next((t for t in image.tables if (t['kind'], t['index']) == ('command', index)), None)
-    return (table['offset'], image.span(table['offset'], table['size'])) if table else (0, b'')
-
-
 def _data_offset(pattern: re.Pattern, code: bytes, size: int) -> int | None:
     """Return where a command reads its own data. Return None if this is unclear or not in the data after its code."""
     pointers = pattern.findall(code)
@@ -77,7 +72,7 @@ def _data_offset(pattern: re.Pattern, code: bytes, size: int) -> int | None:
 
 def append_fields(image: Image, fields: Fields) -> None:
     """Add the channel settings outside the memory modules: Hawaii's second map and Tahiti's controller table."""
-    start, code = _command(image, 5)
+    start, code = image.command(5)
     if _TWO_MAPS in code:
         vram = image.table('data', 28)
         pointer = image.u16(vram['offset'] + 10)
@@ -99,7 +94,7 @@ def append_fields(image: Image, fields: Fields) -> None:
 def append_legacy(data: bytes, schema: dict) -> dict:
     """Add the disabled channels of HD 5000 cards, next to the other fields of each memory module."""
     image = Image(data, strict=False)
-    start, code = _command(image, 11)
+    start, code = image.command(11)
     modules = {field['function'].partition(' - ')[0] for field in schema['fields']
                if field['function'].startswith('Memory Information Block #')}
     at = _data_offset(_DISABLE, code, len(modules))
@@ -134,7 +129,7 @@ class MemoryChannels:
             return
         if 'vram/modules/0/EnableChannels' not in values:
             raise BiosError(_UNSUPPORTED)
-        code = _command(Image(data, strict=False), 5)[1]
+        code = Image(data, strict=False).command(5)[1]
         self.modules = [path for number in range(values['vram/header/NumOfVRAMModule'])
                         if (path := f'vram/modules/{number}/') + 'EnableChannels' in values]
         module = self.modules[0]
@@ -173,7 +168,7 @@ class MemoryChannels:
     def _read_early(self, data: bytes) -> None:
         """Read an HD 5000 or HD 6900 BIOS."""
         image, values = Image(data, strict=False), self.source
-        code = _command(image, 5)[1]
+        code = image.command(5)[1]
         rows = _data_offset(_COUNT_ROWS, code, 8)
         if rows is None or not _SIZE_64MB.search(code):
             raise BiosError(_UNSUPPORTED)
@@ -185,7 +180,7 @@ class MemoryChannels:
                         and key.endswith('/number_of_channel')]
         if self.total not in COUNTS or not set(COUNTS[self.total]) <= set(counts):
             raise BiosError(_UNSUPPORTED)
-        if _SEQ_CNTL in _command(image, 11)[1] and self.modules[0] + 'disabled_channels' not in values:
+        if _SEQ_CNTL in image.command(11)[1] and self.modules[0] + 'disabled_channels' not in values:
             raise BiosError('Memory channels cannot be turned off because the memory clock code of this BIOS is damaged '
                             'or unknown.')
         # Some BIOSes keep a module from a larger GPU, whose channel count has no row here.

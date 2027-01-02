@@ -1,4 +1,4 @@
-"""The Experimental page: switches that disable or enable parts of the GPU. Each kind of part has a section."""
+"""The Unlocking page: switches that disable or enable parts of the GPU. Each kind of part has a section."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPushButton, QSc
 
 from .document import EditorDocument
 
-STYLE = '''QWidget#experimental {background:#152231}
+STYLE = '''QWidget#unlocking {background:#152231}
 QPushButton {background:#263c51; color:#edf5ff; border:1px solid #3d566e; border-radius:4px; padding:6px 14px}
 QPushButton:hover {border-color:#75dfcd}
 QPushButton[part="true"] {background:#172637; color:#8fa3b7; min-width:56px; padding:6px}
@@ -15,7 +15,7 @@ QPushButton[part="true"]:checked {background:#1d7466; color:#ffffff; border-colo
 
 
 class Section(QWidget):
-    """Switches for the bits of some fields. A set bit is a disabled part, and a checked switch is an enabled one."""
+    """One kind of part. The constructor adds the contents, and refresh shows the values of the document."""
     title: str
 
     def __init__(self, document: EditorDocument) -> None:
@@ -26,22 +26,14 @@ class Section(QWidget):
         self.content.setSpacing(8)
         self.label(self.title, 18)
         self.status = self.label()
-        self.switches: dict[str, list[QPushButton]] = {}
 
     @classmethod
     def applies(cls, document: EditorDocument) -> bool:
         """Check if the source BIOS has something that this section can edit."""
         raise NotImplementedError
 
-    def values(self, masks: dict[str, int]) -> dict[str, int]:
-        """Return the field values for these disabled parts."""
-        return masks
-
-    def summary(self, masks: dict[str, int]) -> str:
+    def refresh(self) -> None:
         raise NotImplementedError
-
-    def masks(self) -> dict[str, int]:
-        return {key: self.document.by_key[key].value for key in self.switches}
 
     def label(self, text: str = '', size: int = 13) -> QLabel:
         label = QLabel(text)
@@ -57,11 +49,37 @@ class Section(QWidget):
         row.addStretch()
         self.content.addLayout(row)
 
+    def edit(self, values: dict[str, object]) -> None:
+        """Set fields by key, as one step for undo."""
+        try:
+            self.document.set_values(values, self.title)
+        except Exception as error:
+            QMessageBox.warning(self, 'Edit rejected', str(error))
+        self.refresh()  # The click already changed the switch.
+
+
+class SwitchSection(Section):
+    """Switches for the bits of some fields. A set bit is a disabled part, and a checked switch is an enabled one."""
+
+    def __init__(self, document: EditorDocument) -> None:
+        super().__init__(document)
+        self.switches: dict[str, list[QPushButton]] = {}
+
+    def values(self, masks: dict[str, int]) -> dict[str, int]:
+        """Return the field values for these disabled parts."""
+        return masks
+
+    def summary(self, masks: dict[str, int]) -> str:
+        raise NotImplementedError
+
+    def masks(self) -> dict[str, int]:
+        return {key: self.document.by_key[key].value for key in self.switches}
+
     def add_all(self) -> None:
         """Add buttons that change every switch."""
         enable, original = QPushButton('Enable all'), QPushButton('Original')
         enable.clicked.connect(lambda: self.edit(self.values(dict.fromkeys(self.switches, 0))))
-        original.clicked.connect(lambda: self.edit(self.values({key: self.document.by_key[key].original for key in self.switches})))
+        original.clicked.connect(lambda: self.edit({key: self.document.by_key[key].original for key in self.values(self.masks())}))
         self.row((enable, original))
 
     def add_switches(self, key: str, names: Sequence[str]) -> None:
@@ -83,14 +101,6 @@ class Section(QWidget):
         if masks:
             self.status.setText(self.summary(masks))
 
-    def edit(self, values: dict[str, object]) -> None:
-        """Set fields by key, as one step for undo."""
-        try:
-            self.document.set_values(values, self.title)
-        except Exception as error:
-            QMessageBox.warning(self, 'Edit rejected', str(error))
-        self.refresh()  # The click already changed the switch.
-
 
 def switch(name: str, change: Callable) -> QPushButton:
     button = QPushButton()
@@ -106,10 +116,10 @@ def show(button: QPushButton, on: bool) -> None:
     button.setText(f'{button.accessibleName()}\n{"On" if on else "Disabled"}')
 
 
-class ExperimentalPage(QWidget):
+class UnlockingPage(QWidget):
     def __init__(self, document: EditorDocument) -> None:
         super().__init__()
-        content = QWidget(objectName='experimental')
+        content = QWidget(objectName='unlocking')
         content.setStyleSheet(STYLE)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(22, 18, 22, 18)
@@ -133,6 +143,7 @@ class ExperimentalPage(QWidget):
 
 def sections(document: EditorDocument) -> list[type[Section]]:
     """Return the sections that apply to a BIOS."""
+    from .memory_channels import MemoryChannelsSection
     from .pixel_pipes import PixelPipes
     from .shader_limits import ShaderLimits
-    return [section for section in (ShaderLimits, PixelPipes) if section.applies(document)]
+    return [section for section in (ShaderLimits, PixelPipes, MemoryChannelsSection) if section.applies(document)]

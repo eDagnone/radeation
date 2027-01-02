@@ -11,9 +11,8 @@ from typing import NamedTuple
 
 from .binary import Image
 from .gcn_fields import Fields
-from .memory_channels import _command
 
-KEY = 'experimental/pixel_pipes'  # Each set bit is a disabled group.
+KEY = 'unlocking/pixel_pipes'  # Each set bit is a disabled group.
 
 # The offset of the number of groups to turn off, and the groups that the chip has. The number counts down from 4 groups, also on
 # a chip with fewer. Chips whose BIOSes never turn off groups are left out.
@@ -26,7 +25,8 @@ _NUMBERS = {0b1111: 0xe4, 0b0111: 0x24, 0b1011: 0x84, 0b1101: 0x46, 0b1110: 0x48
 # The groups that the GPU uses if the fuses turned off none, for each number of them.
 _DEFAULT = {4: 0b1111, 3: 0b0111, 2: 0b0101, 1: 0b0001}
 
-# ASIC_RegistersInit sets bit 18 of GB_PIPE_SELECT. An edit calls the added table instead, which also sets the bit.
+# ASIC_RegistersInit sets bit 18 of GB_PIPE_SELECT, and the GPU then chooses the groups. An edit calls the added table instead. It
+# sets this bit first and then writes its own choice without it, as the BIOSes of X700 cards do.
 _BIT = bytes.fromhex('0da50b1004')
 _CALL = bytes.fromhex('37000052')  # SET_ATI_PORT 0, which changes nothing here, and CALL_TABLE
 _SLOT = 9  # A command that none of these BIOSes have
@@ -37,12 +37,12 @@ def _table(groups: int) -> bytes:
     count = groups.bit_count()
     select = groups << 8 | _NUMBERS.get(groups, 0)
     return bytes.fromhex(
-        '2a00 0101 04 00'
+        '2a00 0101 04 00') + _BIT + bytes.fromhex(
         '0300000b10'  # WS[0] = GB_PIPE_SELECT
         '09050000f00300'  # Keep the number of groups (bits 12 and 13) and the groups that fuses turned off (14 to 17).
         f'3e050000{count - 1 << 4:02x}0000'
-        '492400'  # Leave the GPU's choice if fuses changed it.
-        f'5c0d0b1000f0{select.to_bytes(2, "little").hex()}') + _BIT + b'\x5b'
+        '492900'  # Leave the GPU's choice if fuses changed it.
+        f'5c0d0b1000f0{select.to_bytes(2, "little").hex()}5b')
 
 
 class _Found(NamedTuple):
@@ -62,22 +62,26 @@ def _find(data: bytes) -> _Found | None:
     number, total = _CHIPS[match[1].decode()]
     count, every = 4 - (data[number] & 3), (1 << total) - 1
     image = Image(data, strict=False)
-    start, code = _command(image, 2)
-    entry = image.u16(image.header + 30) + 4 + 2 * _SLOT
+    start, code = image.command(2)
+    directory = image.u16(image.header + 30)
+    entry = directory + 4 + 2 * _SLOT
+    if image.invalid_tables or entry + 2 > directory + image.u16(directory):
+        return None
     table = image.u16(entry)
+    old = _CALL + bytes([_SLOT]) if table else _BIT
+    if code.count(old) != 1:
+        return None
     if table:
-        at = code.find(_CALL + bytes([_SLOT]))
-        groups = data[table + 35] if table + 42 <= image.image_size else 0
+        groups = data[table + 40] if table + 42 <= image.image_size else 0
         if not 0 < groups <= every or groups.bit_count() != count or data[table:table + 42] != _table(groups):
             return None
     else:
-        at = code.find(_BIT)
         table = max(item['offset'] + item['size'] for item in image.tables)
         table += table & 1
         if count > total or table + 42 > image.image_size or data[table:table + 42].strip(b'\xff'):
             return None
         groups = _DEFAULT[count]
-    return _Found(every & ~groups, total, number, start + at, table, entry) if at >= 0 else None
+    return _Found(every & ~groups, total, number, start + code.index(old), table, entry)
 
 
 def append_field(data: bytes, fields: Fields) -> None:

@@ -18,7 +18,7 @@ Use [`export --fields`](../README.md#edit-a-bios) to find the keys available for
 | Fan duty cycle | `pp/fan/0/PWMMin`, `pp/fan/0/PWMMed`, `pp/fan/0/PWMHigh` | 0.01 percent |
 | Subsystem vendor and device | `board/subsystem_vendor`, `board/subsystem_device` | integer identifier |
 
-An edited subsystem ID also goes to the boot straps, which hold a second copy that the chip loads at reset. VBE7 does not change this copy, so `vbe7` saves keep it.
+An edited subsystem ID also goes to the boot straps, which hold a second copy that the chip loads at reset. VBE7 does not change this copy, so `vbe7` saves keep it. The copies then differ, and later edits change only the ROM header.
 
 VBE7's manual maximum-TDP UI can also update NearTDPLimit. Set both values when translating that operation. The displayed calculated TDP box is not an independent BIOS field.
 

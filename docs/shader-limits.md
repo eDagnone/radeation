@@ -1,6 +1,6 @@
 # Shader limits (experimental)
 
-**Shaders** in the **Experimental** tab lists the shader units of the GPU. Click a unit to disable or enable it. The section appears only if the startup code of the BIOS can disable units. **Full rate** under **Double precision** removes the limit of some R9 290 and 290X BIOSes.
+**Shaders** in the **Unlocking** tab lists the shader units of the GPU. Click a unit to disable or enable it. The section appears only if the startup code of the BIOS can disable units. **Full rate** under **Double precision** removes the limit of some R9 290 and 290X BIOSes.
 
 The tests run the startup code of each edited BIOS in an emulator and check the registers that it writes. This shows what the BIOS asks for, not what the card then does.
 
@@ -42,7 +42,7 @@ AMD may have turned off a unit because it is faulty. Using it can cause wrong co
 
 ## Choosing units
 
-You can disable any combination of units. One unit in each engine must stay on. The BIOS cannot turn on a unit that the fuses turned off, and it cannot test units.
+You can disable any combination of units. One unit in each engine must stay on. The BIOS cannot turn on a unit that the fuses turned off, and the editor cannot see which ones these are. Leave at least two units of an engine on, in case the fuses turned off one of them.
 
 To find a faulty unit, enable all units in one engine, flash, and test the card with games or a benchmark. If errors appear, disable the unit again. Repeat this for each engine.
 

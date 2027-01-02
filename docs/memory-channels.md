@@ -1,6 +1,6 @@
 # Memory channels
 
-The **Memory Channels** tab makes a card run without some of its memory chips. This can bypass a failing chip, or keep only the chips that overclock best.
+**Memory channels** in the **Unlocking** tab makes a card run without some of its memory chips. The section appears only if the BIOS is supported. This can bypass a failing chip, or keep only the chips that overclock best.
 
 **This editor's output has not been flashed to a card.** The edits for HD 7800 and newer cards follow the [MODBIOS procedure](https://modbios.io/отключение-каналов/), which its author tested on hardware. The tests also run the edited initialization code in an emulator and check the registers it writes. This shows that the card is programmed as intended, not that a damaged card works.
 

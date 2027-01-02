@@ -434,7 +434,7 @@ def import_document(document, *, save_mode='lossless', timestamp=None, baseline=
         if save_mode != 'lossless':
             raise BiosError('This BIOS requires lossless saves')
     else:
-        _normalize_identity(result, data, layout, unlock=save_mode == 'rabit')
+        _normalize_identity(result, data, layout, unlock=save_mode == 'rabit' and pixel_pipes.KEY not in changed_paths)
     if layout['clock_control'] and layout['clock_control'].get('model') == 'radedit':
         from .combios.controls import normalize_clocks
         normalize_clocks(result, data, layout, changed_paths)

@@ -1,13 +1,13 @@
-"""The section of the Experimental page that disables or enables shader units."""
+"""The section of the Unlocking page that disables or enables shader units."""
 from __future__ import annotations
 
 from radeation_cli.shader_limits import DOUBLE, Units
 
 from .document import EditorDocument
-from .experimental import Section, show, switch
+from .unlocking import SwitchSection, show, switch
 
 
-class ShaderLimits(Section):
+class ShaderLimits(SwitchSection):
     title = 'Shaders'
 
     def __init__(self, document: EditorDocument) -> None:
@@ -30,10 +30,10 @@ class ShaderLimits(Section):
         return bool(document_units(document).engines) or limits_double(document)
 
     def values(self, masks: dict[str, int]) -> dict[str, int]:
-        return self.units.edit(masks)
+        return self.units.edit(masks, self.document.values())
 
     def summary(self, masks: dict[str, int]) -> str:
-        return f'{self.units.count(masks)} of {self.units.count(dict.fromkeys(masks, 0))} on, {self.units.shaders} in each unit'
+        return f'{self.units.count(masks)} of {self.units.count(dict.fromkeys(masks, 0))} on'
 
     def refresh(self) -> None:
         super().refresh()

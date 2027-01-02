@@ -1,13 +1,13 @@
-"""The section of the Experimental page that disables or enables groups of pixel pipes."""
+"""The section of the Unlocking page that disables or enables groups of pixel pipes."""
 from __future__ import annotations
 
 from radeation_cli.pixel_pipes import KEY
 
 from .document import EditorDocument
-from .experimental import Section
+from .unlocking import SwitchSection
 
 
-class PixelPipes(Section):
+class PixelPipes(SwitchSection):
     title = 'Pixel pipes'
 
     def __init__(self, document: EditorDocument) -> None:

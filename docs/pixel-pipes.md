@@ -1,6 +1,6 @@
 # Pixel pipes (experimental)
 
-**Pixel pipes** in the **Experimental** tab lists the pixel pipes of some X800 to X1950 cards. Click a group of 4 pipes to disable or enable it. The GPU can only turn off whole groups.
+**Pixel pipes** in the **Unlocking** tab lists the pixel pipes of some X800 to X1950 cards. Click a group of 4 pipes to disable or enable it. The GPU can only turn off whole groups.
 
 Before flashing, save the original BIOS and plan how to restore it without a picture, such as a programmer or a second graphics card.
 
@@ -37,7 +37,7 @@ For the X1800 GTO, it comes from a [forum post](https://www.techpowerup.com/foru
 | X1650 XT | `0x1A` | 8 |
 | X1300 | `0x1B` | 4 |
 
-RaBiT also clears these bits when it changes the Device ID. The X1600 has `0x18` but only 4 pipes, so the value cannot add pipes that a chip does not have.
+RaBiT also clears these bits when it changes the Device ID. A `rabit` save does the same, unless it also edits the pipes. The X1600 has `0x18` but only 4 pipes, so the value cannot add pipes that a chip does not have.
 
 The RV560 of the X1650 XT and the RV570 of the X1950 Pro are the same chip in different packages, according to [iXBT](http://ixbtlabs.com/articles2/video/spravka-r5xx.html) and [Rage3D](https://web.archive.org/web/2008/http://www.rage3d.com/reviews/video/atix1650xt/). iXBT [does not expect](http://ixbtlabs.com/articles2/video/rv570-f.html) that the X1650 XT can be unlocked.
 
@@ -80,9 +80,11 @@ The bits at the start of the ROM only set how many groups are off. The GPU then 
 
 For example, `0x12B84` is a chip that lost group 2 to the fuses and uses groups 0, 1 and 3.
 
-To disable other groups than the GPU would, an edit adds a small command table in free space. `ASIC_RegistersInit` calls it, and it writes bits 0 to 11 with the values that the GPU itself uses for the same groups. It does nothing if fuses turned off a group, or if the number of groups is not the expected one. The GPU then keeps its own choice, which already leaves out the fused groups.
+`ASIC_RegistersInit` sets bit 18. AMD's [manual](https://r500.idk.st/doc/R5xx_Acceleration_v1.5.pdf) for the X1000 says that the GPU then ignores bits 0 to 11 and chooses the groups itself.
 
-ATI's BIOSes write these bits too: X1950 Pro and GT BIOSes write `0x3FE4`, and X700 BIOSes write `0x1611`, which uses groups 1 and 2. The choice of groups was not tried on a card.
+To disable other groups than the GPU would, an edit adds a small command table in free space. `ASIC_RegistersInit` calls it. The table also sets bit 18, and then writes bits 0 to 11 with the values that the GPU itself uses for the same groups. It does nothing if fuses turned off a group, or if the number of groups is not the expected one. The GPU then keeps its own choice, which already leaves out the fused groups.
+
+X700 BIOSes do this in the same order: they set bit 18, and for some cards then write `0x1611`, which uses groups 1 and 2. The manual also asks for a reset of the 3D engine after a change. The edit leaves this to the driver, as X700 BIOSes do. The choice of groups was not tried on a card.
 
 - If 1 or 2 groups stay on, or others than the first 3, the edit adds the table. To enable all groups, it only changes the number.
 - No posted value shows groups 1 and 3, groups 2 and 3, or a single group. Their logical numbers follow from the others.

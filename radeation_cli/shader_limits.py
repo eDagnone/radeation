@@ -11,7 +11,6 @@ import re
 
 from .binary import BiosError, Image
 from .gcn_fields import Fields
-from .memory_channels import _command
 
 ENGINE = 'shader/engine_'  # Followed by the number of the shader engine or array. Each set bit is a disabled unit.
 FUSES = 'shader/disabled_units_and_fuses'
@@ -40,7 +39,7 @@ _HARVEST = _pattern('370000 66FF 2D0D42(?:BD|C1)00 560041 03214100 150D4102 2D0A
                     '|(?P<edited>030C41(?:.{6}){5}))'
                     '47(?:A1|A5)00 33714100 (?:03394100)?03(?:394100|2541FF)(?P<step>33|2D)254101 03224341 4C8A4144 49(?:79|7D)00'
                     '0F8A4144 33654101 3E654100 49(?:79|7D)00 (?P<write>)011A000001 019A010041 2D0D420200 2D254001'
-                    '3E2540(?P<total>.) 493900 010500C2000000E0 5B 7A1400 6F227022(?P<masks>.{8})(?P<engines>(?:00[00-03]){4})')
+                    '3E2540(?P<total>.) 493900 010500C2000000E0 5B 7A1400 6F227022(?P<masks>.{8})(?P<engines>0000 0001 0002 0003)')
 # Table 35 of the R9 285 and R9 290X. It runs just before the limit and selects the register block of the registers below.
 _SELECTS_BLOCK_0 = ('868b0179fa94b11813f2712ffd77d92f10a61a9b7678694cefddaa32e7ab072d',
                     '00676ed34295a1a1b3021e3275f598809d94b281f30704ae70a082e79917fb09')
@@ -65,15 +64,17 @@ class _Limits:
     def __init__(self, image: Image, init: re.Match | None) -> None:
         self.masks: list[int] = []
         self.kind = 'Engine'
-        start, code = _command(image, 32)
-        if init and init['keep'] and init['total'][0] - init['keep'][0] in (0, 1) and (match := _HARVEST.fullmatch(code, 6)):
+        start, code = image.command(32)
+        if init and init['keep'] and init['total'][0] - init['keep'][0] in (0, 1) and (match := _HARVEST.fullmatch(code, 6)) \
+                and 0 < init['total'][0] < 16 and 0 < match['total'][0] <= 4 \
+                and match['data'][0] == match.start('masks' if match['edited'] else 'engines'):
             self.total, self.size = init['total'][0], 2
             unit = self.total - 1 if match['step'] == b'\x33' else 0
             limited = match['engines'][1::2] if init['keep'] != init['total'] else ()
             stock = [(index in limited) << unit for index in range(match['total'][0])]
         else:
             self.kind = 'Array'
-            start, code = _command(image, 2)
+            start, code = image.command(2)
             match = _ARRAYS.search(code)
             if not match:
                 return
@@ -128,14 +129,14 @@ def append_fields(image: Image, fields: Fields) -> None:
     for index, mask in enumerate(limits.masks):
         field = fields.add(f'{ENGINE}{index}', GROUP, f'{limits.kind} {index}', limits.offset(index), limits.size,
                            bits=limits.total, description=DESCRIPTION)
-        field['value'] = mask
+        field.update(value=mask, maximum=(1 << limits.total) - 2)
 
 
 def _init(image: Image) -> tuple[int, re.Match | None]:
     """Return the offset of ASIC_Init and the limits in it."""
-    start, code = _command(image, 0)
+    start, code = image.command(0)
     init = _INIT.match(code, 4)
-    if init and init['select'] and hashlib.sha256(_command(image, 35)[1]).hexdigest() not in _SELECTS_BLOCK_0:
+    if init and init['select'] and hashlib.sha256(image.command(35)[1]).hexdigest() not in _SELECTS_BLOCK_0:
         init = None
     return start, init
 
@@ -156,7 +157,7 @@ def patches(data: bytes, values: Mapping[str, int]) -> list[tuple[int, bytes]]:
 
 def append_legacy(data: bytes, schema: dict) -> dict:
     """Add the disabled units of an HD 5000 or 6000 card."""
-    start, code = _command(Image(data, strict=False), 2)
+    start, code = Image(data, strict=False).command(2)
     match = _SIMDS.search(code)
     if match and int.from_bytes(match['end'], 'little') in (match.end(), match.end('end')):
         common = dict(tab='Shader', function='Limits', radix=16, length=0, low_bit=0, ext_flags=0, supported=True,
@@ -164,7 +165,8 @@ def append_legacy(data: bytes, schema: dict) -> dict:
         total = int.from_bytes(match['all'], 'little').bit_count()
         for index, name in enumerate(name for name in ('mask0', 'mask1') if match[name]):
             schema['fields'].append(dict(common, path=[106, index, 0], name=f'Engine {index}', offset=start + match.start(name) - 2,
-                                         kind='bits', bits=total, low_bit=16, high_bit=15 + total, description=DESCRIPTION))
+                                         kind='bits', bits=total, low_bit=16, high_bit=15 + total, description=DESCRIPTION,
+                                         maximum=(1 << total) - 2))
         choices = [(match.end(), 'Only if the fuses turned off no unit'), (match.end('end'), 'Always')]
         schema['fields'].append(dict(
             common, path=[106, 2, 0], name='Disabled units and fuses', offset=start + match.start('end'), kind='u16', bits=16, high_bit=0,
@@ -183,13 +185,18 @@ class Units:
         # Only the HD 5000 and 6800 have 80 shaders in a unit. The HD 6900 has 12 units in each engine, and they have fewer.
         self.shaders = 80 if self.fuses and self.total < 12 else 64
 
-    def edit(self, masks: Mapping[str, int]) -> dict[str, int]:
-        """Return the field values for the disabled units of each engine."""
+    def edit(self, masks: Mapping[str, int], values: Mapping[str, int] | None = None) -> dict[str, int]:
+        """Return the field values for the disabled units of each engine. values holds the current ones."""
         if not self.fuses:
             return dict(masks)
-        # Do not skip a newly disabled unit on a chip with fused-off units.
-        new = any(mask & ~self.engines[key]['value'] for key, mask in masks.items())
-        return {**masks, FUSES: self.fuses['allowed_values'][1] if new else self.fuses['value']}
+        if values and values[FUSES] != self._policy(values):  # The user chose it in Registers.
+            return {**masks, FUSES: values[FUSES]}
+        return {**masks, FUSES: self._policy(masks)}
+
+    def _policy(self, masks: Mapping[str, int]) -> int:
+        """Do not skip a newly disabled unit on a chip with fused-off units."""
+        new = any(masks[key] & ~entry['value'] for key, entry in self.engines.items())
+        return self.fuses['allowed_values'][1] if new else self.fuses['value']
 
     def count(self, masks: Mapping[str, int]) -> int:
         """Return the shaders that the BIOS leaves on."""

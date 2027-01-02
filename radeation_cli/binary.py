@@ -95,6 +95,11 @@ class Image:
             raise BiosError(f'ROM range {offset:#x}+{size:#x} is outside the legacy PCI image')
         return self.data[offset:offset + size]
 
+    def command(self, index: int) -> tuple[int, bytes]:
+        """Return the offset and bytes of a command table, or 0 and no bytes if it is absent."""
+        table = next((t for t in self.tables if (t['kind'], t['index']) == ('command', index)), None)
+        return (table['offset'], self.span(table['offset'], table['size'])) if table else (0, b'')
+
     def u16(self, offset: int) -> int:
         return int.from_bytes(self.span(offset, 2), 'little')
 
